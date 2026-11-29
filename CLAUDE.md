@@ -121,7 +121,9 @@ All three must be normalised into **one internal schema**, modelled on Open5e's 
    Anything inconsistent is flagged for the owner to check against the book.
 4. An import script loads the data into D1: local first, then staging, then production. Private book data may go into staging, because previews are behind the same Access allow-list as production. If previews ever become reachable without Access, remove it from staging first.
 
-Transcribe **everything** from the owner's 2014 PHB, DMG and Monster Manual that Open5e's SRD 5.1 lacks. Where an entry is in the SRD, the SRD version is used and the book entry is skipped. Order: Monster Manual monsters; PHB spells, feats, backgrounds, subclasses and races; DMG magic items; then the rest of the DMG (tables and optional rules), which needs new record types first.
+Transcribe **everything** from the owner's 2014 PHB, DMG and Monster Manual, including entries that are also in the SRD. The book is the source of truth: never correct a book entry towards the SRD.
+- **Whole-book rule:** a user ticked as owning a book sees the book's records instead of the SRD's, one table at a time. A table is switched on (the book's `replacesSrd` list in `table-forge-data/data/documents.json`) only once that part of the book is fully transcribed. Everyone else sees the SRD.
+- **Order:** Monster Manual monsters; then **every section of the PHB** (spells, feats, backgrounds, races, classes and subclasses, equipment, the rules chapters and the appendices); only then the DMG (magic items, then tables and optional rules, which need new record types first).
 
 ### Backups
 - Transcribed JSON is kept in the private git repo.
