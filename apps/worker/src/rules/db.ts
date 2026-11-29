@@ -1,5 +1,5 @@
 import { foldName } from "@table-forge/core";
-import { BOOK_REPLACES_SRD, CORE_RULES_DOCUMENT_KEYS, RULE_TABLES, SRD_DOCUMENT_KEY, type RuleTable } from "@table-forge/shared";
+import { BOOK_ID_PREFIX, CORE_RULES_DOCUMENT_KEYS, replacedSrdIdFor, replacementIdFor, RULE_TABLES, SRD_DOCUMENT_KEY, SRD_ID_PREFIX, type RuleTable } from "@table-forge/shared";
 
 /**
  * Query building for the rules tables. Every value reaches SQL as a bound parameter;
@@ -39,23 +39,42 @@ export function visibilityClause(scope: DocumentScope, alias = "d"): Clause {
 }
 
 /**
+ * The one SQL fragment that says "the books this caller owns that replace `table`": private documents the caller has a
+ * `book_owners` row for, whose `replaces_srd` (a JSON array written by the private importer) lists the table. A tick for a public
+ * document grants nothing. Malformed JSON, or JSON that is not an array, counts as an empty list (fails closed to "no
+ * masking"): `json_each` is only ever given a valid array. The placeholders are, in order: the email, then the table name.
+ */
+const OWNED_REPLACING_BOOKS_FROM =
+  "FROM book_owners bo JOIN documents bd ON bd.key = bo.document_key WHERE bo.email = ? AND bd.visibility = 'private' " +
+  "AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(bd.replaces_srd) AND json_type(bd.replaces_srd) = 'array' THEN bd.replaces_srd ELSE '[]' END) je WHERE je.value = ?)";
+
+function assertRuleTable(table: string): asserts table is RuleTable {
+  if (!(RULE_TABLES as readonly string[]).includes(table)) throw new Error(`unknown rule table "${table}"`);
+}
+
+/**
  * THE one place the whole-book SRD masking rule is written as SQL. A record `t` of `table`, whose document is `d`
  * (the caller must join `documents d`), is hidden when ALL of these hold: `d.key` is the SRD document; the caller
- * is a verified user; and the caller owns (a `book_owners` row) a private book that `BOOK_REPLACES_SRD` says
- * replaces this table. The owned book must be `visibility = 'private'`, so a tick for a public document grants nothing.
- * Returns null (no condition at all) when there is no email or no book replaces `table`. Every key and the email are
- * bound parameters; `table` is not used in the SQL.
+ * is a verified user; and the caller owns (a `book_owners` row) a private book whose `replaces_srd` lists this table
+ * (`OWNED_REPLACING_BOOKS_FROM`). The owned book must be `visibility = 'private'`, so a tick for a public document grants nothing.
+ * Returns null (no condition at all) when there is no email. The SRD key, the email and the table name are bound
+ * parameters; `table` is checked against `RULE_TABLES` and is not spliced into the SQL.
  */
 export function maskingClause(scope: DocumentScope, table: RuleTable): Clause | null {
+  assertRuleTable(table);
   if (scope.email === null) return null;
-  const books = Object.entries(BOOK_REPLACES_SRD)
-    .filter(([, tables]) => tables.includes(table))
-    .map(([key]) => key);
-  if (books.length === 0) return null;
   return {
-    sql: `NOT (d.key = ? AND EXISTS (SELECT 1 FROM book_owners bo JOIN documents bd ON bd.key = bo.document_key WHERE bo.email = ? AND bd.visibility = 'private' AND bo.document_key IN (${books.map(() => "?").join(", ")})))`,
-    params: [SRD_DOCUMENT_KEY, scope.email, ...books],
+    sql: `NOT (d.key = ? AND EXISTS (SELECT 1 ${OWNED_REPLACING_BOOKS_FROM}))`,
+    params: [SRD_DOCUMENT_KEY, scope.email, table],
   };
+}
+
+/** Keys of the private books `scope` owns that replace `table` (the same rule as `maskingClause`). Empty without an email. */
+async function ownedReplacingBooks(db: D1Database, scope: DocumentScope, table: ParentTable): Promise<string[]> {
+  assertRuleTable(table);
+  if (scope.email === null) return [];
+  const { results } = await db.prepare(`SELECT bd.key AS key ${OWNED_REPLACING_BOOKS_FROM}`).bind(scope.email, table).all<{ key: string }>();
+  return results.map((r) => r.key);
 }
 
 /**
@@ -176,6 +195,80 @@ export async function selectDetail(
   return { data: JSON.parse(row.data), document: JSON.parse(row.document) };
 }
 
+/** The tables whose records have parents (subclasses, subspecies) that the whole-book rule can mask. */
+export type ParentTable = "classes" | "species";
+
+/**
+ * Per-request memo. Keyed by the `DocumentScope` object, which `documentScopeFor` builds fresh for every request, so nothing is
+ * shared between callers or requests and the cache dies with the request. Holds the replacing-books lookup (per table) so a
+ * list or detail request resolves it once instead of once per helper call.
+ */
+const booksMemo = new WeakMap<DocumentScope, Map<ParentTable, Promise<string[]>>>();
+
+/** The books that replace `table` for the caller and have an id prefix, so their records can stand in for masked SRD parents. Resolved once per request. */
+function replacingBooks(db: D1Database, scope: DocumentScope, table: ParentTable): Promise<string[]> {
+  let perTable = booksMemo.get(scope);
+  if (!perTable) booksMemo.set(scope, (perTable = new Map()));
+  let books = perTable.get(table);
+  if (!books) perTable.set(table, (books = ownedReplacingBooks(db, scope, table).then((keys) => keys.filter((key) => BOOK_ID_PREFIX[key] !== undefined))));
+  return books;
+}
+
+/**
+ * Records of `table` in the owned private book `bookKey` with one of `ids`, as the caller may see them. The book must be
+ * `private` and visible to `scope` (so owned): a non-owner, an anonymous caller or a public-document tick gets nothing,
+ * and cannot learn that such a record exists. Ids and keys are bound parameters. Callers pass at most a few dozen ids.
+ */
+async function visibleBookRecords(db: D1Database, scope: DocumentScope, table: ParentTable, bookKey: string, ids: readonly string[]): Promise<{ id: string; name: string }[]> {
+  if (scope.email === null || ids.length === 0) return [];
+  const vis = visibilityClause(scope);
+  const out: { id: string; name: string }[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const { results } = await db
+      .prepare(`SELECT t.id AS id, t.name AS name FROM ${table} t JOIN documents d ON d.key = t.document_key WHERE ${vis.sql} AND d.visibility = 'private' AND t.document_key = ? AND t.id IN (${chunk.map(() => "?").join(", ")})`)
+      .bind(...vis.params, bookKey, ...chunk)
+      .all<{ id: string; name: string }>();
+    out.push(...results);
+  }
+  return out;
+}
+
+/**
+ * For the SRD parents among `parentIds` (`srd_<slug>`) that are masked for `scope`, the book record that replaces each: the record
+ * `<prefix>_<slug>` of the owned book in the same table, if it exists and is visible (see `replacementIdFor`). Keyed by SRD id.
+ * Empty for non-owners and anonymous callers, so their parent links stay as stored.
+ */
+export async function replacementParents(db: D1Database, scope: DocumentScope, table: ParentTable, parentIds: readonly (string | null)[]): Promise<Map<string, { id: string; name: string }>> {
+  const result = new Map<string, { id: string; name: string }>();
+  if (scope.email === null || !parentIds.some((p) => p !== null && p.startsWith(`${SRD_ID_PREFIX}_`))) return result;
+  const distinct = [...new Set(parentIds.filter((p): p is string => p !== null))];
+  for (const book of await replacingBooks(db, scope, table)) {
+    const pairs = distinct.flatMap((srdId) => {
+      const bookId = replacementIdFor(srdId, book);
+      return bookId !== null && !result.has(srdId) ? [{ srdId, bookId }] : [];
+    });
+    for (const rec of await visibleBookRecords(db, scope, table, book, pairs.map((p) => p.bookId))) {
+      const pair = pairs.find((p) => p.bookId === rec.id);
+      if (pair) result.set(pair.srdId, rec);
+    }
+  }
+  return result;
+}
+
+/**
+ * The parent ids whose children a `?parent=<parentId>` request lists: `parentId` itself, plus the masked SRD parent it replaces when
+ * `parentId` is a book record (`phb_fighter`) that the caller can see. Anyone else gets exactly `[parentId]`.
+ */
+export async function parentIdsFor(db: D1Database, scope: DocumentScope, table: ParentTable, parentId: string): Promise<string[]> {
+  const ids = [parentId];
+  for (const book of await replacingBooks(db, scope, table)) {
+    const srdId = replacedSrdIdFor(parentId, book);
+    if (srdId !== null && (await visibleBookRecords(db, scope, table, book, [parentId])).length > 0) ids.push(srdId);
+  }
+  return ids;
+}
+
 export type ChildTable = "classes" | "species" | "rules";
 
 /** Fixed filter and order per child table: the table name is never taken from the caller. */
@@ -189,15 +282,18 @@ const CHILD_QUERIES: Record<ChildTable, { column: string; order: string }> = {
 /**
  * Every record visible to `scope` (visibility and masking both applied to each child) of `table` whose parent is
  * `parentId`, with no paging (a class, species or rules chapter has a few dozen children). `columns` is written in this codebase.
+ * For classes and species, a book parent the caller can see (`phb_fighter`) also collects the children of the SRD parent it replaces
+ * (see `parentIdsFor`); the children are still filtered by visibility and masking.
  */
 export async function selectChildren<Row>(db: D1Database, scope: DocumentScope, table: ChildTable, columns: string, parentId: string): Promise<Row[]> {
   const q = CHILD_QUERIES[table];
   if (q === undefined) throw new Error(`no children query for table "${String(table)}"`);
+  const parents = table === "rules" ? [parentId] : await parentIdsFor(db, scope, table, parentId);
   const vis = visibilityClause(scope);
   const mask = maskingClause(scope, table);
   const { results } = await db
-    .prepare(`SELECT ${columns} FROM ${table} t JOIN documents d ON d.key = t.document_key WHERE ${vis.sql}${mask ? ` AND ${mask.sql}` : ""} AND ${q.column} = ? ORDER BY ${q.order}`)
-    .bind(...vis.params, ...(mask?.params ?? []), parentId)
+    .prepare(`SELECT ${columns} FROM ${table} t JOIN documents d ON d.key = t.document_key WHERE ${vis.sql}${mask ? ` AND ${mask.sql}` : ""} AND ${q.column} IN (${parents.map(() => "?").join(", ")}) ORDER BY ${q.order}`)
+    .bind(...vis.params, ...(mask?.params ?? []), ...parents)
     .all<Row>();
   return results;
 }

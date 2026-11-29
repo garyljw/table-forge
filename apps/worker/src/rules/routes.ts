@@ -65,7 +65,7 @@ import {
 import { Hono } from "hono";
 import type { AppEnv } from "../env.js";
 import { documentScopeFor } from "../auth/permissions.js";
-import { pageEnvelope, selectChildren, selectDetail, selectDocuments, selectLicenses, selectPage, Where } from "./db.js";
+import { pageEnvelope, parentIdsFor, replacementParents, selectChildren, selectDetail, selectDocuments, selectLicenses, selectPage, Where, type DocumentScope } from "./db.js";
 import { notFound, parseQuery } from "./query.js";
 
 /** `/api/rules/*`: the read-only rules browser. Mounted under `/api`, behind whatever auth middleware that gets. */
@@ -195,15 +195,35 @@ interface ClassRow {
 
 const CLASS_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name, t.hit_dice, t.caster_type";
 
-const classSummary = (r: ClassRow): ClassSummary => ({
-  id: r.id,
-  documentKey: r.document_key,
-  name: r.name,
-  // parent_name is set for every subclass; parent_id is null when the parent is not a stored class.
-  parentClass: r.parent_name !== null ? { id: r.parent_id, name: r.parent_name } : null,
-  hitDice: r.hit_dice,
-  casterType: r.caster_type,
-});
+/**
+ * `replaced` maps a masked SRD parent id to the owned book's record for this caller (`replacementParents`), so a subclass
+ * of `srd_fighter` links to `phb_fighter` for a Player's Handbook owner. Empty for everyone else.
+ */
+const classSummary = (r: ClassRow, replaced: ReadonlyMap<string, { id: string; name: string }>): ClassSummary => {
+  const swap = r.parent_id !== null ? replaced.get(r.parent_id) : undefined;
+  return {
+    id: r.id,
+    documentKey: r.document_key,
+    name: r.name,
+    // parent_name is set for every subclass; parent_id is null when the parent is not a stored class.
+    parentClass: swap ?? (r.parent_name !== null ? { id: r.parent_id, name: r.parent_name } : null),
+    hitDice: r.hit_dice,
+    casterType: r.caster_type,
+  };
+};
+
+const classSummaries = async (db: D1Database, scope: DocumentScope, rows: ClassRow[]) => {
+  const replaced = await replacementParents(db, scope, "classes", rows.map((r) => r.parent_id));
+  return rows.map((r) => classSummary(r, replaced));
+};
+
+/** A detail record's own parent link (`parentClass` / `parentSpecies`), swapped for the caller's book replacement when its parent is masked for them. */
+async function withReplacedParent(db: D1Database, scope: DocumentScope, table: "classes" | "species", data: unknown, field: "parentClass" | "parentSpecies"): Promise<unknown> {
+  const ref = (data as Record<string, { id: string | null; name: string } | null | undefined>)[field];
+  if (!ref || ref.id === null) return data;
+  const swap = (await replacementParents(db, scope, table, [ref.id])).get(ref.id);
+  return swap ? { ...(data as object), [field]: swap } : data;
+}
 
 rulesRoutes.get("/classes", async (c) => {
   const scope = documentScopeFor(c.get("identity"));
@@ -213,9 +233,12 @@ rulesRoutes.get("/classes", async (c) => {
   const where = new Where(scope).nameContains(q.q).document(q.document).coreOnly(q.core);
   if (q.kind === "class") where.add("t.parent_name IS NULL");
   if (q.kind === "subclass") where.add("t.parent_name IS NOT NULL");
-  if (q.parent !== undefined) where.add("t.parent_id = ?", q.parent);
+  if (q.parent !== undefined) {
+    const parents = await parentIdsFor(c.env.DB, scope, "classes", q.parent);
+    where.add(`t.parent_id IN (${parents.map(() => "?").join(", ")})`, ...parents);
+  }
   const { rows, total } = await selectPage<ClassRow>(c.env.DB, "classes", CLASS_COLUMNS, where, q.page, q.pageSize);
-  return c.json(ClassListResponse.parse(pageEnvelope(rows.map(classSummary), total, q.page, q.pageSize)));
+  return c.json(ClassListResponse.parse(pageEnvelope(await classSummaries(c.env.DB, scope, rows), total, q.page, q.pageSize)));
 });
 
 rulesRoutes.get("/classes/:id", async (c) => {
@@ -224,7 +247,8 @@ rulesRoutes.get("/classes/:id", async (c) => {
   const found = id.success ? await selectDetail(c.env.DB, scope, "classes", id.data) : null;
   if (!id.success || !found) return notFound(c, "Class");
   const subclasses = await selectChildren<ClassRow>(c.env.DB, scope, "classes", CLASS_COLUMNS, id.data);
-  return c.json(ClassDetailResponse.parse({ ...found, subclasses: subclasses.map(classSummary) }));
+  const data = await withReplacedParent(c.env.DB, scope, "classes", found.data, "parentClass");
+  return c.json(ClassDetailResponse.parse({ ...found, data, subclasses: await classSummaries(c.env.DB, scope, subclasses) }));
 });
 
 interface ConditionRow {
@@ -262,13 +286,22 @@ interface SpeciesRow {
 
 const SPECIES_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name";
 
-const speciesSummary = (r: SpeciesRow): SpeciesSummary => ({
-  id: r.id,
-  documentKey: r.document_key,
-  name: r.name,
-  // parent_name is set for every subspecies; parent_id is null when the parent is not a stored species.
-  parentSpecies: r.parent_name !== null ? { id: r.parent_id, name: r.parent_name } : null,
-});
+/** As `classSummary`: a subrace of `srd_elf` links to the owned book's `phb_elf` for its owner. */
+const speciesSummary = (r: SpeciesRow, replaced: ReadonlyMap<string, { id: string; name: string }>): SpeciesSummary => {
+  const swap = r.parent_id !== null ? replaced.get(r.parent_id) : undefined;
+  return {
+    id: r.id,
+    documentKey: r.document_key,
+    name: r.name,
+    // parent_name is set for every subspecies; parent_id is null when the parent is not a stored species.
+    parentSpecies: swap ?? (r.parent_name !== null ? { id: r.parent_id, name: r.parent_name } : null),
+  };
+};
+
+const speciesSummaries = async (db: D1Database, scope: DocumentScope, rows: SpeciesRow[]) => {
+  const replaced = await replacementParents(db, scope, "species", rows.map((r) => r.parent_id));
+  return rows.map((r) => speciesSummary(r, replaced));
+};
 
 rulesRoutes.get("/species", async (c) => {
   const scope = documentScopeFor(c.get("identity"));
@@ -278,9 +311,12 @@ rulesRoutes.get("/species", async (c) => {
   const where = new Where(scope).nameContains(q.q).document(q.document).coreOnly(q.core);
   if (q.kind === "species") where.add("t.parent_name IS NULL");
   if (q.kind === "subspecies") where.add("t.parent_name IS NOT NULL");
-  if (q.parent !== undefined) where.add("t.parent_id = ?", q.parent);
+  if (q.parent !== undefined) {
+    const parents = await parentIdsFor(c.env.DB, scope, "species", q.parent);
+    where.add(`t.parent_id IN (${parents.map(() => "?").join(", ")})`, ...parents);
+  }
   const { rows, total } = await selectPage<SpeciesRow>(c.env.DB, "species", SPECIES_COLUMNS, where, q.page, q.pageSize);
-  return c.json(SpeciesListResponse.parse(pageEnvelope(rows.map(speciesSummary), total, q.page, q.pageSize)));
+  return c.json(SpeciesListResponse.parse(pageEnvelope(await speciesSummaries(c.env.DB, scope, rows), total, q.page, q.pageSize)));
 });
 
 rulesRoutes.get("/species/:id", async (c) => {
@@ -289,7 +325,8 @@ rulesRoutes.get("/species/:id", async (c) => {
   const found = id.success ? await selectDetail(c.env.DB, scope, "species", id.data) : null;
   if (!id.success || !found) return notFound(c, "Species");
   const subspecies = await selectChildren<SpeciesRow>(c.env.DB, scope, "species", SPECIES_COLUMNS, id.data);
-  return c.json(SpeciesDetailResponse.parse({ ...found, subspecies: subspecies.map(speciesSummary) }));
+  const data = await withReplacedParent(c.env.DB, scope, "species", found.data, "parentSpecies");
+  return c.json(SpeciesDetailResponse.parse({ ...found, data, subspecies: await speciesSummaries(c.env.DB, scope, subspecies) }));
 });
 
 interface NamedRow {

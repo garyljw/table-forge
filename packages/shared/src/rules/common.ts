@@ -37,14 +37,19 @@ export type RuleTable = (typeof RULE_TABLES)[number];
 export const SRD_DOCUMENT_KEY = "srd-2014";
 
 /**
- * Whole-book rule: a user who owns the private book with this document key no longer sees the SRD's
- * records (`SRD_DOCUMENT_KEY`) in the listed tables. No per-record links and no name matching.
+ * The id prefix of a private book's records (`phb_fighter` for `phb-2014`). It is a property of the book, not of how much
+ * of it has been transcribed. Used by the id rule in `book-ids.ts`, which links a book's class or species to the SRD one
+ * (`srd_fighter`) it replaces as a parent.
  *
- * Each book/table is switched on only once that part of the book is fully transcribed, otherwise SRD content
- * would vanish for owners before the book version exists. `dmg-2014` is deliberately absent, and `phb-2014` covers spells only: its feats, backgrounds, races and subclasses are not transcribed yet.
- * The worker's masking clause (apps/worker/src/rules/db.ts) is the only reader of this map.
+ * Which SRD tables a book replaces is NOT here: it is data, the `replaces_srd` column of the book's `documents` row
+ * (a JSON array of `RuleTable` names), written by the private importer. The worker's masking clause
+ * (apps/worker/src/rules/db.ts) is the only reader of it. Public (Open5e) imports never write it.
  */
-export const BOOK_REPLACES_SRD: Readonly<Record<string, readonly RuleTable[]>> = {
-  "mm-2014": ["monsters"],
-  "phb-2014": ["spells"],
+export const BOOK_ID_PREFIX: Readonly<Record<string, string>> = {
+  "phb-2014": "phb",
+  "mm-2014": "mm",
+  "dmg-2014": "dmg",
 };
+
+/** The id prefix of SRD records (`srd_fighter`). */
+export const SRD_ID_PREFIX = "srd";

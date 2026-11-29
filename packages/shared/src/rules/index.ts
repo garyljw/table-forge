@@ -1,6 +1,7 @@
 export * from "./api.js";
 export * from "./armor.js";
 export * from "./background.js";
+export * from "./book-ids.js";
 export * from "./class.js";
 export * from "./common.js";
 export * from "./condition.js";
