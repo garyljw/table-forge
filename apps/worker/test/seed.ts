@@ -1,5 +1,5 @@
 import { buildImportStatements, chapterSortIndex, foldName, type ImportBundle } from "@table-forge/core";
-import type { Armor, Background, ClassDetail, Condition, Feat, Item, ItemSet, LicenseText, MagicItem, Monster, ReferenceEntry, RollTable, Rule, RuleChapter, RuleSection, MonsterFeature, SourceDocument, Species, Spell, Weapon } from "@table-forge/shared";
+import type { RuleTable, Armor, Background, ClassDetail, Condition, Feat, Item, ItemSet, LicenseText, MagicItem, Monster, ReferenceEntry, RollTable, Rule, RuleChapter, RuleSection, MonsterFeature, SourceDocument, Species, Spell, Weapon } from "@table-forge/shared";
 import { env } from "cloudflare:workers";
 
 export const srd: SourceDocument = {
@@ -564,11 +564,17 @@ export async function addOtherBook(): Promise<void> {
 }
 
 /** Adds a private book with the given document key and one invented monster (`<key>_beast`, named "<key> Beast"). */
-export async function addBook(key: string): Promise<void> {
+export async function addBook(key: string, replacesSrd: readonly RuleTable[] = []): Promise<void> {
   const doc = { ...secret, key, name: key, displayName: key };
   const beast = monster(`${key}_beast`, `${key} Beast`, { documentKey: key });
   await env.DB.batch([
     env.DB.prepare("INSERT INTO documents (key, origin, visibility, name, display_name, game_system, data) VALUES (?, 'private', 'private', ?, ?, ?, ?)").bind(doc.key, doc.name, doc.displayName, doc.gameSystem, JSON.stringify(doc)),
     env.DB.prepare("INSERT INTO monsters (id, document_key, name, name_search, size, type, challenge_rating, armor_class, hit_points, data) VALUES (?, ?, ?, ?, 'medium', 'beast', 1, 10, 10, ?)").bind(beast.id, key, beast.name, foldName(beast.name), JSON.stringify(beast)),
+    env.DB.prepare("UPDATE documents SET replaces_srd = ? WHERE key = ?").bind(JSON.stringify(replacesSrd), key),
   ]);
+}
+
+/** Sets a document's raw `replaces_srd` text (valid, malformed or anything else), as the private importer would. */
+export async function setReplacesSrd(key: string, raw: string): Promise<void> {
+  await env.DB.prepare("UPDATE documents SET replaces_srd = ? WHERE key = ?").bind(raw, key).run();
 }

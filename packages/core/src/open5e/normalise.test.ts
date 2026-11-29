@@ -304,6 +304,8 @@ describe("SQL builder", () => {
     expect(spell).toContain("',sorcerer,wizard,'");
     expect(spell).toContain("ON CONFLICT(id) DO UPDATE");
     expect(spell).toContain("origin = 'open5e'");
+    // The public import never writes which SRD tables a book replaces (the private importer's column).
+    expect(statements.filter((s) => s.includes("replaces_srd"))).toEqual([]);
     expect(statements.filter((s) => s.startsWith("INSERT INTO classes"))).toHaveLength(2);
     for (const table of ["species", "backgrounds", "feats", "weapons", "armor", "magic_items", "rule_chapters", "rules", "items", "item_sets", "reference_entries"]) {
       const insert = statements.find((s) => s.startsWith(`INSERT INTO ${table} `));
