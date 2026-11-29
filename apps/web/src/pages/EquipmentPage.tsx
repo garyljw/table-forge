@@ -20,7 +20,7 @@ export function equipmentTab(params: URLSearchParams): EquipmentTab {
 }
 
 /** Item categories worth picking on the Gear tab. Weapons, armor and shields have their own tabs. */
-export const GEAR_CATEGORIES = ["adventuring-gear", "ammunition", "tools", "trade-good", "poison", "land-vehicle", "waterborne-vehicle", "wand", "rod", "staff", "ring"];
+export const GEAR_CATEGORIES = ["adventuring-gear", "ammunition", "tools", "trade-good", "poison", "mount", "tack", "land-vehicle", "waterborne-vehicle", "wand", "rod", "staff", "ring"];
 export function weaponApiParams(params: URLSearchParams) {
   const get = (k: string) => params.get(k) ?? undefined;
   return { q: get("q"), category: get("category"), kind: get("kind"), damageType: get("damageType"), document: get("document"), core: coreParam(params) ? "true" : undefined, page: get("page"), pageSize: 40 };
