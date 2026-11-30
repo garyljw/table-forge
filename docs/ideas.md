@@ -30,7 +30,7 @@ Over time, live session combat should become a **turn-based multiplayer game** p
 ### Design notes
 
 1. **The planned architecture already fits.** A turn-based game server is what the session Durable Object will be: one source of truth, every change an event, DM undo. Turn-based is much easier than real-time.
-2. **Assisted, not fully automated.** Automating every 5e feature is a bottomless job.
+2. **Assisted, not fully automated (owner agreed).** Automating every 5e feature is a bottomless job.
    - Fully automate the common things: movement, attacks, saves, damage, conditions and durations, concentration checks, spell slots.
    - Everything else falls back to "the DM rules on it", with simple tools to apply the result by hand.
    - Mark each feature as automated, partly automated or manual, so automation can grow over time without blocking play.
