@@ -3,6 +3,7 @@ import { Link, Route, Switch, useLocation, useSearch } from "wouter";
 import { getMe } from "./api/admin.js";
 import { useApi } from "./hooks/useApi.js";
 import { AdminBooksPage } from "./pages/AdminBooksPage.js";
+import { MainNav } from "./components/MainNav.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { BackgroundsPage } from "./pages/BackgroundsPage.js";
 import { ClassesPage } from "./pages/ClassesPage.js";
@@ -35,33 +36,6 @@ import { RulebookPage } from "./pages/RulebookPage.js";
 import { RollTablesPage } from "./pages/RollTablesPage.js";
 import { RuleSectionsPage } from "./pages/RuleSectionsPage.js";
 import { SpellsPage } from "./pages/SpellsPage.js";
-
-const NAV = [
-  { href: "/spells", label: "Spells" },
-  { href: "/monsters", label: "Monsters" },
-  { href: "/classes", label: "Classes" },
-  { href: "/races", label: "Races" },
-  { href: "/backgrounds", label: "Backgrounds" },
-  { href: "/feats", label: "Feats" },
-  { href: "/equipment", label: "Equipment" },
-  { href: "/magic-items", label: "Magic items" },
-  { href: "/roll-tables", label: "Roll tables" },
-  { href: "/rulebook", label: "Rules" },
-  { href: "/reference", label: "Reference" },
-  { href: "/rules", label: "Rules sections" },
-  { href: "/conditions", label: "Conditions" },
-  { href: "/credits", label: "Credits" },
-];
-
-function NavLink({ href, label }: { href: string; label: string }) {
-  const [location] = useLocation();
-  const active = location === href || location.startsWith(`${href}/`);
-  return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={active ? "active" : undefined}>
-      {label}
-    </Link>
-  );
-}
 
 function NotFound() {
   return (
@@ -116,12 +90,7 @@ export function App() {
         <Link href="/" className="brand">
           table-forge
         </Link>
-        <nav className="main-nav" aria-label="Main">
-          {NAV.map((n) => (
-            <NavLink key={n.href} {...n} />
-          ))}
-          {isAdmin && <NavLink href="/admin/books" label="Book owners" />}
-        </nav>
+        <MainNav isAdmin={isAdmin} />
       </header>
       <main>
         <ScrollToTop />

@@ -59,19 +59,55 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0.5rem 1
   display: flex; background: var(--surface); border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.main-nav a {
-  flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
-  min-height: var(--nav-h); padding: 0 2px; font-size: 0.78rem; text-decoration: none; color: var(--muted);
+.main-nav a, .nav-button {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; text-align: center;
+  min-height: var(--nav-h); padding: 0 2px; font: inherit; font-size: 0.78rem; text-decoration: none; color: var(--muted);
+  background: none; border: 0; border-radius: 0; cursor: pointer;
 }
-.main-nav a.active { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
+.nav-group { flex: 1; display: flex; }
+.nav-button { width: 100%; }
+.main-nav a.active, .nav-button.active, .nav-button.active-extra { color: var(--accent); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
+.nav-button[aria-expanded="true"] { background: var(--bg); }
+.nav-caret { display: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; }
+.nav-trailing { display: none; }
+.nav-panel {
+  position: absolute; left: 0; right: 0; bottom: 100%; z-index: 20;
+  display: flex; flex-direction: column; background: var(--surface); border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.18);
+}
+.nav-panel[hidden] { display: none; }
+.nav-panel a {
+  flex: none; justify-content: flex-start; min-height: 48px; padding: 0 20px; font-size: 1rem; color: var(--text);
+  text-align: left; border-top: 1px solid var(--border);
+}
+.nav-panel a:first-child { border-top: 0; }
+.nav-panel a.active { box-shadow: inset 3px 0 0 var(--accent); color: var(--accent); }
 .app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
 
 @media (min-width: 720px) {
-  .site-header { display: flex; align-items: center; gap: 1.5rem; padding: 0 24px; }
-  .main-nav { position: static; border: 0; padding: 0; background: none; }
-  .main-nav a { flex: none; padding: 0 12px; font-size: 1rem; min-height: 48px; }
-  .main-nav a.active { box-shadow: inset 0 -3px 0 var(--accent); }
+  .site-header { display: flex; align-items: center; gap: 1rem; padding: 0 24px; }
+  .main-nav { position: static; flex: 1; align-items: center; border: 0; padding: 0; background: none; }
+  .main-nav a, .nav-button { flex: none; padding: 0 12px; font-size: 1rem; min-height: 48px; white-space: nowrap; }
+  .nav-group { position: relative; flex: none; }
+  .nav-button { width: auto; }
+  .nav-caret { display: inline-block; margin-left: 2px; }
+  .nav-button[aria-expanded="true"] { background: none; }
+  .main-nav a.active, .nav-button.active { box-shadow: inset 0 -3px 0 var(--accent); }
+  .nav-button.active-extra { color: var(--muted); font-weight: inherit; box-shadow: none; }
+  .nav-trailing { display: flex; margin-left: auto; }
+  .phone-only { display: none !important; }
+  .nav-panel {
+    top: 100%; bottom: auto; left: 0; right: auto; min-width: 12rem;
+    border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+  }
+  .nav-panel a { min-height: 44px; padding: 0 14px; }
+  .nav-panel a.active { box-shadow: inset 3px 0 0 var(--accent); }
   .app { padding-bottom: 0; }
+}
+/* Narrow desktop/tablet: tighter so all groups plus Credits and Book owners fit at 720px. */
+@media (min-width: 720px) and (max-width: 959px) {
+  .site-header { gap: 0.5rem; padding: 0 12px; }
+  .main-nav > a, .nav-trailing a, .nav-button { padding: 0 8px; font-size: 0.9rem; }
 }
 
 /* Lists and filters */
