@@ -299,6 +299,8 @@ Changes to these fences (pnpm, tsconfig or lint configuration, the canary check,
 
 **Blocking before real or private data:** Access on preview URLs; a staging D1 database and R2 bucket for previews. See "CI and deployment".
 
+**Long-term direction (ideas, not commitments):** turn-based tactical combat with a modern UI, built on book data broken into small linked pieces. See `docs/ideas.md`. Explore with mockups before anything becomes a phase.
+
 **Backlog:** dice roller, DM pings on the TV, sound effects, session notes, an in-app "describe a dungeon" AI button (needs a Claude API key as a secret, so it is a high-security area, and it sends map descriptions to an outside service), scheduled D1 to R2 backups (do this before real campaign data exists), custom domain.
 
 ## Testing
