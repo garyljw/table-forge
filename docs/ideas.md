@@ -17,6 +17,32 @@ Over time, live session combat should become a **turn-based multiplayer game** p
 - **The DM** runs monsters the same way, and can override, undo and adjudicate anything.
 - **The server stays authoritative.** The browser previews (reach, ranges, to-hit), and the Durable Object computes the real result, as with the ruler now. Visibility filtering still applies to everything shown.
 
+### Dice: real rolls first (owner's preference)
+
+- **Players roll real dice, and the DM keys in the results.** The app takes it from there: totals with modifiers, hit or miss, damage, saves.
+- **Simulated rolls on request** as a fallback, for example when rolling 5d6 by hand is tedious, or when someone isn't at the table.
+- **The dice emulator must be properly fair:**
+  - It rolls on the server, using cryptographic randomness (`crypto.getRandomValues`) with rejection sampling, so no die face is favoured. Never `Math.random()`.
+  - Every roll, real or simulated, goes into the event log with who asked for it and why ("Fireball damage, 8d6"), so it can be reviewed and undone like any other event.
+  - Simulated rolls appear on the TV, so the whole table sees them happen.
+- Variations to explore: players keying in their own rolls when the DM allows it, to take load off the DM; DM-only hidden rolls for monsters, which players never see.
+
+### Design notes
+
+1. **The planned architecture already fits.** A turn-based game server is what the session Durable Object will be: one source of truth, every change an event, DM undo. Turn-based is much easier than real-time.
+2. **Assisted, not fully automated.** Automating every 5e feature is a bottomless job.
+   - Fully automate the common things: movement, attacks, saves, damage, conditions and durations, concentration checks, spell slots.
+   - Everything else falls back to "the DM rules on it", with simple tools to apply the result by hand.
+   - Mark each feature as automated, partly automated or manual, so automation can grow over time without blocking play.
+3. **Reactions interrupt turns.** Opportunity attacks, *Shield*, *Counterspell* and readied actions happen during someone else's turn. The turn system needs a way to pause, ask another player whether they react, and wait with a timeout. Design this in early, even if only opportunity attacks use it at first.
+4. **Art takes the longest.** Side-view figures for hundreds of monsters is a lot of art. A cheap, consistent option is the **paper-miniature look**: any portrait shown as a standing cut-out on a base, depth-sorted as figures move up and down the screen. Bespoke sprites can come later for favourites. The grid stays square underneath, so the rules maths is unchanged.
+5. **Helpful UI can leak hidden information.** The move-range highlight must not reveal hidden enemies or traps, and "70% to hit" gives away a monster's AC. These previews must be calculated from player-visible data only. That ties them into the visibility filter, a high-security area.
+6. **Keep turns fast at the table.**
+   - Players can plan their next move during other players' turns.
+   - The menus suggest the obvious options first.
+   - The TV shows the action clearly, so the table watches together instead of everyone looking at their phones.
+7. **Build a small working version early.** One fighter and one wizard against some goblins: move, attack, an opportunity attack, a spell with concentration. Building it shows what shape the data really needs, so structuring the book data is guided by use instead of guesswork. A good point for it is after the PHB data is done, as a mockup ahead of the formal phases.
+
 This builds on the existing phases: map and ruler (2), live sync and undo (3), fog (4), character sheets (5), players (6), combat and initiative (7), and line of sight (8).
 
 ## The foundation: making the book data composable
