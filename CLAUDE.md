@@ -150,7 +150,7 @@ Pages 7–8, 69–70 and 233–234 are part-title pages.
 
 - **Expect Chapter 7 to span several sessions.** Table-heavy work uses a lot of the usage limit. Split it into resumable chunks: hoard tables; magic item tables A–I; magic items by alphabetical range; sentient items; artifacts; other rewards. Chapters 8, 9 and Appendix A may need splitting too.
 - **Work so a session can stop at any point:** commit and push each finished chunk to `table-forge-data` before starting the next. Keep a progress note in that repo (which pages and items are done, and what's next), so a fresh session picks up exactly where the last one stopped.
-- Run Vision OCR on a chapter's pages before transcribing it. At the start, only 2 DMG pages had been run through Vision OCR.
+- Vision OCR has been run on all 320 DMG pages (`scans/dmg/ocr/`, local only; rerun with `pnpm ocr dmg` on a fresh clone).
 
 ### Backups
 - Transcribed JSON is kept in the private git repo.
