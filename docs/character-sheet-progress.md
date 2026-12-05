@@ -1,0 +1,17 @@
+# Character sheet progress
+
+Progress note for [`character-sheet-plan.md`](character-sheet-plan.md). Not a core document: editing it needs no review. Update it in the same commit as the work it records. No book content here (this repo is public).
+
+Branch: `character-sheet` (local; nothing pushed until the owner says).
+
+## Done
+- 2026-12-05: plan agreed. Abilities only for now (passives later); subraces and subclasses included; levels 1–3; PHB only; class ability priorities from analysis of recorded facts, checked against the PHB's Quick Build and Primary Ability.
+
+## Next
+- [ ] Step 0: remove the old character code.
+- [ ] Step 1, piece 1: facts and analysis.
+- [ ] Step 1, piece 2: storage.
+- [ ] Step 1, piece 3: builder and sheet.
+
+## Decisions along the way
+(none yet)
