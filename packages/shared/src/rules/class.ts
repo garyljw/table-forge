@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { DocumentKey, RecordId, DmOnly } from "./common.js";
-import { ClassFact } from "./facts.js";
 
 /**
  * A subclass's parent. `id` is null when the source's parent is not a class we store; the subclass
@@ -57,7 +56,5 @@ export const ClassDetail = ClassSummary.extend({
   startingEquipment: z.string().nullable(),
   features: z.array(ClassFeature),
   table: z.array(ClassTableColumn),
-  /** Structured character facts (see `facts.ts`). Absent on records that have none (SRD and Open5e). */
-  facts: z.array(ClassFact).optional(),
 });
 export type ClassDetail = z.infer<typeof ClassDetail>;

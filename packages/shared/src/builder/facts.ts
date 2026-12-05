@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AbilityKey } from "./common.js";
+import { AbilityKey, DocumentKey, RecordId } from "../rules/common.js";
 
 /**
  * Character facts: small structured statements about what a class or species gives, recorded ONCE in the data
@@ -7,7 +7,7 @@ import { AbilityKey } from "./common.js";
  * The app never parses rules prose at runtime; the character builder uses only these facts.
  *
  * There is deliberately no free-text field here (apart from the source name and a specific weapon's name), so
- * book prose cannot leak into a fact. Facts are optional on records: SRD and Open5e records have none.
+ * book prose cannot leak into a fact. Facts are NOT part of the rules records: they are separate data that points at a record by id (see `RecordFacts`), so the rules browser never shows or changes them.
  *
  * Levels 1 to 3 are the only ones recorded for now, but the schema allows 1 to 20.
  */
@@ -101,3 +101,20 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("abilityScoreChoice"), count: z.number().int().min(1).max(6), amount: z.number().int().min(1).max(2), excludes: z.array(AbilityKey), source: FactSource }),
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
+
+/**
+ * The facts recorded for ONE rules record, as separate data pointing at the record by id. This is the shape of one facts file in the
+ * private data repo (`data/<book>/facts/<recordId>.json`) and of the JSON in one row of the D1 `facts` table (`data` column).
+ * It is never a field on the rules records themselves, and the rules browser does not read it.
+ *
+ * - `table`: which rules table the record is in; it decides which kind of fact the list may hold.
+ * - `recordId`: the id of the class, subclass, species or subspecies record the facts describe.
+ * - `documentKey`: the document that record belongs to. Facts are only served alongside a record the caller can see
+ *   (the record's document is visible and not masked for them), so this must match the record's own `documentKey`.
+ * - `facts`: the facts; a subclass or subrace holds only its own, the parent record holds the parent's.
+ */
+export const RecordFacts = z.discriminatedUnion("table", [
+  z.object({ table: z.literal("classes"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(ClassFact) }),
+  z.object({ table: z.literal("species"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpeciesFact) }),
+]);
+export type RecordFacts = z.infer<typeof RecordFacts>;

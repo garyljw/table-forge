@@ -1,0 +1,133 @@
+import { BuilderOptionsResponse } from "@table-forge/shared";
+import { exports, env } from "cloudflare:workers";
+import { Hono } from "hono";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { AppEnv } from "../src/env.js";
+import { builderRoutes } from "../src/builder/routes.js";
+import { OTHER_USER, SERVICE_TOKEN, USER, type TestCaller } from "./identities.js";
+import { addBook, own, seedRules } from "./seed.js";
+import { foldName } from "@table-forge/core";
+import { klass, species } from "./seed.js";
+
+// Facts are separate data: one `facts` row per record, served by GET /api/builder/options only with a visible record. All rows are invented.
+const src = { featureId: null, name: "Proficiencies" };
+const SECRET_FACT = "Glaive of Zorp";
+const classFacts = (name: string) => [
+  { kind: "weaponTrainingSpecific", weaponId: null, name, level: 1, source: src },
+  { kind: "subclassChoice", level: 3, source: { featureId: null, name: "Archetype" } },
+];
+const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: { featureId: null, name: "Ability Score Increase" } }];
+
+const j = JSON.stringify;
+async function addFacts(table: "classes" | "species", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
+  const data = raw ?? j({ table, recordId, documentKey, facts });
+  await env.DB.prepare("INSERT INTO facts (record_id, record_table, document_key, data) VALUES (?, ?, ?, ?)").bind(recordId, table, documentKey, data).run();
+}
+
+function getOptions(caller: TestCaller): Promise<Response> {
+  const app = new Hono<AppEnv>();
+  app.use("*", async (c, next) => {
+    if (caller) c.set("identity", caller);
+    await next();
+  });
+  app.route("/api/builder", builderRoutes);
+  return Promise.resolve(app.request("https://example.com/api/builder/options", {}, env));
+}
+const options = async (caller: TestCaller) => {
+  const res = await getOptions(caller);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  return BuilderOptionsResponse.parse(await res.json());
+};
+const classIds = (o: BuilderOptionsResponse) => o.classes.map((c) => c.summary.id);
+const speciesIds = (o: BuilderOptionsResponse) => o.species.map((s) => s.summary.id);
+
+beforeEach(async () => {
+  await seedRules();
+  await addBook("phb-2014", ["spells", "feats", "backgrounds", "species", "classes"]);
+  const cls = (id: string, name: string, parent: { id: string; name: string } | null, savingThrows: string[]) => {
+    const k = klass(id, name, { documentKey: "phb-2014", parentClass: parent, savingThrows });
+    return env.DB.prepare("INSERT INTO classes (id, document_key, name, name_search, parent_id, parent_name, hit_dice, caster_type, data) VALUES (?, 'phb-2014', ?, ?, ?, ?, 'D6', NULL, ?)").bind(id, name, foldName(name), parent?.id ?? null, parent?.name ?? null, j(k));
+  };
+  const sp = (id: string, name: string) => {
+    const x = species(id, name, { documentKey: "phb-2014" });
+    return env.DB.prepare("INSERT INTO species (id, document_key, name, name_search, parent_id, parent_name, data) VALUES (?, 'phb-2014', ?, ?, NULL, NULL, ?)").bind(id, name, foldName(name), j(x));
+  };
+  await env.DB.batch([cls("phb_wizard", "PHB Wizard", null, ["Intelligence", "Wisdom"]), cls("phb_fighter", "PHB Fighter", null, ["Strength"]), sp("phb_elf", "PHB Elf")]);
+  await addFacts("classes", "phb_wizard", "phb-2014", classFacts(SECRET_FACT));
+  await addFacts("species", "phb_elf", "phb-2014", speciesFacts);
+  await addFacts("classes", "srd_wizard", "srd-2014", classFacts("SRD Lance"));
+});
+
+describe("an owner of the book", () => {
+  beforeEach(async () => {
+    await own(USER.email, "phb-2014");
+  });
+
+  it("gets the book's classes and species with their facts, and not the SRD records the book replaces", async () => {
+    const o = await options(USER);
+    expect(classIds(o)).toContain("phb_wizard");
+    expect(classIds(o)).not.toContain("srd_wizard");
+    expect(classIds(o)).not.toContain("srd_fighter");
+    expect(speciesIds(o)).toContain("phb_elf");
+    expect(speciesIds(o)).not.toContain("srd_elf");
+    const wizard = o.classes.find((c) => c.summary.id === "phb_wizard");
+    expect(wizard?.facts).toEqual(classFacts(SECRET_FACT));
+    expect(wizard?.savingThrows).toEqual(["Intelligence", "Wisdom"]);
+    expect(o.classes.find((c) => c.summary.id === "phb_fighter")?.facts).toBeNull();
+    expect(o.species.find((s) => s.summary.id === "phb_elf")?.facts).toEqual(speciesFacts);
+    expect(JSON.stringify(o)).not.toContain("SRD Lance");
+  });
+
+  it("is ordered by name", async () => {
+    const names = (await options(USER)).classes.map((c) => c.summary.name.toLowerCase());
+    expect(names).toEqual([...names].sort());
+  });
+
+  it("swaps the masked SRD parent of a subclass for the book's record, as the list route does", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO classes (id, document_key, name, name_search, parent_id, parent_name, data) VALUES ('tob_path', 'tob', 'Path of Tests', 'path of tests', 'srd_wizard', 'Wizard', ?)").bind(j(klass("tob_path", "Path of Tests", { documentKey: "tob", parentClass: { id: "srd_wizard", name: "Wizard" } }))),
+    ]);
+    // The SRD wizard has a book replacement here (phb_wizard), so the third-party subclass links to it.
+    const sub = (await options(USER)).classes.find((c) => c.summary.id === "tob_path");
+    expect(sub?.summary.parentClass).toEqual({ id: "phb_wizard", name: "PHB Wizard" });
+  });
+
+  it("returns null facts, not an error, for a malformed facts row", async () => {
+    await env.DB.prepare("UPDATE facts SET data = ? WHERE record_id = 'phb_wizard'").bind("{not json").run();
+    expect((await options(USER)).classes.find((c) => c.summary.id === "phb_wizard")?.facts).toBeNull();
+    await env.DB.prepare("UPDATE facts SET data = ? WHERE record_id = 'phb_wizard'").bind(j({ table: "classes", recordId: "phb_wizard", documentKey: "phb-2014", facts: [{ kind: "nope" }] })).run();
+    expect((await options(USER)).classes.find((c) => c.summary.id === "phb_wizard")?.facts).toBeNull();
+  });
+
+  it("ignores a facts row whose recordId or document does not match the record", async () => {
+    await env.DB.prepare("UPDATE facts SET data = ? WHERE record_id = 'phb_wizard'").bind(j({ table: "classes", recordId: "phb_fighter", documentKey: "phb-2014", facts: classFacts("Other") })).run();
+    expect((await options(USER)).classes.find((c) => c.summary.id === "phb_wizard")?.facts).toBeNull();
+    await env.DB.prepare("UPDATE facts SET data = ?, document_key = 'srd-2014' WHERE record_id = 'phb_wizard'").bind(j({ table: "classes", recordId: "phb_wizard", documentKey: "srd-2014", facts: classFacts("Other") })).run();
+    expect((await options(USER)).classes.find((c) => c.summary.id === "phb_wizard")?.facts).toBeNull();
+  });
+});
+
+describe.each([
+  ["a signed-in user who owns no book", OTHER_USER],
+  ["a caller who is not a user", SERVICE_TOKEN],
+] as [string, TestCaller][])("%s", (_label, caller) => {
+  it("gets the SRD records with their facts and nothing of the book", async () => {
+    const o = await options(caller);
+    expect(classIds(o)).toContain("srd_wizard");
+    expect(o.classes.find((c) => c.summary.id === "srd_wizard")?.facts).toEqual(classFacts("SRD Lance"));
+    expect(speciesIds(o)).toContain("srd_elf");
+    const body = j(o);
+    for (const needle of ["phb_wizard", "phb_fighter", "phb_elf", "phb-2014", SECRET_FACT, "PHB Wizard", "Intelligence\",\"Wisdom"]) expect(body).not.toContain(needle);
+  });
+});
+
+describe("authentication", () => {
+  it("rejects an unauthenticated request like the other /api routes", async () => {
+    const res = await exports.default.fetch(new Request("https://example.com/api/builder/options"));
+    const rules = await exports.default.fetch(new Request("https://example.com/api/rules/classes"));
+    expect(res.status).toBe(rules.status);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual(await rules.json());
+  });
+});

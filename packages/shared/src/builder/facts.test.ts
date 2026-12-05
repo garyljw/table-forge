@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ClassDetailResponse, SpeciesDetailResponse } from "./api.js";
-import { ClassDetail } from "./class.js";
-import { ClassFact, SpeciesFact } from "./facts.js";
-import { Species } from "./species.js";
+import { BuilderOptionsResponse } from "./options.js";
+import { ClassFact, RecordFacts, SpeciesFact } from "./facts.js";
 
 const src = { featureId: "zz_mystic_spellcasting", name: "Spellcasting" };
-const document = { key: "zz-book", name: "Invented Book", displayName: "Invented Book", publisher: "Nobody", author: null, gameSystem: "5e-2014", licenses: [], attribution: "Invented.", copyrightNotice: null, url: "https://example.com/", publicationDate: null, origin: "private", visibility: "private" };
-
 const classFacts = [
   { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src },
   { kind: "armorTraining", armor: "heavy", level: 1, source: { featureId: null, name: "Proficiencies" } },
@@ -15,12 +11,6 @@ const classFacts = [
   { kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass", level: 1, source: src },
   { kind: "subclassChoice", level: 3, source: src },
 ];
-const classRecord = {
-  id: "zz_mystic", documentKey: "zz-book", name: "Mystic", parentClass: null, hitDice: "D8", casterType: "FULL",
-  description: "", hitPoints: null, savingThrows: [], primaryAbilities: [], proficiencies: null, startingEquipment: null, features: [], table: [],
-};
-const speciesRecord = { id: "zz_gnorf", documentKey: "zz-book", name: "Gnorf", parentSpecies: null, description: "", traits: [] };
-
 describe("ClassFact", () => {
   it.each(classFacts)("accepts $kind", (fact) => {
     expect(ClassFact.safeParse(fact).success).toBe(true);
@@ -56,16 +46,38 @@ describe("SpeciesFact", () => {
   });
 });
 
-describe("records with facts", () => {
-  it("still parses records without facts", () => {
-    expect(ClassDetail.parse(classRecord).facts).toBeUndefined();
-    expect(Species.parse(speciesRecord).facts).toBeUndefined();
+const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
+
+describe("RecordFacts", () => {
+  it("accepts a classes file and a species file", () => {
+    expect(RecordFacts.safeParse({ table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts: classFacts }).success).toBe(true);
+    expect(RecordFacts.safeParse({ table: "species", recordId: "zz_gnorf", documentKey: "zz-book", facts: speciesFacts }).success).toBe(true);
+    expect(RecordFacts.safeParse({ table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts: [] }).success).toBe(true);
   });
-  it("keeps facts through the detail response schemas", () => {
-    const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
-    const c = ClassDetailResponse.parse({ data: { ...classRecord, facts: classFacts }, document, subclasses: [] });
-    expect(c.data.facts).toHaveLength(classFacts.length);
-    const s = SpeciesDetailResponse.parse({ data: { ...speciesRecord, facts: speciesFacts }, document, subspecies: [] });
-    expect(s.data.facts).toEqual(speciesFacts);
+  it.each([
+    { table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts: speciesFacts },
+    { table: "species", recordId: "zz_gnorf", documentKey: "zz-book", facts: classFacts },
+    { table: "spells", recordId: "zz_x", documentKey: "zz-book", facts: [] },
+    { table: "classes", recordId: "", documentKey: "zz-book", facts: [] },
+    { table: "classes", recordId: "zz_mystic", facts: [] },
+    { table: "classes", recordId: "zz_mystic", documentKey: "zz-book" },
+  ])("rejects %j", (file) => {
+    expect(RecordFacts.safeParse(file).success).toBe(false);
+  });
+});
+
+describe("BuilderOptionsResponse", () => {
+  const classSummary = { id: "zz_mystic", documentKey: "zz-book", name: "Mystic", parentClass: null, hitDice: "D8", casterType: null };
+  const speciesSummary = { id: "zz_gnorf", documentKey: "zz-book", name: "Gnorf", parentSpecies: null };
+  it("accepts facts or null", () => {
+    const ok = BuilderOptionsResponse.safeParse({
+      classes: [{ summary: classSummary, savingThrows: ["Wisdom"], facts: classFacts }],
+      species: [{ summary: speciesSummary, facts: null }],
+    });
+    expect(ok.success).toBe(true);
+  });
+  it("rejects a missing facts key and mismatched facts", () => {
+    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [] }], species: [] }).success).toBe(false);
+    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [{ summary: speciesSummary, facts: classFacts }] }).success).toBe(false);
   });
 });

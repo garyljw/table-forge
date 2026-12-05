@@ -6,7 +6,6 @@ export * from "./class.js";
 export * from "./common.js";
 export * from "./condition.js";
 export * from "./document.js";
-export * from "./facts.js";
 export * from "./feat.js";
 export * from "./item.js";
 export * from "./magic-item.js";

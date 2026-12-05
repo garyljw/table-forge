@@ -1,7 +1,6 @@
 import type { ClassDetailResponse } from "@table-forge/shared";
 import { Link } from "wouter";
 import { capitalise, titleKey } from "../format.js";
-import { ClassFacts } from "./FactViews.js";
 import { Markdown } from "./Markdown.js";
 
 const LEVELS = Array.from({ length: 20 }, (_, i) => String(i + 1));
@@ -71,8 +70,6 @@ export function ClassView({ detail }: { detail: ClassDetailResponse }) {
           <Markdown>{c.startingEquipment}</Markdown>
         </>
       )}
-
-      <ClassFacts facts={c.facts} savingThrows={c.savingThrows} isSubclass={isSub} />
 
       {c.table.length > 0 && (
         <>

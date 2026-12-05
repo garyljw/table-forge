@@ -1,7 +1,6 @@
 import type { Armor, Background, Feat, MagicItem, SpeciesDetailResponse, Weapon } from "@table-forge/shared";
 import { Link } from "wouter";
 import { capitalise, magicItemSubtitle, weaponDamageLabel } from "../format.js";
-import { SpeciesFacts } from "./FactViews.js";
 import { Markdown } from "./Markdown.js";
 
 export function SpeciesView({ detail }: { detail: SpeciesDetailResponse }) {
@@ -16,7 +15,6 @@ export function SpeciesView({ detail }: { detail: SpeciesDetailResponse }) {
         </p>
       )}
       {s.description && <Markdown>{s.description}</Markdown>}
-      <SpeciesFacts facts={s.facts} />
       {s.traits.length > 0 && (
         <>
           <h2>Traits</h2>
