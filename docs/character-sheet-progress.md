@@ -20,3 +20,4 @@ Branch: `character-sheet` (local; nothing pushed until the owner says).
 
 ## Decisions along the way
 - Facts are separate data (own files and D1 table), never a field on the rules records; the rules browser is unchanged (owner, 2026-12-05).
+- The builder lists records without facts (third-party Open5e, DMG subclasses and races, SRD) at the bottom with "No facts recorded yet". Only PHB facts for now; the rest come in a future phase (owner, 2026-12-05).
