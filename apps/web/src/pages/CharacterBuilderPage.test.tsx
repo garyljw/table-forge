@@ -21,6 +21,7 @@ const OPTIONS = {
       savingThrows: ["Strength", "Constitution"],
       facts: [
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
+        { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
       ],
     },
@@ -32,7 +33,11 @@ const OPTIONS = {
     {
       summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }),
       savingThrows: ["Wisdom"],
-      facts: [{ kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") }],
+      facts: [
+        { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") },
+        { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src("Spellcasting") },
+        { kind: "cantripsKnown", count: 3, level: 1, source: src("Spellcasting") },
+      ],
     },
     { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], facts: null },
   ],
@@ -134,6 +139,18 @@ describe("character builder", () => {
     expect(sheet().getByRole("link", { name: "Stonefist" }).getAttribute("href")).toBe("/classes/zz_stonefist");
     fireEvent.click(sheet().getByRole("button", { name: "Show all six" }));
     expect(sheet().getAllByText(/weight/).length).toBe(6);
+  });
+
+  it("shows how the class fights, with reasons", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await screen.findByText("Main attack: melee weapons");
+    expect(sheet().getAllByText(/Built around melee weapon attacks/).length).toBeGreaterThan(0);
+    expect(sheet().getByText("Spellcasting: none")).toBeTruthy();
+    cleanup();
+    renderAt("/builder?class=zz_mystic");
+    await screen.findByText("Main attack: spells");
+    expect(sheet().getByText("Spellcasting: main — 5 slots, 3 cantrips at level 3")).toBeTruthy();
+    expect(sheet().getAllByText(/3 cantrips known at level 3/).length).toBeGreaterThan(0);
   });
 
   it("explains each sheet entry and lets the picks be cleared", async () => {

@@ -44,11 +44,38 @@ export type AbilityUseKind = z.infer<typeof AbilityUseKind>;
  */
 export const ClassFact = z.discriminatedUnion("kind", [
   /**
-   * The ability the class (or subclass) uses for its spellcasting.
+   * The ability the class (or subclass) uses for its spellcasting. How much the class actually casts is recorded separately, as
+   * `spellSlots` and `cantripsKnown` facts, so there is no "full / half caster" label here.
    * Example: a class whose Spellcasting feature says "Wisdom is your spellcasting ability" records
    * `{ kind: "spellcastingAbility", ability: "wisdom", level: 1, source: { featureId: "zz_mystic_spellcasting", name: "Spellcasting" } }`.
    */
   z.object({ kind: z.literal("spellcastingAbility"), ability: AbilityKey, ...classFactBase }),
+  /**
+   * How many spell slots the class (or subclass) has AT `level`, in total across all spell levels (1st-level and higher, not cantrips),
+   * read from the class table or the subclass's own spellcasting table. `recovery` is when they come back: `longRest` for most casters,
+   * `shortRest` for a Pact Magic style feature. Record one fact per class level 1 to 3 where there are slots; `source` is the spellcasting feature.
+   * Example: a class table showing three 1st-level and two 2nd-level slots at class level 3 records
+   * `{ kind: "spellSlots", level: 3, slots: 5, recovery: "longRest", source: { featureId: "zz_mystic_spellcasting", name: "Spellcasting" } }`.
+   */
+  z.object({ kind: z.literal("spellSlots"), slots: z.number().int().min(0), recovery: z.enum(["longRest", "shortRest"]), ...classFactBase }),
+  /**
+   * How many cantrips the class (or subclass) knows AT `level`. Record one fact per class level 1 to 3 where the class has cantrips;
+   * `source` is the spellcasting feature.
+   * Example: `{ kind: "cantripsKnown", level: 1, count: 3, source: { featureId: "zz_mystic_spellcasting", name: "Spellcasting" } }`.
+   */
+  z.object({ kind: z.literal("cantripsKnown"), count: z.number().int().min(0), ...classFactBase }),
+  /**
+   * A feature (at class level `level`) whose rule only works with, or improves, one kind of attack, so it shows what the class is built around:
+   * - `meleeWeapon`: triggers on or improves melee weapon attacks (a feature that says "when you hit with a melee weapon attack").
+   * - `rangedWeapon`: the same for ranged weapon attacks.
+   * - `finesseOrRanged`: works with a finesse or a ranged weapon (a feature that says "the attack must use a finesse or a ranged weapon").
+   * - `unarmed`: works with unarmed strikes (and similar), not with ordinary weapons.
+   * Do NOT record player-choice options (Fighting Style options, invocations, manoeuvres, a subclass's chosen prey). Spell attacks are not an attack style:
+   * they are shown by the cantrips and slots.
+   * Example: an invented feature "Zorp Strike: when you hit a creature with a melee weapon attack, you can add extra damage" records
+   * `{ kind: "attackStyle", style: "meleeWeapon", level: 2, source: { featureId: "zz_brawler_zorp-strike", name: "Zorp Strike" } }`.
+   */
+  z.object({ kind: z.literal("attackStyle"), style: z.enum(["meleeWeapon", "rangedWeapon", "finesseOrRanged", "unarmed"]), ...classFactBase }),
   /**
    * One category of armour the class is proficient with. Record ONE fact per category granted:
    * "light armor, medium armor, shields" is three facts (`light`, `medium`, `shields`). Facts from the Proficiencies block
@@ -77,6 +104,11 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * `{ kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass", level: 1, source: { featureId: "zz_brawler_stoneskin", name: "Stoneskin" } }`.
    */
   z.object({ kind: z.literal("abilityUse"), abilities: z.array(AbilityKey).min(1), mode: z.enum(["all", "either"]), use: AbilityUseKind, ...classFactBase }),
+  /**
+   * The class gains the Fighting Style feature. Every option shapes weapon fighting, so it is recorded once, without the chosen option.
+   * `level` is the class level the feature is gained at; `source` is that feature.
+   */
+  z.object({ kind: z.literal("fightingStyle"), ...classFactBase }),
   /**
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */

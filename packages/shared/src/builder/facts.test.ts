@@ -5,10 +5,14 @@ import { ClassFact, RecordFacts, SpeciesFact } from "./facts.js";
 const src = { featureId: "zz_mystic_spellcasting", name: "Spellcasting" };
 const classFacts = [
   { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src },
+  { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src },
+  { kind: "cantripsKnown", count: 3, level: 1, source: src },
+  { kind: "attackStyle", style: "meleeWeapon", level: 2, source: src },
   { kind: "armorTraining", armor: "heavy", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "weaponTraining", category: "martial", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "weaponTrainingSpecific", weaponId: null, name: "Glaive of Zorp", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass", level: 1, source: src },
+  { kind: "fightingStyle", level: 1, source: src },
   { kind: "subclassChoice", level: 3, source: src },
 ];
 describe("ClassFact", () => {
@@ -17,13 +21,20 @@ describe("ClassFact", () => {
   });
   it.each([
     { ...classFacts[0], ability: "luck" },
+    { ...classFacts[1], recovery: "never" },
+    { ...classFacts[1], slots: -1 },
+    { ...classFacts[1], slots: 1.5 },
+    { ...classFacts[1], slots: undefined },
+    { ...classFacts[2], count: -1 },
+    { ...classFacts[3], style: "magic" },
+    { ...classFacts[3], style: undefined },
     { ...classFacts[0], level: 0 },
     { ...classFacts[0], level: 21 },
-    { ...classFacts[1], armor: "plate" },
-    { ...classFacts[2], category: "exotic" },
-    { ...classFacts[4], abilities: [] },
-    { ...classFacts[4], use: "vibes" },
-    { ...classFacts[4], mode: "some" },
+    { ...classFacts[4], armor: "plate" },
+    { ...classFacts[5], category: "exotic" },
+    { ...classFacts[7], abilities: [] },
+    { ...classFacts[7], use: "vibes" },
+    { ...classFacts[7], mode: "some" },
     { ...classFacts[0], source: { featureId: null, name: "" } },
     { kind: "madeUp", level: 1, source: src },
   ])("rejects %j", (fact) => {

@@ -1,10 +1,12 @@
 import {
   abilityName,
   analyseClassAbilities,
+  analyseHowClassFights,
   rankClassesForRace,
   rankRacesForClass,
   speciesAbilityIncreases,
   type AbilityRankEntry,
+  type HowClassFights,
   type RaceFit,
   type SpeciesIncreases,
 } from "@table-forge/core";
@@ -35,6 +37,11 @@ export const subspeciesOf = (o: BuilderOptionsResponse, id: string) => o.species
 export function classRanking(cls: ClassOption, sub?: ClassOption | null): AbilityRankEntry[] | null {
   if (cls.facts === null) return null;
   return analyseClassAbilities({ facts: cls.facts, savingThrows: cls.savingThrows, subclassFacts: sub?.facts ?? undefined });
+}
+
+export function classFighting(cls: ClassOption, sub?: ClassOption | null): HowClassFights | null {
+  if (cls.facts === null) return null;
+  return analyseHowClassFights({ facts: cls.facts, savingThrows: cls.savingThrows, subclassFacts: sub?.facts ?? undefined });
 }
 
 export function increasesFor(race: SpeciesOption | null, sub: SpeciesOption | null): SpeciesIncreases | null {

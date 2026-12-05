@@ -10,6 +10,7 @@ import {
   baseClasses,
   baseSpecies,
   classChoicesForRace,
+  classFighting,
   classRanking,
   increasesFor,
   plainChoices,
@@ -85,6 +86,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
   const subclass: ClassOption | null = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === params.get("subclass")) ?? null) : null;
 
   const ranking = cls ? classRanking(cls, subclass) : null;
+  const fighting = cls ? classFighting(cls, subclass) : null;
   const increases = increasesFor(race, subrace);
 
   const raceChoices: Choice[] = ranking && cls ? raceChoicesForClass(options, ranking) : plainChoices(baseSpecies(options).map((s) => ({ id: s.summary.id, name: s.summary.name })));
@@ -148,7 +150,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
         )}
       </div>
 
-      <Sheet name={name} race={race} subrace={subrace} cls={cls} subclass={subclass} choiceLevel={choiceLevel} ranking={ranking} />
+      <Sheet name={name} race={race} subrace={subrace} cls={cls} subclass={subclass} choiceLevel={choiceLevel} ranking={ranking} fighting={fighting} />
     </div>
   );
 }
@@ -166,7 +168,7 @@ function Entry({ title, from, meaning, children }: { title: string; from?: strin
 
 const Prompt = ({ children }: { children: React.ReactNode }) => <span className="builder-quiet">{children}</span>;
 
-function Sheet({ name, race, subrace, cls, subclass, choiceLevel, ranking }: {
+function Sheet({ name, race, subrace, cls, subclass, choiceLevel, ranking, fighting }: {
   name: string;
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
@@ -174,6 +176,7 @@ function Sheet({ name, race, subrace, cls, subclass, choiceLevel, ranking }: {
   subclass: ClassOption | null;
   choiceLevel: number | null;
   ranking: ReturnType<typeof classRanking>;
+  fighting: ReturnType<typeof classFighting>;
 }) {
   const [showAll, setShowAll] = useState(false);
   const combined: SpeciesIncreases | null = race ? speciesAbilityIncreases(race.facts ?? undefined, subrace?.facts ?? undefined) : null;
@@ -270,6 +273,51 @@ function Sheet({ name, race, subrace, cls, subclass, choiceLevel, ranking }: {
 
       <Entry title="Saving throw proficiencies" from={cls ? `${cls.summary.name}` : undefined} meaning="You add your proficiency bonus when you make these saving throws.">
         {cls ? cls.savingThrows.length > 0 ? cls.savingThrows.join(", ") : <Prompt>Not recorded.</Prompt> : <Prompt>Come with the class.</Prompt>}
+      </Entry>
+
+      <Entry
+        title="How this class fights"
+        from={cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined}
+        meaning="What the class is built around: weapons or spells, and how much spellcasting it has."
+      >
+        {!cls ? (
+          <Prompt>Pick a class to see this.</Prompt>
+        ) : !fighting ? (
+          <Prompt>No facts recorded yet for this class.</Prompt>
+        ) : (
+          <ul>
+            <li>
+              <strong>Main attack: {fighting.mainAttack.style}</strong>
+              <ul>
+                {fighting.mainAttack.reasons.length === 0 && <li className="builder-quiet">No weapon or spell facts recorded.</li>}
+                {fighting.mainAttack.reasons.map((r, i) => (
+                  <li key={i}>
+                    {r.label}
+                    {r.source && <span className="builder-quiet"> ({r.source.name})</span>}
+                  </li>
+                ))}
+              </ul>
+            </li>
+            <li>
+              <strong>
+                Spellcasting:{" "}
+                {fighting.spellcasting.role === "none"
+                  ? "none"
+                  : `${fighting.spellcasting.role} — ${fighting.spellcasting.slots} slot${fighting.spellcasting.slots === 1 ? "" : "s"}${fighting.spellcasting.recovery === "shortRest" ? " (short rest)" : ""}, ${fighting.spellcasting.cantrips} cantrip${fighting.spellcasting.cantrips === 1 ? "" : "s"} at level 3`}
+              </strong>
+              {fighting.spellcasting.reasons.length > 0 && (
+                <ul>
+                  {fighting.spellcasting.reasons.map((r, i) => (
+                    <li key={i}>
+                      {r.label}
+                      {r.source && <span className="builder-quiet"> ({r.source.name})</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          </ul>
+        )}
       </Entry>
 
       <Entry

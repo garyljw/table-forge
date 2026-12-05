@@ -1,6 +1,6 @@
 import type { AbilityKey, ClassFact, SpeciesFact } from "@table-forge/shared";
 import { describe, expect, it } from "vitest";
-import { analyseClassAbilities, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, subclassChoiceLevel } from "./index.js";
+import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, subclassChoiceLevel } from "./index.js";
 
 const src = (name = "Thing") => ({ featureId: null, name });
 type Distribute<T> = T extends unknown ? Omit<T, "level" | "source"> & { level?: number } : never;
@@ -14,11 +14,10 @@ describe("analyseClassAbilities weights", () => {
     expect(get(r, "constitution").weight).toBe(1);
     expect(get(r, "constitution").reasons[0]!.label).toBe("Everyone needs hit points");
   });
-  it("spellcasting ability is 3", () => {
-    const r = analyseClassAbilities({ facts: [cf({ kind: "spellcastingAbility", ability: "intelligence" })], savingThrows: [] });
-    expect(r[0]!.ability).toBe("intelligence");
-    expect(r[0]!.weight).toBe(3);
-    expect(r[0]!.reasons[0]!.label).toBe("Spellcasting uses Intelligence");
+  it("spellcasting ability with no recorded numbers gets the flat 1 (formula 1)", () => {
+    const r = analyseClassAbilities({ facts: [cf({ kind: "spellcastingAbility", ability: "intelligence" })], savingThrows: [], spellcastingFormula: 1 });
+    expect(get(r, "intelligence").weight).toBe(1);
+    expect(get(r, "intelligence").reasons[0]!.label).toBe("Spellcasting uses Intelligence (0 slots, 0 cantrips at level 3)");
   });
   it.each([
     ["armorClass", 2], ["attack", 2], ["saveDC", 2], ["damage", 1], ["featureUses", 1], ["savingThrow", 1], ["hitPoints", 1], ["abilityCheck", 0.5],
@@ -81,20 +80,162 @@ describe("analyseClassAbilities weights", () => {
   });
 });
 
+const src2 = (featureId: string, name = "Thing") => ({ featureId, name });
+const slots = (n: number, level = 3, recovery: "longRest" | "shortRest" = "longRest", featureId = "zz_cast"): ClassFact => ({ kind: "spellSlots", slots: n, recovery, level, source: src2(featureId, "Spellcasting") });
+const cantrips = (n: number, level = 3, featureId = "zz_cast"): ClassFact => ({ kind: "cantripsKnown", count: n, level, source: src2(featureId, "Spellcasting") });
+const casting = (ability: AbilityKey = "charisma"): ClassFact => ({ kind: "spellcastingAbility", ability, level: 1, source: src2("zz_cast", "Spellcasting") });
+const style = (s: "meleeWeapon" | "rangedWeapon" | "finesseOrRanged" | "unarmed", featureId: string | null = "zz_feat", level = 1): ClassFact => ({ kind: "attackStyle", style: s, level, source: { featureId, name: "Zorp Strike" } });
+const weight = (facts: ClassFact[], a: AbilityKey, formula?: 1 | 2 | 3) => get(analyseClassAbilities({ facts, savingThrows: [], spellcastingFormula: formula }), a).weight;
+
+describe("spellcasting weight from slots and cantrips", () => {
+  const facts = [casting(), slots(5), cantrips(3)];
+  it("formula 1: 1 + 0.25 x slots + 0.25 x cantrips", () => expect(weight(facts, "charisma", 1)).toBe(1 + 1.25 + 0.75));
+  it("formula 2: 0.5 x effective slots + 0.25 x cantrips", () => expect(weight(facts, "charisma", 2)).toBe(2.5 + 0.75));
+  it("formula 3: 1 + 0.25 x effective slots + 0.5 x cantrips", () => expect(weight(facts, "charisma", 3)).toBe(1 + 1.25 + 1.5));
+  it("short-rest slots count double in formulas 2 and 3, once in formula 1", () => {
+    const pact = [casting(), slots(2, 3, "shortRest"), cantrips(2)];
+    expect(weight(pact, "charisma", 1)).toBe(1 + 0.5 + 0.5);
+    expect(weight(pact, "charisma", 2)).toBe(2 + 0.5);
+    expect(weight(pact, "charisma", 3)).toBe(1 + 1 + 1);
+  });
+  it("uses the latest level at or below maxLevel, never summing levels", () => {
+    const f = [casting(), slots(2, 1), slots(3, 2), slots(6, 3), slots(9, 5), cantrips(3, 1), cantrips(4, 5)];
+    expect(weight(f, "charisma", 1)).toBe(1 + 1.5 + 0.75);
+    expect(get(analyseClassAbilities({ facts: f, savingThrows: [], maxLevel: 2, spellcastingFormula: 1 }), "charisma").weight).toBe(1 + 0.75 + 0.75);
+  });
+  it("a class with more slots and cantrips weighs more than one with few, in every formula", () => {
+    for (const id of [1, 2, 3] as const) expect(weight([casting(), slots(6), cantrips(3)], "charisma", id)).toBeGreaterThan(weight([casting(), slots(3)], "charisma", id));
+  });
+  it("counts a subclass's slots and cantrips together with the class's facts", () => {
+    const r = analyseClassAbilities({ facts: [], subclassFacts: [casting("intelligence"), slots(2, 3, "longRest", "zz_sub"), cantrips(2, 3, "zz_sub")], savingThrows: [], spellcastingFormula: 1 });
+    expect(get(r, "intelligence").weight).toBe(1 + 0.5 + 0.5);
+  });
+  it("the default formula is the one named in weights.ts", () => {
+    expect(weight(facts, "charisma")).toBe(weight(facts, "charisma", SPELLCASTING_FORMULA));
+  });
+  it("the formula table is described", () => expect(Object.keys(SPELLCASTING_FORMULAS)).toEqual(["1", "2", "3"]));
+  it("labels the numbers", () => {
+    const r = get(analyseClassAbilities({ facts: [casting(), slots(1), cantrips(1)], savingThrows: [] }), "charisma");
+    expect(r.reasons[0]!.label).toBe("Spellcasting uses Charisma (1 slot, 1 cantrip at level 3)");
+  });
+});
+
+describe("fighting style weights", () => {
+  it("splits Fighting Style between Strength and Dexterity", () => {
+    const r = analyseClassAbilities({ facts: [cf({ kind: "fightingStyle" })], savingThrows: [] });
+    expect(get(r, "strength").weight).toBe(1);
+    expect(get(r, "dexterity").weight).toBe(1);
+    expect(get(r, "strength").reasons[0]!.label).toBe("Fighting Style: weapon fighting uses Strength or Dexterity");
+  });
+});
+
+describe("attackStyle ability weights", () => {
+  it("melee gives Strength 2; ranged and finesse-or-ranged give Dexterity 2; unarmed splits", () => {
+    expect(weight([style("meleeWeapon")], "strength")).toBe(2);
+    expect(weight([style("rangedWeapon")], "dexterity")).toBe(2);
+    expect(weight([style("finesseOrRanged")], "dexterity")).toBe(2);
+    expect(weight([style("unarmed")], "strength")).toBe(1);
+    expect(weight([style("unarmed")], "dexterity")).toBe(1);
+  });
+  it("adds no ability weight when the same feature already has an attack or damage abilityUse", () => {
+    const use = (u: "attack" | "damage"): ClassFact => ({ kind: "abilityUse", abilities: ["strength"], mode: "all", use: u, level: 1, source: src2("zz_feat") });
+    expect(weight([style("meleeWeapon"), use("damage")], "strength")).toBe(1);
+    expect(weight([style("meleeWeapon"), use("attack")], "strength")).toBe(2);
+    expect(weight([style("finesseOrRanged"), { kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "damage", level: 1, source: src2("zz_feat") }], "dexterity")).toBe(1);
+  });
+  it("still counts when the abilityUse is for another use or another feature", () => {
+    const other: ClassFact = { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "savingThrow", level: 1, source: src2("zz_feat") };
+    const elsewhere: ClassFact = { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "damage", level: 1, source: src2("zz_other") };
+    expect(weight([style("meleeWeapon"), other], "strength")).toBe(1 + 2);
+    expect(weight([style("meleeWeapon"), elsewhere], "strength")).toBe(1 + 2);
+  });
+  it("a feature with no id is never treated as double counting", () => {
+    const use: ClassFact = { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "damage", level: 1, source: { featureId: null, name: "Zorp Strike" } };
+    expect(weight([style("meleeWeapon", null), use], "strength")).toBe(1 + 2);
+  });
+  it("ignores spellSlots and cantripsKnown as abilities on their own", () => {
+    const r = analyseClassAbilities({ facts: [slots(5), cantrips(3)], savingThrows: [] });
+    expect(r.reduce((t, e) => t + e.weight, 0)).toBe(1);
+  });
+});
+
+describe("analyseHowClassFights", () => {
+  const martial = cf({ kind: "weaponTraining", category: "martial" });
+  const fs = cf({ kind: "fightingStyle" });
+  const fight = (facts: ClassFact[], subclassFacts?: ClassFact[], maxLevel?: number) => analyseHowClassFights({ facts, subclassFacts, savingThrows: [], maxLevel });
+  it("a caster with plenty of cantrips and slots and no weapon facts fights with spells", () => {
+    const r = fight([casting(), slots(6), cantrips(3)]);
+    expect(r.mainAttack.style).toBe("spells");
+    expect(r.spellcasting).toMatchObject({ role: "main", slots: 6, cantrips: 3, recovery: "longRest" });
+    expect(r.mainAttack.reasons.map((x) => x.kind)).toEqual(["cantripsKnown", "spellSlots"]);
+  });
+  it("a melee class with a few slots is a support caster", () => {
+    const r = fight([martial, fs, style("meleeWeapon"), casting(), slots(3, 3)]);
+    expect(r.mainAttack.style).toBe("melee weapons");
+    expect(r.spellcasting).toMatchObject({ role: "support", slots: 3, cantrips: 0 });
+    expect(r.mainAttack.weaponScore).toBe(4);
+  });
+  it("weapons without an attackStyle fact are just 'weapons'", () => {
+    const r = fight([martial, fs, casting(), slots(3, 3)]);
+    expect(r.mainAttack.style).toBe("weapons");
+    expect(r.spellcasting.role).toBe("support");
+  });
+  it("a subclass can add casting without taking over the weapon score", () => {
+    const r = fight([martial, fs], [casting("intelligence"), slots(2, 3, "longRest", "zz_sub"), cantrips(2, 3, "zz_sub")]);
+    expect(r.mainAttack.style).toBe("weapons");
+    expect(r.spellcasting).toMatchObject({ role: "support", slots: 2, cantrips: 2 });
+  });
+  it("weapons win a tie", () => {
+    // weapon 2 (one attackStyle); spell 0.5 x 3 + 0.25 x 2 = 2
+    expect(fight([style("finesseOrRanged"), casting(), cantrips(3), slots(2)]).mainAttack.style).toBe("ranged or finesse weapons");
+  });
+  it("names the attack style, keeping the biggest total", () => {
+    expect(fight([style("rangedWeapon")]).mainAttack.style).toBe("ranged or finesse weapons");
+    expect(fight([style("unarmed")]).mainAttack.style).toBe("unarmed");
+    expect(fight([style("meleeWeapon", "a"), style("meleeWeapon", "b", 2), style("unarmed", "c")]).mainAttack.style).toBe("melee weapons");
+  });
+  it("short-rest slots count double and report their recovery", () => {
+    const r = fight([casting(), slots(2, 3, "shortRest"), cantrips(2)]);
+    expect(r.spellcasting).toMatchObject({ role: "main", slots: 2, recovery: "shortRest" });
+    expect(r.mainAttack.spellScore).toBe(1 + 1);
+    expect(fight([casting(), slots(2, 3, "shortRest"), slots(1, 3, "longRest", "zz_sub")]).spellcasting.recovery).toBe("both");
+  });
+  it("has role none and style weapons when there is nothing", () => {
+    const r = fight([]);
+    expect(r.spellcasting).toMatchObject({ role: "none", slots: 0, cantrips: 0, recovery: null });
+    expect(r.mainAttack.style).toBe("weapons");
+  });
+  it("ignores facts above maxLevel", () => {
+    expect(fight([casting(), slots(6, 5), cantrips(3, 5)]).spellcasting).toMatchObject({ slots: 0, cantrips: 0 });
+    expect(fight([casting(), slots(6, 5)], undefined, 5).spellcasting.slots).toBe(6);
+  });
+  it("explains itself", () => {
+    const r = fight([martial, fs, style("meleeWeapon"), casting(), slots(3, 3)]);
+    expect(r.mainAttack.reasons.map((x) => x.label)).toContain("Built around melee weapon attacks (Zorp Strike)");
+    expect(r.spellcasting.reasons.at(-1)!.label).toContain("Weapons come first");
+  });
+  it("describes the new facts", () => {
+    expect(describeClassFact(slots(1, 2))).toBe("1 spell slot at level 2 (back after a long rest)");
+    expect(describeClassFact(slots(2, 3, "shortRest"))).toBe("2 spell slots at level 3 (back after a short rest)");
+    expect(describeClassFact(cantrips(1, 1))).toBe("1 cantrip known at level 1");
+  });
+});
+
 describe("analyseClassAbilities levels and merging", () => {
   const high = cf({ kind: "spellcastingAbility", ability: "charisma", level: 5 });
   it("ignores facts above maxLevel (default 3)", () => {
-    expect(get(analyseClassAbilities({ facts: [high], savingThrows: [] }), "charisma").weight).toBe(0);
-    expect(get(analyseClassAbilities({ facts: [high], savingThrows: [], maxLevel: 5 }), "charisma").weight).toBe(3);
+    expect(get(analyseClassAbilities({ facts: [high], savingThrows: [], spellcastingFormula: 1 }), "charisma").weight).toBe(0);
+    expect(get(analyseClassAbilities({ facts: [high], savingThrows: [], maxLevel: 5, spellcastingFormula: 1 }), "charisma").weight).toBe(1);
   });
   it("merges subclass facts and keeps sources on reasons", () => {
     const sub: ClassFact = { kind: "spellcastingAbility", ability: "intelligence", level: 3, source: { featureId: "zz_sub_cast", name: "Spellcasting" } };
-    const r = analyseClassAbilities({ facts: [cf({ kind: "armorTraining", armor: "heavy" })], subclassFacts: [sub], savingThrows: [] });
+    const more: ClassFact = { kind: "cantripsKnown", count: 4, level: 3, source: { featureId: "zz_sub_cast", name: "Spellcasting" } };
+    const r = analyseClassAbilities({ facts: [cf({ kind: "armorTraining", armor: "heavy" })], subclassFacts: [sub, more], savingThrows: [], spellcastingFormula: 1 });
     expect(r[0]!.ability).toBe("intelligence");
     expect(r[0]!.reasons[0]!.source).toEqual({ featureId: "zz_sub_cast", name: "Spellcasting" });
   });
   it("sorts by weight, ties by fixed order", () => {
-    const r = analyseClassAbilities({ facts: [cf({ kind: "spellcastingAbility", ability: "wisdom" }), cf({ kind: "abilityUse", abilities: ["charisma", "strength"], mode: "all", use: "damage" })], savingThrows: [] });
+    const r = analyseClassAbilities({ facts: [cf({ kind: "spellcastingAbility", ability: "wisdom" }), cf({ kind: "cantripsKnown", count: 4 }), cf({ kind: "abilityUse", abilities: ["charisma", "strength"], mode: "all", use: "damage" })], savingThrows: [], spellcastingFormula: 1 });
     expect(r.map((e) => e.ability).slice(0, 4)).toEqual(["wisdom", "strength", "constitution", "charisma"]);
   });
 });
@@ -125,7 +266,7 @@ describe("species", () => {
 });
 
 describe("race fit", () => {
-  const ranking = analyseClassAbilities({ facts: [cf({ kind: "spellcastingAbility", ability: "intelligence" }), cf({ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass" })], savingThrows: [] });
+  const ranking = analyseClassAbilities({ spellcastingFormula: 3, facts: [cf({ kind: "spellcastingAbility", ability: "intelligence" }), { kind: "cantripsKnown", count: 4, level: 1, source: src() }, cf({ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass" })], savingThrows: [] });
   // intelligence 3, dexterity 2, constitution 1, others 0
   it("strong when a fixed increase hits the top ability", () => {
     const fit = raceFitForClass(ranking, speciesAbilityIncreases([inc("intelligence", 2)]));

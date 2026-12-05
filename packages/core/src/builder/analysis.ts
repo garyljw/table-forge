@@ -1,6 +1,7 @@
 import type { AbilityKey, ClassFact, FactSource } from "@table-forge/shared";
 import { abilityName, ABILITY_ORDER, describeClassFact } from "./describe.js";
-import { ABILITY_WEIGHTS } from "./weights.js";
+import { howClassFights, spellcastingNumbers, type HowClassFights } from "./fighting.js";
+import { ABILITY_WEIGHTS, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, type SpellcastingFormulaId } from "./weights.js";
 
 /** Why an ability got some weight. `kind` is the fact kind, or `savingThrowProficiency` / `hitPoints` for the two that are not facts. */
 export interface AbilityReason {
@@ -26,6 +27,14 @@ export interface ClassAbilityInput {
   subclassFacts?: readonly ClassFact[];
   /** Facts from higher levels are ignored. Default 3. */
   maxLevel?: number;
+  /** Which spellcasting weight formula to use (default `SPELLCASTING_FORMULA`). For tests and the check script. */
+  spellcastingFormula?: SpellcastingFormulaId;
+}
+
+/** How the class fights (main attack and spellcasting role) from the same input as `analyseClassAbilities`. */
+export function analyseHowClassFights(input: ClassAbilityInput): HowClassFights {
+  const maxLevel = input.maxLevel ?? 3;
+  return howClassFights([...input.facts, ...(input.subclassFacts ?? [])].filter((f) => f.level <= maxLevel), maxLevel);
 }
 
 /** The six abilities, heaviest first. Ties keep the fixed order strength, dexterity, constitution, intelligence, wisdom, charisma. */
@@ -39,6 +48,11 @@ export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntr
     e.reasons.push(reason);
   };
 
+  const { numbers } = spellcastingNumbers(facts, maxLevel);
+  const formula = SPELLCASTING_FORMULAS[input.spellcastingFormula ?? SPELLCASTING_FORMULA];
+  const slotCount = numbers.longRestSlots + numbers.shortRestSlots;
+  const featuresWithUse = new Set(facts.flatMap((f) => (f.kind === "abilityUse" && (f.use === "attack" || f.use === "damage") && f.source.featureId ? [f.source.featureId] : [])));
+
   const armour = (a: string) => facts.find((f) => f.kind === "armorTraining" && f.armor === a);
   const heavy = armour("heavy");
   const medium = armour("medium");
@@ -49,8 +63,29 @@ export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntr
     const reason = (weight: number, text = label): AbilityReason => ({ kind: f.kind, weight, source: f.source, label: text });
     switch (f.kind) {
       case "spellcastingAbility":
-        add(f.ability, reason(ABILITY_WEIGHTS.spellcastingAbility));
+        add(f.ability, reason(formula.weight(numbers), `${label} (${slotCount} slot${slotCount === 1 ? "" : "s"}, ${numbers.cantrips} cantrip${numbers.cantrips === 1 ? "" : "s"} at level ${maxLevel})`));
         break;
+      case "attackStyle": {
+        // The same feature may already give its ability through an abilityUse fact for attack or damage: no double counting.
+        if (f.source.featureId && featuresWithUse.has(f.source.featureId)) break;
+        const w = ABILITY_WEIGHTS.attackStyle;
+        if (f.style === "meleeWeapon") add("strength", reason(w));
+        else if (f.style === "unarmed") {
+          add("strength", reason(w / 2));
+          add("dexterity", reason(w / 2));
+        } else add("dexterity", reason(w));
+        break;
+      }
+      case "spellSlots":
+      case "cantripsKnown":
+        // Counted through the spellcasting ability's formula, not on their own.
+        break;
+      case "fightingStyle": {
+        const half = ABILITY_WEIGHTS.fightingStyle / 2;
+        add("strength", reason(half));
+        add("dexterity", reason(half));
+        break;
+      }
       case "abilityUse": {
         const w = ABILITY_WEIGHTS.abilityUse[f.use];
         const each = f.mode === "all" ? w : w / f.abilities.length;

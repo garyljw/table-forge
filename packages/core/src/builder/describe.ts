@@ -24,11 +24,26 @@ const USE_LABEL: Record<AbilityUseKind, { all: string; either: string }> = {
   hitPoints: { all: "Hit points use", either: "Hit points use" },
 };
 
+const ATTACK_STYLE_LABEL = {
+  meleeWeapon: "melee weapon attacks",
+  rangedWeapon: "ranged weapon attacks",
+  finesseOrRanged: "finesse or ranged weapon attacks",
+  unarmed: "unarmed strikes",
+} as const;
+
 /** Plain-English wording of a class fact (British spelling). The one wording used by the analysis and by the rules browser. */
 export function describeClassFact(fact: ClassFact): string {
   switch (fact.kind) {
     case "spellcastingAbility":
       return `Spellcasting uses ${abilityName(fact.ability)}`;
+    case "spellSlots":
+      return `${fact.slots} spell slot${fact.slots === 1 ? "" : "s"} at level ${fact.level} (${fact.recovery === "shortRest" ? "back after a short rest" : "back after a long rest"})`;
+    case "cantripsKnown":
+      return `${fact.count} cantrip${fact.count === 1 ? "" : "s"} known at level ${fact.level}`;
+    case "attackStyle":
+      return `Built around ${ATTACK_STYLE_LABEL[fact.style]}`;
+    case "fightingStyle":
+      return "Fighting Style: weapon fighting uses Strength or Dexterity";
     case "armorTraining":
       return fact.armor === "shields" ? "Shield training" : `${fact.armor.charAt(0).toUpperCase()}${fact.armor.slice(1)} armour training`;
     case "weaponTraining":
