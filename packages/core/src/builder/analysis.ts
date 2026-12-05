@@ -1,0 +1,93 @@
+import type { AbilityKey, ClassFact, FactSource } from "@table-forge/shared";
+import { abilityName, ABILITY_ORDER, describeClassFact } from "./describe.js";
+import { ABILITY_WEIGHTS } from "./weights.js";
+
+/** Why an ability got some weight. `kind` is the fact kind, or `savingThrowProficiency` / `hitPoints` for the two that are not facts. */
+export interface AbilityReason {
+  kind: ClassFact["kind"] | "savingThrowProficiency" | "hitPoints";
+  weight: number;
+  /** The feature or section the fact came from; null for reasons that do not come from a fact. */
+  source: FactSource | null;
+  label: string;
+}
+
+export interface AbilityRankEntry {
+  ability: AbilityKey;
+  weight: number;
+  reasons: AbilityReason[];
+}
+
+export interface ClassAbilityInput {
+  /** The base class's facts. */
+  facts: readonly ClassFact[];
+  /** The base class's `savingThrows` strings, e.g. "Strength" (case-insensitive). */
+  savingThrows: readonly string[];
+  /** The chosen subclass's facts, if any. */
+  subclassFacts?: readonly ClassFact[];
+  /** Facts from higher levels are ignored. Default 3. */
+  maxLevel?: number;
+}
+
+/** The six abilities, heaviest first. Ties keep the fixed order strength, dexterity, constitution, intelligence, wisdom, charisma. */
+export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntry[] {
+  const maxLevel = input.maxLevel ?? 3;
+  const facts = [...input.facts, ...(input.subclassFacts ?? [])].filter((f) => f.level <= maxLevel);
+  const entries = new Map<AbilityKey, AbilityRankEntry>(ABILITY_ORDER.map((a) => [a, { ability: a, weight: 0, reasons: [] }]));
+  const add = (ability: AbilityKey, reason: AbilityReason) => {
+    const e = entries.get(ability)!;
+    e.weight += reason.weight;
+    e.reasons.push(reason);
+  };
+
+  const armour = (a: string) => facts.find((f) => f.kind === "armorTraining" && f.armor === a);
+  const heavy = armour("heavy");
+  const medium = armour("medium");
+  const light = armour("light");
+
+  for (const f of facts) {
+    const label = describeClassFact(f);
+    const reason = (weight: number, text = label): AbilityReason => ({ kind: f.kind, weight, source: f.source, label: text });
+    switch (f.kind) {
+      case "spellcastingAbility":
+        add(f.ability, reason(ABILITY_WEIGHTS.spellcastingAbility));
+        break;
+      case "abilityUse": {
+        const w = ABILITY_WEIGHTS.abilityUse[f.use];
+        const each = f.mode === "all" ? w : w / f.abilities.length;
+        for (const a of new Set(f.abilities)) add(a, reason(each, `${label} (${f.source.name})`));
+        break;
+      }
+      case "armorTraining":
+        if (f === heavy) add("strength", reason(ABILITY_WEIGHTS.heavyArmour.strength));
+        else if (f === medium && !heavy) add("dexterity", reason(ABILITY_WEIGHTS.mediumArmourOnly.dexterity));
+        else if (f === light && !medium && !heavy) add("dexterity", reason(ABILITY_WEIGHTS.lightArmourOnly.dexterity));
+        break;
+      case "weaponTraining":
+        if (f.category === "martial") {
+          const half = ABILITY_WEIGHTS.martialWeapons / 2;
+          const text = "Martial weapons use Strength or Dexterity";
+          add("strength", reason(half, text));
+          add("dexterity", reason(half, text));
+        }
+        break;
+      case "weaponTrainingSpecific":
+      case "subclassChoice":
+        break;
+    }
+  }
+
+  const abilityByName = new Map(ABILITY_ORDER.map((a) => [a, a] as const));
+  for (const s of new Set(input.savingThrows.map((x) => x.trim().toLowerCase()))) {
+    const a = abilityByName.get(s as AbilityKey);
+    if (a) add(a, { kind: "savingThrowProficiency", weight: ABILITY_WEIGHTS.savingThrowProficiency, source: null, label: `Saving throw proficiency (${abilityName(a)})` });
+  }
+  add("constitution", { kind: "hitPoints", weight: ABILITY_WEIGHTS.hitPoints, source: null, label: "Everyone needs hit points" });
+
+  return [...entries.values()].sort((a, b) => b.weight - a.weight || ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability));
+}
+
+/** The level the subclass is chosen at, from the `subclassChoice` fact, or null when none is recorded. */
+export function subclassChoiceLevel(facts: readonly ClassFact[] | undefined): number | null {
+  const f = facts?.find((x) => x.kind === "subclassChoice");
+  return f ? f.level : null;
+}

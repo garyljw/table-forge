@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DocumentKey, RecordId, DmOnly } from "./common.js";
+import { SpeciesFact } from "./facts.js";
 
 /**
  * One racial trait. Open5e traits are free text (ability increases, speed, languages, and so on
@@ -30,5 +31,7 @@ export const Species = SpeciesSummary.extend({
   dmOnly: DmOnly,
   description: z.string(),
   traits: z.array(SpeciesTrait),
+  /** Structured character facts (see `facts.ts`). A subspecies holds only its own. Absent on records that have none. */
+  facts: z.array(SpeciesFact).optional(),
 });
 export type Species = z.infer<typeof Species>;

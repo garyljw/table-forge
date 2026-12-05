@@ -7,6 +7,7 @@ Branch: `character-sheet` (local; nothing pushed until the owner says).
 ## Done
 - 2026-12-05: plan agreed. Abilities only for now (passives later); subraces and subclasses included; levels 1–3; PHB only; class ability priorities from analysis of recorded facts, checked against the PHB's Quick Build and Primary Ability.
 - 2026-12-05: step 0 done. Removed the old character model and sheet maths (packages/shared and packages/core `character/` directories and their exports).
+- 2026-12-05: step 1, piece 1, public-repo side done: fact schemas (`packages/shared/src/rules/facts.ts`), the ability analysis (`packages/core/src/builder/`), and facts shown on the class and race pages. The PHB facts still have to be recorded in `table-forge-data`.
 
 ## Next
 - [x] Step 0: remove the old character code.
