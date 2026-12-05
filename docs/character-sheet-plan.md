@@ -43,7 +43,9 @@ The character sheet is how the rules data gets built up. Each step adds one smal
 - Only **levels 1–3** count in this step. Every PHB subclass is chosen by level 3, so all of them are in.
 
 ### Facts to record (PHB only, in `table-forge-data`)
-Each fact names the record and the feature or trait it came from. The schema for each kind of fact lives in `packages/shared`, as optional fields, so SRD and Open5e records without them still validate.
+Each fact names the record and the feature or trait it came from. The schema for each kind of fact lives in `packages/shared`.
+
+**Facts are new data, separate from the rules records (owner's rule).** The existing class, race and other records are reference only and are never modified. Facts live in their own files (`table-forge-data/data/phb/facts/<record-id>.json`) and their own D1 table, and point at a record by id. The rules browser pages stay exactly as they were; facts are seen in the builder.
 
 | Fact | Recorded on | Example |
 |---|---|---|
@@ -76,9 +78,9 @@ Facts are recorded by a subagent reading each record's text. Every fact is then 
 
 ### How step 1 is delivered
 Three pieces, each shown to the owner before the next one starts:
-1. **Facts and analysis.** The new fields, the PHB facts, the analysis and the Quick Build check. The race and class pages in the rules browser show the new facts, so they can be checked there.
-2. **Storage.** The table, the API and the ownership tests.
-3. **Builder and sheet.** The pages described above.
+1. **Facts and analysis.** The PHB facts (as separate data), the analysis and the Quick Build check.
+2. **Builder and sheet.** The builder page described above, reading the facts through a new route that applies the same book-ownership rules as the rules pages. No saving yet.
+3. **Storage.** The characters table, the API and the ownership tests, so the builder can save.
 
 ---
 
