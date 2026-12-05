@@ -14,6 +14,7 @@ const GROUPS: NavGroup[] = [
     id: "characters",
     label: "Characters",
     items: [
+      { href: "/builder", label: "Character builder" },
       { href: "/classes", label: "Classes" },
       { href: "/races", label: "Races" },
       { href: "/backgrounds", label: "Backgrounds" },
