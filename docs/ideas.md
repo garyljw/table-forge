@@ -47,7 +47,7 @@ This builds on the existing phases: map and ruler (2), live sync and undo (3), f
 
 ## The foundation: making the book data composable
 
-The current work, getting all the 2014 rules data into the database, is the foundation for the above. To drive a turn-based UI, the data needs to work as **parts that the app assembles**, not as book pages turned into HTML.
+The current work, getting all the 2014 rules data into the database, is the foundation for the above. A fuller breakdown of how to structure it is in [`data-model.md`](data-model.md). To drive a turn-based UI, the data needs to work as **parts that the app assembles**, not as book pages turned into HTML.
 
 Ideas to explore:
 
