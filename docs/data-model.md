@@ -139,9 +139,13 @@ Book text is kept exactly, but stored as **typed blocks**, not one string:
 **Every screen shows three depths:**
 1. **Glance**: name and chips (`1 action` `60 ft` `WIS save` `Conc. 1 min` `→ Paralyzed`).
 2. **Card**: chips, the one-line summary, key numbers, linked conditions.
-3. **Full**: the book text, in blocks, with every name tappable.
+3. **Full text**: **hidden by default (owner's decision).** It appears only when someone deliberately opens it ("Show full text"). Book owners see the book's text. Everyone else sees the SRD (or Open5e) text, following the whole-book rule. It's still shown in blocks, with every name tappable.
 
-**Summaries:** one line, written by Claude during the structuring pass and reviewed the same way as transcription. Summaries of private book content are still book-derived, so they live in `table-forge-data`, never the public repo. The public repo holds only SRD and Open5e summaries.
+**Summaries and cards are our own words, not the book's.** They're written by Claude during the structuring pass and reviewed the same way as transcription.
+- A summary is a short, functional description of what the thing *does* ("Paralyse one humanoid; it saves again each turn"). It never paraphrases the book sentence by sentence.
+- Cards are built from facts (numbers, chips and links), not from quoted prose.
+- So everyday use of the app shows only our own words and the game's numbers. The book's text appears only when the user asks for it, and only for users who own the book. Building the cards from facts also means the structuring work doesn't need to reproduce book prose, apart from the transcription that already exists in `table-forge-data`.
+- Summaries of private book content are still book-derived, so they live in `table-forge-data`, never the public repo. The public repo holds only SRD and Open5e summaries.
 
 ---
 
@@ -255,7 +259,7 @@ The map image is a background. Everything that matters for decisions is **data l
 | Walls and doors | segments; open, closed, locked, secret | Blocking lines, doors (secret ones only once found) |
 | Lights | as in `CLAUDE.md` | Lighting |
 | Fog | revealed areas | Only revealed areas |
-| Tokens | creature (character or monster record), position, size, **statuses** (conditions + duration + source), HP band | Own and visible tokens; statuses as chips; enemy HP as "bloodied" rather than numbers (a DM setting) |
+| Tokens | creature (character or monster record), position, size, **statuses** (conditions + duration + source), HP | Own and visible tokens; statuses as chips. **Enemy HP (owner's decision):** players see only a band (e.g. healthy / bloodied / near death); the DM sees exact numbers. The server sends players only the band, never the number. |
 
 **Movement preview** = path cost from terrain and zones + walls + speed left, with opportunity-attack squares marked. All of this is computed in `core` from **player-visible data only** (see `ideas.md`, design note 5). Hidden regions and secret doors never reach the client, so they can't affect the preview. That makes this part of the visibility filter, a high-security area.
 
@@ -282,7 +286,7 @@ campaign ─► adventure ─► scenes (a location: map + regions + lights)
 
 ## 12. Homebrew: the same forms, the same rules
 
-- A user's homebrew lives in its own **homebrew document**, owned by the user or a campaign, and shared with the same permission model as adventures.
+- A user's homebrew lives in its own **homebrew document**. **It is personal to its creator by default and can be shared (owner's decision)**, with other users or into a campaign, using the same permission model as adventures.
 - **Clone and edit** is the main way in: start from *Goblin* or *Fireball*, change the numbers, save as `homebrew:…` with a `replaces`/`based-on` link.
 - The editor is a **form over the activity model**: pick a cost, targeting, resolution and outcomes. A free-text block is always allowed, with assist level `manual`.
 - **Validation** reuses the book validators: HP dice average, ability modifiers, proficiency by CR, attack and save DCs, plus "expected CR" from the DMG table. Warnings, not blocks.
@@ -367,10 +371,12 @@ Stages 0–3 are pure data work on rules we already have, with no security risk.
 
 ---
 
-## 16. Open questions for the owner
+## 16. Owner decisions
 
-1. **Summaries:** happy for Claude to write the one-line summaries (reviewed like transcription), or would you rather have only the book's own text plus chips?
-2. **Purpose tags:** is the list in section 7 the right set of buckets for how your table thinks? ("social", "exploration" and "utility" are the fuzzy ones.)
-3. **Enemy HP for players:** exact numbers, a band ("healthy / bloodied / near death"), or hidden? (A DM setting is possible, but there needs to be a default.)
-4. **Homebrew scope:** personal to its creator, per campaign, or both?
-5. **Order:** do stages 0–3 immediately after the PHB (before the DMG resumes), or interleave them with the DMG chapters?
+| # | Question | Decision |
+|---|---|---|
+| 1 | Summaries vs book text | Full text is **hidden unless the user opens it**: book text for owners, SRD text for everyone else. Cards and summaries are our own short words plus facts. See section 6. |
+| 2 | Purpose tags | The list in section 7 is accepted as it stands. |
+| 3 | Enemy HP | **Players see a band; the DM sees numbers.** The server enforces it (section 10). |
+| 4 | Homebrew scope | **Personal by default, and can be shared** (section 12). |
+| 5 | Order of stages 0–3 vs the DMG | **Open.** Decide once the first stages show how the work goes. |
