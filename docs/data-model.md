@@ -14,7 +14,7 @@ Everything is in D1 in **one table per record type**: `spells`, `monsters`, `cla
 |---|---|
 | PHB | 361 spells, 52 classes/subclasses, 19 species, 13 backgrounds, 42 feats, 15 conditions, 289 gear records (weapons, armour, items, packs), 359 rule sections, 57 reference entries |
 | MM | 446 monsters, 34 rule sections, 14 reference entries |
-| DMG (in progress) | 275 magic items, 177 roll tables, 785 rule sections, 13 chapters |
+| DMG (complete) | 275 magic items, 177 roll tables, 785 rule sections, 13 chapters |
 | Open5e | SRD 5.1 and third-party content, in the same tables |
 
 **What's already well structured:** spell level, school, classes, components, concentration, ritual, save ability, damage dice and type, area; monster stats, senses and speeds; weapon and armour numbers; class table columns; reference vocabularies (abilities, skills, damage types, sizes, rarities and so on).
@@ -365,7 +365,7 @@ Each stage ends with something small you can *use*, so the data shape is tested 
 | **8. Campaign planning** | Adventures, scenes, encounters, notes, encounter builder. | Prep a one-shot, then run it from the DM view |
 | **9. Homebrew editor** | Forms over activities, clone-and-edit, validation. | A homebrew monster on a token, in combat |
 
-Stages 0–3 are pure data work on rules we already have, with no security risk. They're the natural next step after the PHB, and they line up with the "small working version" in `ideas.md` (a fighter and a wizard against goblins). Stages 6–9 slot into the existing phases (5, 7, 8) instead of adding new ones.
+Stages 0–3 are pure data work on rules we already have, with no security risk. All three books are fully transcribed, so they're the natural next piece of work, and they line up with the "small working version" in `ideas.md` (a fighter and a wizard against goblins). Stages 6–9 slot into the existing phases (5, 7, 8) instead of adding new ones.
 
 **Scale and effort:** about 2,500 records need concepts; about 800 need activities (spells, weapons, monster actions, class features); links will run to several thousand. Like DMG transcription, each stage is split into resumable chunks with a progress note, and each chunk goes to a Sonnet subagent.
 
@@ -379,4 +379,4 @@ Stages 0–3 are pure data work on rules we already have, with no security risk.
 | 2 | Purpose tags | The list in section 7 is accepted as it stands. |
 | 3 | Enemy HP | **Players see a band; the DM sees numbers.** The server enforces it (section 10). |
 | 4 | Homebrew scope | **Personal by default, and can be shared** (section 12). |
-| 5 | Order of stages 0–3 vs the DMG | **Open.** Decide once the first stages show how the work goes. |
+| 5 | When to start stages 0–3 | Not competing with anything: the PHB, MM and DMG are all transcribed. Start when the owner chooses. |
