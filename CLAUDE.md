@@ -49,12 +49,28 @@ Any change touching these needs Sonnet and a `/security-review`:
 - Run **`/code-review`** on every change before reporting it as done.
 - Run **`/security-review`** on every change that touches a high-security area. Run it on the whole branch before any PR is proposed.
 - Fix findings, or explain to the owner why a finding doesn't apply, before saying the work is finished.
+- Progress notes never trigger a review (see "Progress notes" below).
+
+### Progress notes
+**This file holds rules and design, never progress.** Status lives in separate progress notes, and this file only links to them.
+
+- **What counts as a progress note:** a markdown file that records what's done, what's next, chunk lists, and the conventions settled while doing the work, so a fresh session can pick up exactly where the last one stopped.
+- **They are not core documents.** The core documents are this file, `README.md`, and the plans in `docs/`. Progress notes are in the repo, but editing one never needs a `/code-review` or `/security-review`, whether on its own or as part of a larger change. The rest of that change still gets the reviews it needs.
+- **Update a progress note in the same commit as the work it records.** Commit and push each finished chunk before starting the next, so a session can stop at any point.
+- **Where they live:** with the work they track. Anything about book content goes in `table-forge-data/docs/`. A progress note in this public repo follows the copyright rule like any other file, so it must contain no book content.
+- **Starting a new piece of resumable work:** create its progress note and add a link to it below.
+
+Current progress notes:
+| Note | Tracks |
+|---|---|
+| `table-forge-data/docs/scan-pipeline-plan.md` | The scan-to-JSON pipeline, and the Monster Manual and PHB transcription log |
+| `table-forge-data/docs/dmg-progress.md` | DMG transcription, chapter by chapter, with each chapter's conventions |
 
 ### Git, PRs and deploys
 - **Never open a pull request without the owner's explicit instruction.** Finishing a feature is not an instruction. Wait to be told.
 - Work on feature branches, never directly on `main`.
   - `main` is protected, so **every change, including documentation, reaches `main` only through a PR** with passing checks. Nobody pushes directly to `main` or bypasses the protection.
-  - **Documentation-only changes** (this file, `README.md`, plans) are lightweight. Use a short-lived `docs/...` branch. The owner's request to make the edit counts as the instruction to push and open the PR, and no `/code-review` or `/security-review` is needed. The owner still merges.
+  - **Documentation-only changes** (this file, `README.md`, plans, progress notes) are lightweight. Use a short-lived `docs/...` branch. The owner's request to make the edit counts as the instruction to push and open the PR, and no `/code-review` or `/security-review` is needed. The owner still merges.
   - Anything touching code, config, CI or the separation fences follows the full workflow above.
 - Don't push to GitHub or deploy to production Cloudflare without explicit instruction either. Local `wrangler dev` runs are fine at any time.
 
@@ -123,34 +139,7 @@ All three must be normalised into **one internal schema**, modelled on Open5e's 
 
 Transcribe **everything** from the owner's 2014 PHB, DMG and Monster Manual, including entries that are also in the SRD. The book is the source of truth: never correct a book entry towards the SRD.
 - **Whole-book rule:** a user ticked as owning a book sees the book's records instead of the SRD's, one table at a time. A table is switched on (the book's `replacesSrd` list in `table-forge-data/data/documents.json`) only once that part of the book is fully transcribed. Everyone else sees the SRD.
-- **Order:** Monster Manual monsters; then **every section of the PHB** (spells, feats, backgrounds, races, classes and subclasses, equipment, the rules chapters and the appendices); only then the DMG, **in chapter order** (see "DMG plan" below).
-
-#### DMG plan
-Go through the DMG front to back. Printed page numbers match the scan page numbers (`scans/dmg/pages/p-NNNN`). Some chapters need new record types before they can be transcribed.
-
-| # | Section | Pages | Content | Effort |
-|---|---|---|---|---|
-| — | Introduction | 4–6 | Prose | Very low |
-| 1 | A World of Your Own | 9–42 | Mostly prose, plus pantheon tables and random settlement and event tables | Medium |
-| 2 | Creating a Multiverse | 43–68 | Mostly prose about the planes, with a few small tables | Low–medium |
-| 3 | Creating Adventures | 71–88 | Many d20 adventure tables, plus the encounter XP threshold and multiplier tables | Medium–high |
-| 4 | Creating NPCs | 89–98 | Short, but almost all dice tables, plus villain class options | Medium |
-| 5 | Adventure Environments | 99–124 | Dungeon, wilderness and urban tables, weather, survival rules, sample traps | Medium–high |
-| 6 | Between Adventures | 125–132 | Downtime rules and an expenses table | Low |
-| 7 | Treasure | 133–232 | Hoard tables, magic item tables A–I, about 80 pages of magic items, sentient items, artifacts, other rewards | Very high |
-| 8 | Running the Game | 235–262 | DCs, chases, siege equipment, diseases, poisons, madness, XP | High |
-| 9 | Dungeon Master's Workshop | 263–289 | Optional rules, the monster-statistics-by-CR table, firearms and explosives, creation guides | High |
-| App A | Random Dungeons | 290–301 | Almost all chained dice tables | High |
-| App B | Monster Lists | 302–309 | Monsters by terrain and CR; cross-check against existing monsters | Low–medium |
-| App C | Maps | 310–315 | Map images only | Skip |
-| App D | DM Inspiration | 316 | Reading list | Trivial |
-| — | Index | 317–320 | — | Skip |
-
-Pages 7–8, 69–70 and 233–234 are part-title pages.
-
-- **Expect Chapter 7 to span several sessions.** Table-heavy work uses a lot of the usage limit. Split it into resumable chunks: hoard tables; magic item tables A–I; magic items by alphabetical range; sentient items; artifacts; other rewards. Chapters 8, 9 and Appendix A may need splitting too.
-- **Work so a session can stop at any point:** commit and push each finished chunk to `table-forge-data` before starting the next. Keep a progress note in that repo (which pages and items are done, and what's next), so a fresh session picks up exactly where the last one stopped.
-- Vision OCR has been run on all 320 DMG pages (`scans/dmg/ocr/`, local only; rerun with `pnpm ocr dmg` on a fresh clone).
+- What has been transcribed, the per-chapter conventions and what's next are in the progress notes (see "Progress notes" below), not in this file.
 
 ### Backups
 - Transcribed JSON is kept in the private git repo.
