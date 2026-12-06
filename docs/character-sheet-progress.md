@@ -2,7 +2,7 @@
 
 Progress note for [`character-sheet-plan.md`](character-sheet-plan.md). Not a core document: editing it needs no review. Update it in the same commit as the work it records. No book content here (this repo is public).
 
-Branch: `character-sheet` (local; nothing pushed until the owner says).
+Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12-06 (owner's instruction); storage continues on a new branch.
 
 ## Done
 - 2026-12-05: plan agreed. Abilities only for now (passives later); subraces and subclasses included; levels 1–3; PHB only; class ability priorities from analysis of recorded facts, checked against the PHB's Quick Build and Primary Ability.
