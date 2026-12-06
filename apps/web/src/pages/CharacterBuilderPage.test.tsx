@@ -23,12 +23,13 @@ const OPTIONS = {
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
+        { kind: "tagline", text: "A zz bruiser who hits first." },
       ],
     },
     {
       summary: cls("zz_stonefist", "Stonefist", { parentClass: { id: "zz_brawler", name: "Brawler" }, hitDice: null }),
       savingThrows: [],
-      facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 3, source: src("Stone Skin") }],
+      facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 3, source: src("Stone Skin") }, { kind: "tagline", text: "A zz skin of stone." }],
     },
     {
       summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }),
@@ -43,8 +44,8 @@ const OPTIONS = {
     { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], facts: null },
   ],
   species: [
-    { summary: sp("zz_rockfolk", "Rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Ability Score Increase") }] },
-    { summary: sp("zz_hillfolk", "Hillfolk", "zz_rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src("Hill Ability Score Increase") }] },
+    { summary: sp("zz_rockfolk", "Rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Ability Score Increase") }, { kind: "tagline", text: "A zz hardy mountain people." }] },
+    { summary: sp("zz_hillfolk", "Hillfolk", "zz_rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src("Hill Ability Score Increase") }, { kind: "tagline", text: "A zz hill dweller." }] },
     { summary: sp("zz_skyfolk", "Skyfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "wisdom", amount: 2, source: src("Ability Score Increase") }] },
     { summary: sp("zz_drifter", "Drifter"), facts: [{ kind: "abilityScoreChoice", count: 2, amount: 1, excludes: ["charisma"], source: src("Ability Score Increase") }] },
     { summary: sp("zz_dustfolk", "Dustfolk", "zz_rockfolk"), facts: null },
@@ -277,5 +278,88 @@ describe("main nav", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Characters" }));
     expect(screen.getByRole("link", { name: "Character builder" }).getAttribute("href")).toBe("/builder");
+  });
+
+  describe("taglines", () => {
+    it("shows them on class, subclass, race and subrace cards, and nothing when absent", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&race=zz_rockfolk");
+      await screen.findByRole("radio", { name: "Stonefist" });
+      expect(cards("Subclass")[0]).toContain("A zz skin of stone.");
+      await screen.findByRole("radio", { name: "Brawler" });
+      expect(cards("Class: recommended").concat(cards("Class: other options")).find((t) => t.includes("Brawler"))).toContain("A zz bruiser who hits first.");
+      expect(cards("Class: recommended").concat(cards("Class: other options")).find((t) => t.includes("Mystic"))).not.toContain("zz");
+      expect(document.querySelectorAll(".b-card-item .b-tagline").length).toBeGreaterThan(0);
+    });
+    it("shows race and subrace taglines", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_rockfolk");
+      await screen.findByRole("radio", { name: "Hillfolk" });
+      expect(cards("Subrace: recommended").concat(cards("Subrace: other options")).find((t) => t.includes("Hillfolk"))).toContain("A zz hill dweller.");
+      expect(cards("Subrace: recommended").concat(cards("Subrace: other options")).find((t) => t.includes("Just Rockfolk"))).toContain("A zz hardy mountain people.");
+      await screen.findByRole("radio", { name: "Skyfolk" });
+      expect(cards("Race: recommended").concat(cards("Race: other options")).find((t) => t.includes("Rockfolk"))).toContain("A zz hardy mountain people.");
+      expect(cards("Race: recommended").concat(cards("Race: other options")).find((t) => t.includes("Skyfolk"))).not.toContain("zz");
+    });
+    it("never lists a tagline as a rules fact on the sheet", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=zz_stonefist");
+      await waitFor(() => expect(sheet().getByText("A zz skin of stone.")).toBeTruthy());
+      fireEvent.click(sheet().getByRole("button", { name: "Why? about subclass" }));
+      expect(sheet().getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(sheet().getAllByRole("listitem").some((li) => li.textContent?.includes("A zz skin of stone"))).toBe(false);
+    });
+  });
+
+  describe("Start again", () => {
+    it("is not shown when nothing is picked", async () => {
+      renderAt("/builder");
+      await screen.findByLabelText("What is your character called?");
+      expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+    });
+    it("asks first, Cancel keeps everything", async () => {
+      const loc = renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_skyfolk");
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      expect(screen.getByText("Clear all choices?")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByText("Clear all choices?")).toBeNull();
+      expect(loc.history?.at(-1) ?? "").toContain("class=zz_brawler");
+      expect(sheet().getByRole("heading", { name: "Ada" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
+    });
+    it("does not write the name back after the debounce", async () => {
+      const loc = renderAt("/builder?name=Ada&class=zz_brawler");
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+        await vi.advanceTimersByTimeAsync(1000);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(loc.history?.at(-1)).toBe("/builder");
+      expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+    });
+    it("shows the most specific tagline on the sheet", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=zz_stonefist&race=zz_rockfolk&subrace=zz_hillfolk");
+      await screen.findByText("A zz skin of stone.");
+      expect(sheet().getByText("A zz hill dweller.")).toBeTruthy();
+      expect(sheet().queryByText("A zz hardy mountain people.")).toBeNull();
+      expect(sheet().queryByText("A zz bruiser who hits first.")).toBeNull();
+    });
+    it("reads name, badge, then tagline on a card", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=none");
+      await screen.findByRole("radio", { name: "Rockfolk" });
+      const info = document.getElementById(radio("Rockfolk").getAttribute("aria-describedby")!)!;
+      const kids = [...info.children].map((c) => c.className);
+      expect(kids.findIndex((c) => c.includes("b-badge"))).toBeLessThan(kids.findIndex((c) => c.includes("b-tagline")));
+    });
+    it("Yes clears the URL and returns to the Name step", async () => {
+      const loc = renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_rockfolk&subrace=none");
+      fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+      const input = (await screen.findByLabelText("What is your character called?")) as HTMLInputElement;
+      expect(input.value).toBe("");
+      await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+      expect(screen.queryByRole("radio")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+    });
   });
 });

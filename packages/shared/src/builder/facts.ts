@@ -39,6 +39,13 @@ export const AbilityUseKind = z.enum(["armorClass", "attack", "damage", "saveDC"
 export type AbilityUseKind = z.infer<typeof AbilityUseKind>;
 
 /**
+ * A short, plain-language description of the record, in our own words (not copied from a book), shown on the builder's choice card.
+ * It has no `level` and no `source`, because it does not come from a feature. At most one per record is used.
+ * Example: `{ kind: "tagline", text: "A sturdy fighter who wins by hitting hard." }`.
+ */
+const taglineFact = z.object({ kind: z.literal("tagline"), text: z.string().trim().min(1).max(140) });
+
+/**
  * A fact recorded on a class record. Subclasses are class records too (with `parentClass` set) and carry only their own facts;
  * the parent class record holds the parent's. The analysis merges the two.
  */
@@ -113,6 +120,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */
   z.object({ kind: z.literal("subclassChoice"), ...classFactBase }),
+  taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
 
@@ -131,6 +139,7 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * `count`: how many different abilities the player picks; `amount`: the increase for each; `excludes`: abilities that cannot be picked (empty when any can).
    */
   z.object({ kind: z.literal("abilityScoreChoice"), count: z.number().int().min(1).max(6), amount: z.number().int().min(1).max(2), excludes: z.array(AbilityKey), source: FactSource }),
+  taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
 

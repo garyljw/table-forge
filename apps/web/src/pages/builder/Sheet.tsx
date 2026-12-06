@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { abilityName, describeClassFact, speciesAbilityIncreases, type SpeciesIncreases } from "@table-forge/core";
+import { abilityName, classRuleFacts, describeClassFact, speciesAbilityIncreases, taglineOf, type SpeciesIncreases } from "@table-forge/core";
 import { classFighting, classRanking, increasesFor, raceChips, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import { Why } from "./Why.js";
 
@@ -36,6 +36,11 @@ export function Sheet({ name, race, subrace, cls, subclass, choiceLevel }: {
   const combined: SpeciesIncreases | null = increasesFor(race, subrace);
   const ownIncreases = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
   const recorded = combined !== null;
+  const subclassRules = classRuleFacts(subclass?.facts);
+  const taglines = [
+    { role: "race", text: (subrace ? taglineOf(subrace.facts) : null) ?? (race ? taglineOf(race.facts) : null) },
+    { role: "class", text: (subclass ? taglineOf(subclass.facts) : null) ?? (cls ? taglineOf(cls.facts) : null) },
+  ].filter((t): t is { role: string; text: string } => t.text !== null);
   const best = ranking ? ranking.filter((e) => e.weight > 0).slice(0, 3) : [];
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
 
@@ -71,6 +76,9 @@ export function Sheet({ name, race, subrace, cls, subclass, choiceLevel }: {
           <Prompt>No class yet</Prompt>
         )}
       </p>
+      {taglines.map((t) => (
+        <p key={t.role} className="sheet-tagline">{t.text}</p>
+      ))}
       <Why about="about race, class and name">
         <p>Name: what your character is called.</p>
         <p>Race: your character's people. It gives ability score increases and traits. From the race you picked.</p>
@@ -192,11 +200,11 @@ export function Sheet({ name, race, subrace, cls, subclass, choiceLevel }: {
       <Entry
         title="Subclass"
         why={
-          cls && subclass && subclass.facts && subclass.facts.length > 0 ? (
+          cls && subclass && subclassRules.length > 0 ? (
             <>
               <Meaning meaning="A specialisation inside your class. It adds features from the level you choose it." from={subclass.summary.name} />
               <ul>
-                {subclass.facts.map((f, i) => (
+                {subclassRules.map((f, i) => (
                   <li key={i}>
                     {describeClassFact(f)} <span className="b-quiet">(level {f.level}, {f.source.name})</span>
                   </li>
@@ -212,7 +220,7 @@ export function Sheet({ name, race, subrace, cls, subclass, choiceLevel }: {
           <>
             {subclass ? subclass.summary.name : <Prompt>None picked. Optional for now.</Prompt>}
             <p className="b-quiet">{choiceLevel !== null ? `Chosen at level ${choiceLevel}.` : "The level it is chosen at is not recorded."}</p>
-            {subclass && (!subclass.facts || subclass.facts.length === 0) && <p className="b-quiet">Not recorded yet for this subclass.</p>}
+            {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
           </>
         )}
       </Entry>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -9,6 +9,9 @@ import { aloneCard, baseClasses, baseSpecies, classCards, classRanking, increase
 import { CardGroup } from "./builder/Cards.js";
 import { BuilderSection } from "./builder/Section.js";
 import { Sheet } from "./builder/Sheet.js";
+
+/** Every URL parameter the builder uses. */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace"] as const;
 
 export function CharacterBuilderPage() {
   const state = useApi((s) => getBuilderOptions(s), "builder-options");
@@ -22,10 +25,16 @@ export function CharacterBuilderPage() {
 
 function Builder({ options }: { options: BuilderOptionsResponse }) {
   const { params, update } = useQueryParams();
-  const [name, setName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
+  const [name, setName, resetName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
   // undefined = open the first unfinished section; "" = everything closed; otherwise the id of the open section.
   const [openId, setOpenId] = useState<string | undefined>(undefined);
   const [nameConfirmed, setNameConfirmed] = useState(name.trim() !== "");
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  const startAgainRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmingReset) yesRef.current?.focus();
+  }, [confirmingReset]);
 
   // Picks from the URL are only used when they match the data (and each other).
   const race: SpeciesOption | null = baseSpecies(options).find((s) => s.summary.id === params.get("race")) ?? null;
@@ -52,6 +61,19 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
   const classDone = cls !== null && (clsSubs.length === 0 || subclass !== null || subclassNone);
   const nameDone = nameConfirmed || race !== null || cls !== null;
 
+  const hasPicks = name.trim() !== "" || nameConfirmed || BUILDER_PARAMS.some((k) => params.has(k));
+  const startAgain = () => {
+    update(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
+    resetName();
+    setNameConfirmed(false);
+    setOpenId(undefined);
+    setConfirmingReset(false);
+  };
+  const cancelReset = () => {
+    setConfirmingReset(false);
+    startAgainRef.current?.focus();
+  };
+
   const first = !nameDone ? "name" : !classDone ? "class" : !raceDone ? "race" : undefined;
   const isOpen = (id: string) => (openId === undefined ? first === id : openId === id);
   const toggle = (id: string) => setOpenId(isOpen(id) ? "" : id);
@@ -64,6 +86,25 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
   return (
     <div className="builder">
       <div className="builder-steps">
+        {hasPicks && (
+          <div className="b-reset">
+            {confirmingReset ? (
+              <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
+                <span>Clear all choices?</span>
+                <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
+                  Yes, start again
+                </button>
+                <button type="button" className="b-btn" onClick={cancelReset}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
+                Start again
+              </button>
+            )}
+          </div>
+        )}
         <BuilderSection title="Name" summary={name.trim() !== "" ? name.trim() : "not named yet"} done={nameDone} open={isOpen("name")} onToggle={() => toggle("name")}>
           <label className="builder-name field">
             <span>What is your character called?</span>

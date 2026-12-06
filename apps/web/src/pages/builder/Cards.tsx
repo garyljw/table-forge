@@ -16,8 +16,8 @@ function CardItem({ card, name, selected, onPick }: { card: Card; name: string; 
             {selected && <span className="b-check" aria-hidden="true">✓ Picked</span>}
           </span>
           <span id={infoId} className="b-card-info">
+            {/* Reading order is name, badge, tagline; the tagline is moved up under the name by CSS `order`. */}
             {badge && <span className={`b-badge tier-${card.fit!.tier}`}>{badge}</span>}
-            {/* Tagline slot: a one-line fact will fill this later. Nothing is shown until then. */}
             {card.tagline && <span className="b-tagline">{card.tagline}</span>}
             {card.noFacts ? (
               <span className="b-quiet">Details not recorded yet</span>

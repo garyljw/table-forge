@@ -19,7 +19,8 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - [x] Piece 1: facts and analysis (public + private).
 - [x] Piece 2: builder and sheet.
 - [x] Builder UX rework (cards, sections, Why?).
-- [ ] Taglines: a new fact kind holding a one-line friendly description per class/subclass/race/subrace, in our own words (no book text), reviewed and stored in `table-forge-data`. Cards already have an empty slot for it.
+- [x] Taglines: `tagline` fact kind (`{ kind, text }`, 1–140 chars) on classes, subclasses, races and subraces; written for all 71 PHB facts files in our own words; shown on cards and the sheet (most specific one). Analysis ignores them.
+- [x] "Start again" button with an inline confirm.
 - [ ] Piece 3: storage.
 - [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
 
@@ -29,6 +30,7 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - The analysis may differ from the book; the Quick Build check shows where, it isn't a target (owner, 2026-12-05).
 - Spellcasting weight formula 2 chosen (owner, 2026-12-05).
 - Builder layout: one page with collapsible sections, not a wizard; Class before Race; simple by default with "Why?" for detail, no global Simple/Detailed switch (owner, 2026-12-06).
+- A facts list holding only a tagline counts as "reviewed, no rule facts", the same as `[]`, not as unrecorded.
 - Card taglines come from recorded data, never hard-coded in the UI (owner, 2026-12-06).
 - Builder offers PHB records only for now; viewers without the PHB see a message. Widen when SRD facts exist (owner, 2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).

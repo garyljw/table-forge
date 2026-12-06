@@ -5,12 +5,13 @@ import {
   rankClassesForRace,
   rankRacesForClass,
   speciesAbilityIncreases,
+  taglineOf,
   type AbilityRankEntry,
   type HowClassFights,
   type RaceFit,
   type SpeciesIncreases,
 } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
+import type { AbilityKey, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
@@ -123,7 +124,7 @@ export function classChips(cls: ClassOption, fighting: HowClassFights | null, ba
   return chips;
 }
 
-/** A card in a choice grid. `tagline` is a reserved slot for a future one-line fact; nothing fills it yet. */
+/** A card in a choice grid. `tagline` is the record's recorded one-line description, when it has one. */
 export interface Card {
   key: string;
   name: string;
@@ -136,6 +137,9 @@ export interface Card {
   primary: string;
   secondary: string | null;
 }
+
+/** The record's recorded tagline, or undefined (so the card shows nothing). */
+const tagOf = (o: { facts: readonly (ClassFact | SpeciesFact)[] | null }): string | undefined => taglineOf(o.facts) ?? undefined;
 
 export function splitRecommended(cards: Card[]): { recommended: Card[]; others: Card[] } {
   const recommended = cards.filter((c) => c.fit && c.fit.tier !== "none");
@@ -150,12 +154,12 @@ export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[]
   if (!ranking) {
     const base = bases.map((s) => {
       const inc = increasesFor(s, null);
-      return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: s.summary.id, secondary: null } as Card;
+      return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: s.summary.id, secondary: null, tagline: tagOf(s) } as Card;
     });
     const subs = race
       ? subspeciesOf(o, race.summary.id).map((s) => {
           const inc = increasesFor(race, s);
-          return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: race.summary.id, secondary: s.summary.id } as Card;
+          return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: race.summary.id, secondary: s.summary.id, tagline: tagOf(s) } as Card;
         })
       : [];
     return { base: plainOrdered(base), subs: plainOrdered(subs) };
@@ -177,6 +181,7 @@ export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[]
       noFacts: r.facts === null || (c.noFacts === true && !c.fit),
       primary: c.primary,
       secondary: null,
+      tagline: tagOf(r),
     });
   }
   const subs: Card[] = race
@@ -184,7 +189,7 @@ export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[]
         .filter((c) => c.primary === race.summary.id && c.secondary !== null)
         .map((c) => {
           const sub = subspeciesOf(o, race.summary.id).find((s) => s.summary.id === c.secondary)!;
-          return { key: sub.summary.id, name: sub.summary.name, chips: raceChips(increasesFor(race, sub)), fit: c.fit, noFacts: c.noFacts === true, primary: race.summary.id, secondary: sub.summary.id };
+          return { key: sub.summary.id, name: sub.summary.name, chips: raceChips(increasesFor(race, sub)), fit: c.fit, noFacts: c.noFacts === true, primary: race.summary.id, secondary: sub.summary.id, tagline: tagOf(sub) };
         })
     : [];
   return { base, subs };
@@ -194,19 +199,19 @@ export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[]
 export function aloneCard(o: BuilderOptionsResponse, ranking: AbilityRankEntry[] | null, race: SpeciesOption): Card {
   const inc = increasesFor(race, null);
   const fit = ranking && inc ? raceChoicesForClass(o, ranking).find((c) => c.primary === race.summary.id && c.secondary === null)?.fit ?? null : null;
-  return { key: "__alone__", name: `Just ${race.summary.name}`, chips: raceChips(inc), fit, noFacts: inc === null, primary: race.summary.id, secondary: null };
+  return { key: "__alone__", name: `Just ${race.summary.name}`, chips: raceChips(inc), fit, noFacts: inc === null, primary: race.summary.id, secondary: null, tagline: tagOf(race) };
 }
 
 export function classCards(o: BuilderOptionsResponse, inc: SpeciesIncreases | null, cls: ClassOption | null): { base: Card[]; subs: Card[] } {
   const baseChoices = inc ? classChoicesForRace(o, inc) : plainChoices(baseClasses(o).map((c) => ({ id: c.summary.id, name: c.summary.name })));
   const base = baseChoices.map((c) => {
     const k = baseClasses(o).find((x) => x.summary.id === c.primary)!;
-    return { key: c.key, name: c.label, chips: classChips(k, classFighting(k)), fit: c.fit, noFacts: k.facts === null, primary: c.primary, secondary: null } as Card;
+    return { key: c.key, name: c.label, chips: classChips(k, classFighting(k)), fit: c.fit, noFacts: k.facts === null, primary: c.primary, secondary: null, tagline: tagOf(k) } as Card;
   });
   const subs = cls
     ? subclassChoicesForRace(o, cls, inc).map((c) => {
         const s = subclassesOf(o, cls.summary.id).find((x) => x.summary.id === c.secondary)!;
-        return { key: c.key, name: c.label, chips: classChips(s, classFighting(cls, s), false), fit: c.fit, noFacts: s.facts === null, primary: cls.summary.id, secondary: c.secondary } as Card;
+        return { key: c.key, name: c.label, chips: classChips(s, classFighting(cls, s), false), fit: c.fit, noFacts: s.facts === null, primary: cls.summary.id, secondary: c.secondary, tagline: tagOf(s) } as Card;
       })
     : [];
   return { base: inc ? base : plainOrdered(base), subs: inc && cls?.facts ? subs : plainOrdered(subs) };
