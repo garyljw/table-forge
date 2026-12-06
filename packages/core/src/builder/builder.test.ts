@@ -1,6 +1,6 @@
 import type { AbilityKey, ClassFact, SpeciesFact } from "@table-forge/shared";
 import { describe, expect, it } from "vitest";
-import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, subclassChoiceLevel } from "./index.js";
+import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, subclassChoiceLevel, taglineOf, classRuleFacts, speciesRuleFacts } from "./index.js";
 
 const src = (name = "Thing") => ({ featureId: null, name });
 type Distribute<T> = T extends unknown ? Omit<T, "level" | "source"> & { level?: number } : never;
@@ -304,5 +304,33 @@ describe("race fit", () => {
     const brute = analyseClassAbilities({ facts: [cf({ kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack" })], savingThrows: [] });
     const out = rankClassesForRace([{ name: "Wiz", r: wizard }, { name: "Brute", r: brute }], (c) => c.r, speciesAbilityIncreases([inc("strength", 2)]));
     expect(out.map((o) => o.item.name)).toEqual(["Brute", "Wiz"]);
+  });
+});
+
+describe("taglines", () => {
+  const tag = { kind: "tagline", text: "A zz description." } as const;
+  const base = [cf({ kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1 }), cf({ kind: "attackStyle", style: "meleeWeapon", level: 1 })];
+  it("taglineOf returns the first tagline, or null", () => {
+    expect(taglineOf([...base, tag, { kind: "tagline", text: "Second." }])).toBe("A zz description.");
+    expect(taglineOf(base)).toBeNull();
+    expect(taglineOf([])).toBeNull();
+    expect(taglineOf(null)).toBeNull();
+    expect(taglineOf(undefined)).toBeNull();
+    expect(taglineOf([{ kind: "tagline", text: "Race line." }])).toBe("Race line.");
+  });
+  it("classRuleFacts and speciesRuleFacts drop taglines", () => {
+    expect(classRuleFacts([...base, tag])).toEqual(base);
+    expect(speciesRuleFacts([tag, { kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src() }])).toHaveLength(1);
+  });
+  it("a tagline changes no ranking, reason or fight summary", () => {
+    const plain = { facts: base, savingThrows: [] };
+    const tagged = { facts: [...base, tag], savingThrows: [], subclassFacts: [tag] };
+    expect(analyseClassAbilities(tagged)).toEqual(analyseClassAbilities(plain));
+    expect(analyseHowClassFights(tagged)).toEqual(analyseHowClassFights(plain));
+    expect(subclassChoiceLevel([tag])).toBeNull();
+  });
+  it("a tagline does not change race increases", () => {
+    const inc = { kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src() } as const;
+    expect(speciesAbilityIncreases([inc, tag])).toEqual(speciesAbilityIncreases([inc]));
   });
 });

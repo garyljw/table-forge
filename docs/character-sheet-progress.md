@@ -12,11 +12,15 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - 2026-12-05: step 1, piece 2 done: the Character builder page (`/builder`): name, race and subrace, class and subclass, with ranked recommendations from the facts and a live sheet that explains each entry. Not saved yet.
 
 - 2026-12-05: how the class fights. Spellcasting weighed by recorded spell slots and cantrips at levels 1–3 (formula 2: 0.5 × slots, short-rest slots ×2, + 0.25 × cantrips); attack-style facts; Fighting Style fact; "Main attack" and spellcasting role (main/support) on the sheet. Quick Build check: 10 match, 5 partial, 0 mismatch (the check's subclass loophole fixed).
+- 2026-12-06: builder UX rework (branch `builder-ux`): one page of collapsible sections (Name, Class, Race), choices as cards with chips from facts and friendly match badges, a simple sheet, and all detail (weights, reasons, sources) behind "Why?" buttons. Builder limited to PHB records for now (`BUILDER_DOCUMENTS` in `apps/web/src/pages/builderLogic.ts`).
 
 ## Next
 - [x] Step 0: remove the old character code.
 - [x] Piece 1: facts and analysis (public + private).
 - [x] Piece 2: builder and sheet.
+- [x] Builder UX rework (cards, sections, Why?).
+- [x] Taglines: `tagline` fact kind (`{ kind, text }`, 1–140 chars) on classes, subclasses, races and subraces; written for all 71 PHB facts files in our own words; shown on cards and the sheet (most specific one). Analysis ignores them.
+- [x] "Start again" button with an inline confirm.
 - [ ] Piece 3: storage.
 - [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
 
@@ -25,4 +29,8 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - The builder lists records without facts (third-party Open5e, DMG subclasses and races, SRD) at the bottom with "No facts recorded yet". Only PHB facts for now; the rest come in a future phase (owner, 2026-12-05).
 - The analysis may differ from the book; the Quick Build check shows where, it isn't a target (owner, 2026-12-05).
 - Spellcasting weight formula 2 chosen (owner, 2026-12-05).
+- Builder layout: one page with collapsible sections, not a wizard; Class before Race; simple by default with "Why?" for detail, no global Simple/Detailed switch (owner, 2026-12-06).
+- A facts list holding only a tagline counts as "reviewed, no rule facts", the same as `[]`, not as unrecorded.
+- Card taglines come from recorded data, never hard-coded in the UI (owner, 2026-12-06).
+- Builder offers PHB records only for now; viewers without the PHB see a message. Widen when SRD facts exist (owner, 2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).

@@ -57,6 +57,29 @@ describe("SpeciesFact", () => {
   });
 });
 
+describe("tagline fact", () => {
+  const ok = { kind: "tagline", text: "A sturdy fighter who wins by hitting hard." };
+  it("is accepted on class and species facts", () => {
+    expect(ClassFact.safeParse(ok).success).toBe(true);
+    expect(SpeciesFact.safeParse(ok).success).toBe(true);
+  });
+  it("trims the text", () => {
+    expect(ClassFact.parse({ kind: "tagline", text: "  Hi there  " })).toEqual({ kind: "tagline", text: "Hi there" });
+  });
+  it.each([
+    { kind: "tagline", text: "" },
+    { kind: "tagline", text: "   " },
+    { kind: "tagline", text: "x".repeat(141) },
+    { kind: "tagline" },
+  ])("rejects %j", (fact) => {
+    expect(ClassFact.safeParse(fact).success).toBe(false);
+    expect(SpeciesFact.safeParse(fact).success).toBe(false);
+  });
+  it("accepts exactly 140 characters", () => {
+    expect(ClassFact.safeParse({ kind: "tagline", text: "x".repeat(140) }).success).toBe(true);
+  });
+});
+
 const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
 
 describe("RecordFacts", () => {

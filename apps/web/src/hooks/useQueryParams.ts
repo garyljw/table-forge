@@ -59,5 +59,11 @@ export function useDebouncedParam(urlValue: string, commit: (v: string) => void,
     return () => clearTimeout(t);
   }, [text, delay]);
 
-  return [text, setText] as const;
+  /** Clears the text and forgets the last value sent, so nothing is written back to the URL afterwards. */
+  const reset = useCallback(() => {
+    lastSent.current = "";
+    setText("");
+  }, []);
+
+  return [text, setText, reset] as const;
 }

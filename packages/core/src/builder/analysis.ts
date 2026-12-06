@@ -1,4 +1,5 @@
-import type { AbilityKey, ClassFact, FactSource } from "@table-forge/shared";
+import type { AbilityKey, ClassFact as AnyClassFact, FactSource } from "@table-forge/shared";
+import { classRuleFacts, type RuleClassFact as ClassFact } from "./tagline.js";
 import { abilityName, ABILITY_ORDER, describeClassFact } from "./describe.js";
 import { howClassFights, spellcastingNumbers, type HowClassFights } from "./fighting.js";
 import { ABILITY_WEIGHTS, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, type SpellcastingFormulaId } from "./weights.js";
@@ -20,11 +21,11 @@ export interface AbilityRankEntry {
 
 export interface ClassAbilityInput {
   /** The base class's facts. */
-  facts: readonly ClassFact[];
+  facts: readonly AnyClassFact[];
   /** The base class's `savingThrows` strings, e.g. "Strength" (case-insensitive). */
   savingThrows: readonly string[];
   /** The chosen subclass's facts, if any. */
-  subclassFacts?: readonly ClassFact[];
+  subclassFacts?: readonly AnyClassFact[];
   /** Facts from higher levels are ignored. Default 3. */
   maxLevel?: number;
   /** Which spellcasting weight formula to use (default `SPELLCASTING_FORMULA`). For tests and the check script. */
@@ -34,13 +35,13 @@ export interface ClassAbilityInput {
 /** How the class fights (main attack and spellcasting role) from the same input as `analyseClassAbilities`. */
 export function analyseHowClassFights(input: ClassAbilityInput): HowClassFights {
   const maxLevel = input.maxLevel ?? 3;
-  return howClassFights([...input.facts, ...(input.subclassFacts ?? [])].filter((f) => f.level <= maxLevel), maxLevel);
+  return howClassFights([...classRuleFacts(input.facts), ...classRuleFacts(input.subclassFacts)].filter((f) => f.level <= maxLevel), maxLevel);
 }
 
 /** The six abilities, heaviest first. Ties keep the fixed order strength, dexterity, constitution, intelligence, wisdom, charisma. */
 export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntry[] {
   const maxLevel = input.maxLevel ?? 3;
-  const facts = [...input.facts, ...(input.subclassFacts ?? [])].filter((f) => f.level <= maxLevel);
+  const facts = [...classRuleFacts(input.facts), ...classRuleFacts(input.subclassFacts)].filter((f) => f.level <= maxLevel);
   const entries = new Map<AbilityKey, AbilityRankEntry>(ABILITY_ORDER.map((a) => [a, { ability: a, weight: 0, reasons: [] }]));
   const add = (ability: AbilityKey, reason: AbilityReason) => {
     const e = entries.get(ability)!;
@@ -122,7 +123,7 @@ export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntr
 }
 
 /** The level the subclass is chosen at, from the `subclassChoice` fact, or null when none is recorded. */
-export function subclassChoiceLevel(facts: readonly ClassFact[] | undefined): number | null {
+export function subclassChoiceLevel(facts: readonly AnyClassFact[] | undefined): number | null {
   const f = facts?.find((x) => x.kind === "subclassChoice");
   return f ? f.level : null;
 }

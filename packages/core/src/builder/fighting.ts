@@ -1,5 +1,6 @@
-import type { ClassFact, FactSource } from "@table-forge/shared";
+import type { FactSource } from "@table-forge/shared";
 import { describeClassFact } from "./describe.js";
+import type { RuleClassFact as ClassFact } from "./tagline.js";
 import { MAIN_ATTACK_WEIGHTS, SHORT_REST_SLOT_MULTIPLIER, type SpellcastingNumbers } from "./weights.js";
 
 export type MainAttackStyle = "melee weapons" | "ranged or finesse weapons" | "unarmed" | "weapons" | "spells";

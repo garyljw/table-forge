@@ -1,6 +1,7 @@
 import type { AbilityKey, FactSource, SpeciesFact } from "@table-forge/shared";
 import { abilityName, ABILITY_ORDER } from "./describe.js";
 import type { AbilityRankEntry } from "./analysis.js";
+import { speciesRuleFacts } from "./tagline.js";
 
 export interface FixedIncrease {
   ability: AbilityKey;
@@ -23,7 +24,7 @@ export interface SpeciesIncreases {
 export function speciesAbilityIncreases(parentFacts: readonly SpeciesFact[] | undefined, subraceFacts?: readonly SpeciesFact[]): SpeciesIncreases {
   const fixed = new Map<AbilityKey, FixedIncrease>();
   const choices: IncreaseChoice[] = [];
-  for (const f of [...(parentFacts ?? []), ...(subraceFacts ?? [])]) {
+  for (const f of [...speciesRuleFacts(parentFacts), ...speciesRuleFacts(subraceFacts)]) {
     if (f.kind === "abilityScoreIncrease") {
       const e = fixed.get(f.ability) ?? { ability: f.ability, amount: 0, sources: [] };
       e.amount += f.amount;

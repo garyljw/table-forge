@@ -1,28 +1,17 @@
-import { useState } from "react";
-import { Link } from "wouter";
-import { abilityName, describeClassFact, speciesAbilityIncreases, subclassChoiceLevel, type SpeciesIncreases } from "@table-forge/core";
+import { useEffect, useRef, useState } from "react";
+import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
 import { useApi } from "../hooks/useApi.js";
 import { useDebouncedParam, useQueryParams } from "../hooks/useQueryParams.js";
-import {
-  baseClasses,
-  baseSpecies,
-  classChoicesForRace,
-  classFighting,
-  classRanking,
-  increasesFor,
-  plainChoices,
-  raceChoicesForClass,
-  subclassChoicesForRace,
-  subclassesOf,
-  subspeciesOf,
-  TIER_LABEL,
-  type Choice,
-  type ClassOption,
-  type SpeciesOption,
-} from "./builderLogic.js";
+import { aloneCard, baseClasses, baseSpecies, classCards, classRanking, increasesFor, raceCards, subclassesOf, subspeciesOf, withAlone, type ClassOption, type SpeciesOption } from "./builderLogic.js";
+import { CardGroup } from "./builder/Cards.js";
+import { BuilderSection } from "./builder/Section.js";
+import { Sheet } from "./builder/Sheet.js";
+
+/** Every URL parameter the builder uses. */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace"] as const;
 
 export function CharacterBuilderPage() {
   const state = useApi((s) => getBuilderOptions(s), "builder-options");
@@ -34,353 +23,200 @@ export function CharacterBuilderPage() {
   );
 }
 
-function ChoiceList({ legend, name, choices, isSelected, onPick, onClear }: {
-  legend: string;
-  name: string;
-  choices: Choice[];
-  isSelected: (c: Choice) => boolean;
-  onPick: (c: Choice) => void;
-  onClear: () => void;
-}) {
-  return (
-    <fieldset className="builder-choices">
-      <legend>{legend}</legend>
-      {choices.length === 0 && <p className="muted">Nothing to choose from.</p>}
-      <ul className="rows">
-        {choices.map((c) => {
-          const tier = c.fit ? TIER_LABEL[c.fit.tier] : null;
-          return (
-            <li key={c.key} className={isSelected(c) ? "builder-picked" : undefined}>
-              <label className="builder-choice">
-                <input type="radio" name={name} checked={isSelected(c)} onChange={() => onPick(c)} />
-                <span className="row-name">{c.label}</span>
-              </label>
-              {tier && <span className={`tag tier-${c.fit!.tier}`}>{tier}</span>}
-              {c.noFacts && <span className="builder-quiet"> No facts recorded yet</span>}
-              {c.fit && c.fit.reasons.length > 0 && (
-                <ul className="builder-reasons">
-                  {c.fit.reasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <button type="button" className="builder-clear" onClick={onClear}>
-        Clear {legend.toLowerCase()}
-      </button>
-    </fieldset>
-  );
-}
-
 function Builder({ options }: { options: BuilderOptionsResponse }) {
   const { params, update } = useQueryParams();
-  const [name, setName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
+  const [name, setName, resetName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
+  // undefined = open the first unfinished section; "" = everything closed; otherwise the id of the open section.
+  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [nameConfirmed, setNameConfirmed] = useState(name.trim() !== "");
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  const startAgainRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmingReset) yesRef.current?.focus();
+  }, [confirmingReset]);
 
   // Picks from the URL are only used when they match the data (and each other).
   const race: SpeciesOption | null = baseSpecies(options).find((s) => s.summary.id === params.get("race")) ?? null;
+  const subraceNone = race !== null && params.get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
   const subrace: SpeciesOption | null = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === params.get("subrace")) ?? null) : null;
   const cls: ClassOption | null = baseClasses(options).find((c) => c.summary.id === params.get("class")) ?? null;
+  const subclassNone = cls !== null && params.get("subclass") === "none" && subclassesOf(options, cls.summary.id).length > 0;
   const subclass: ClassOption | null = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === params.get("subclass")) ?? null) : null;
 
-  const ranking = cls ? classRanking(cls, subclass) : null;
-  const fighting = cls ? classFighting(cls, subclass) : null;
-  const increases = increasesFor(race, subrace);
+  if (baseClasses(options).length === 0 && baseSpecies(options).length === 0) {
+    return <p className="builder-note">Character building currently uses the Player&apos;s Handbook, which isn&apos;t available to you yet.</p>;
+  }
 
-  const raceChoices: Choice[] = ranking && cls ? raceChoicesForClass(options, ranking) : plainChoices(baseSpecies(options).map((s) => ({ id: s.summary.id, name: s.summary.name })));
-  const classChoices: Choice[] = increases && race ? classChoicesForRace(options, increases) : plainChoices(baseClasses(options).map((c) => ({ id: c.summary.id, name: c.summary.name })));
-  // A race with no facts of its own gives no ranking, even if a class is picked.
-  const subraces = race ? subspeciesOf(options, race.summary.id) : [];
-  const subraceChoices = subraces.map((s) => ({ key: s.summary.id, label: s.summary.name, primary: race!.summary.id, secondary: s.summary.id, fit: null }) as Choice);
-  const subclassChoices = cls ? subclassChoicesForRace(options, cls, increases) : [];
+  const ranking = cls ? classRanking(cls, subclass) : null;
+  const increases = increasesFor(race, subrace);
+  const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
+  const clsSubs = cls ? subclassesOf(options, cls.summary.id) : [];
   const choiceLevel = cls ? subclassChoiceLevel(cls.facts ?? undefined) : null;
+
+  const races = raceCards(options, ranking, race);
+  const classes = classCards(options, increases, cls);
+
+  const raceDone = race !== null && (raceSubs.length === 0 || subrace !== null || subraceNone);
+  const classDone = cls !== null && (clsSubs.length === 0 || subclass !== null || subclassNone);
+  const nameDone = nameConfirmed || race !== null || cls !== null;
+
+  const hasPicks = name.trim() !== "" || nameConfirmed || BUILDER_PARAMS.some((k) => params.has(k));
+  const startAgain = () => {
+    update(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
+    resetName();
+    setNameConfirmed(false);
+    setOpenId(undefined);
+    setConfirmingReset(false);
+  };
+  const cancelReset = () => {
+    setConfirmingReset(false);
+    startAgainRef.current?.focus();
+  };
+
+  const first = !nameDone ? "name" : !classDone ? "class" : !raceDone ? "race" : undefined;
+  const isOpen = (id: string) => (openId === undefined ? first === id : openId === id);
+  const toggle = (id: string) => setOpenId(isOpen(id) ? "" : id);
+  /** After a pick: stay in the section if it still has a step to do, otherwise move on to the next unfinished one. */
+  const after = (id: string, stillOpen: boolean) => setOpenId(stillOpen ? id : undefined);
+
+  const raceSummary = race ? `${race.summary.name}${subrace ? ` — ${subrace.summary.name}` : ""}` : null;
+  const classSummary = cls ? `${cls.summary.name}${subclass ? ` — ${subclass.summary.name}` : ""}` : null;
 
   return (
     <div className="builder">
       <div className="builder-steps">
-        <h2>Build your character</h2>
-        <label className="builder-name field">
-          <span>1. Name</span>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-
-        <h3>2. Race</h3>
-        <ChoiceList
-          legend="Race"
-          name="race"
-          choices={raceChoices}
-          isSelected={(c) => race?.summary.id === c.primary && (c.secondary === null ? (!ranking || !subrace) : subrace?.summary.id === c.secondary)}
-          onPick={(c) => update({ race: c.primary, subrace: c.secondary ?? undefined })}
-          onClear={() => update({ race: undefined, subrace: undefined })}
-        />
-        {race && subraces.length > 0 && (
-          <ChoiceList
-            legend="Subrace"
-            name="subrace"
-            choices={subraceChoices}
-            isSelected={(c) => subrace?.summary.id === c.secondary}
-            onPick={(c) => update({ subrace: c.secondary ?? undefined })}
-            onClear={() => update({ subrace: undefined })}
-          />
+        {hasPicks && (
+          <div className="b-reset">
+            {confirmingReset ? (
+              <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
+                <span>Clear all choices?</span>
+                <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
+                  Yes, start again
+                </button>
+                <button type="button" className="b-btn" onClick={cancelReset}>
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
+                Start again
+              </button>
+            )}
+          </div>
         )}
-
-        <h3>3. Class</h3>
-        <ChoiceList
-          legend="Class"
-          name="class"
-          choices={classChoices}
-          isSelected={(c) => cls?.summary.id === c.primary}
-          onPick={(c) => update({ class: c.primary, subclass: undefined })}
-          onClear={() => update({ class: undefined, subclass: undefined })}
-        />
-        {cls && subclassChoices.length > 0 && (
-          <>
-            <p className="builder-note">{choiceLevel !== null ? `A subclass is chosen at level ${choiceLevel}. You can pick one now to see what it adds.` : "A subclass is optional."}</p>
-            <ChoiceList
-              legend="Subclass"
-              name="subclass"
-              choices={subclassChoices}
-              isSelected={(c) => subclass?.summary.id === c.secondary}
-              onPick={(c) => update({ subclass: c.secondary ?? undefined })}
-              onClear={() => update({ subclass: undefined })}
+        <BuilderSection title="Name" summary={name.trim() !== "" ? name.trim() : "not named yet"} done={nameDone} open={isOpen("name")} onToggle={() => toggle("name")}>
+          <label className="builder-name field">
+            <span>What is your character called?</span>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setNameConfirmed(true);
+                  setOpenId(undefined);
+                }
+              }}
             />
-          </>
-        )}
+          </label>
+          <button
+            type="button"
+            className="b-btn b-primary"
+            onClick={() => {
+              setNameConfirmed(true);
+              setOpenId(undefined);
+            }}
+          >
+            {name.trim() !== "" ? "Continue" : "Skip for now"}
+          </button>
+        </BuilderSection>
+
+        <BuilderSection title="Class" summary={classSummary} done={classDone} open={isOpen("class")} onToggle={() => toggle("class")}>
+          {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
+          <CardGroup
+            label="Class"
+            name="class"
+            cards={classes.base}
+            isSelected={(c) => cls?.summary.id === c.primary}
+            onPick={(c) => {
+              update({ class: c.primary, subclass: undefined });
+              after("class", subclassesOf(options, c.primary).length > 0);
+            }}
+          />
+          {cls && clsSubs.length > 0 && (
+            <>
+              <h3 className="b-step-title">Subclass</h3>
+              <p className="b-hint">
+                {choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.
+              </p>
+              <CardGroup
+                label="Subclass"
+                name="subclass"
+                heading="h4"
+                cards={classes.subs}
+                isSelected={(c) => subclass?.summary.id === c.secondary}
+                onPick={(c) => {
+                  update({ subclass: c.secondary ?? undefined });
+                  after("class", false);
+                }}
+              />
+              <button
+                type="button"
+                className="b-btn"
+                onClick={() => {
+                  update({ subclass: "none" });
+                  after("class", false);
+                }}
+              >
+                Skip subclass for now
+              </button>
+            </>
+          )}
+          {cls && (
+            <button type="button" className="b-btn b-clear" onClick={() => update({ class: undefined, subclass: undefined })}>
+              Clear class
+            </button>
+          )}
+        </BuilderSection>
+
+        <BuilderSection title="Race" summary={raceSummary} done={raceDone} open={isOpen("race")} onToggle={() => toggle("race")}>
+          {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
+          <CardGroup
+            label="Race"
+            name="race"
+            cards={races.base}
+            isSelected={(c) => race?.summary.id === c.primary}
+            onPick={(c) => {
+              update({ race: c.primary, subrace: undefined });
+              after("race", subspeciesOf(options, c.primary).length > 0);
+            }}
+          />
+          {race && raceSubs.length > 0 && (
+            <>
+              <h3 className="b-step-title">Subrace</h3>
+              <CardGroup
+                label="Subrace"
+                name="subrace"
+                heading="h4"
+                cards={withAlone(races.subs, aloneCard(options, ranking, race))}
+                isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
+                onPick={(c) => {
+                  update({ subrace: c.secondary ?? "none" });
+                  after("race", false);
+                }}
+              />
+            </>
+          )}
+          {race && (
+            <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined })}>
+              Clear race
+            </button>
+          )}
+        </BuilderSection>
       </div>
 
-      <Sheet name={name} race={race} subrace={subrace} cls={cls} subclass={subclass} choiceLevel={choiceLevel} ranking={ranking} fighting={fighting} />
+      <Sheet name={name} race={race} subrace={subrace} cls={cls} subclass={subclass} choiceLevel={choiceLevel} />
     </div>
-  );
-}
-
-function Entry({ title, from, meaning, children }: { title: string; from?: string; meaning: string; children: React.ReactNode }) {
-  return (
-    <div className="sheet-entry">
-      <h3>{title}</h3>
-      <div className="sheet-value">{children}</div>
-      <p className="sheet-meaning">{meaning}</p>
-      {from && <p className="sheet-from">From: {from}</p>}
-    </div>
-  );
-}
-
-const Prompt = ({ children }: { children: React.ReactNode }) => <span className="builder-quiet">{children}</span>;
-
-function Sheet({ name, race, subrace, cls, subclass, choiceLevel, ranking, fighting }: {
-  name: string;
-  race: SpeciesOption | null;
-  subrace: SpeciesOption | null;
-  cls: ClassOption | null;
-  subclass: ClassOption | null;
-  choiceLevel: number | null;
-  ranking: ReturnType<typeof classRanking>;
-  fighting: ReturnType<typeof classFighting>;
-}) {
-  const [showAll, setShowAll] = useState(false);
-  const combined: SpeciesIncreases | null = race ? speciesAbilityIncreases(race.facts ?? undefined, subrace?.facts ?? undefined) : null;
-  const ownIncreases = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
-  const recorded = race ? race.facts !== null || (subrace !== null && subrace.facts !== null) : false;
-  const shown = ranking ? (showAll ? ranking : ranking.slice(0, 3)) : [];
-
-  return (
-    <aside className="builder-sheet" aria-label="Character sheet">
-      <h2>Character sheet</h2>
-      <p className="builder-quiet">Not saved yet: saving comes next.</p>
-
-      <Entry title="Name" meaning="What your character is called.">
-        {name.trim() !== "" ? name : <Prompt>Type a name on the left.</Prompt>}
-      </Entry>
-
-      <Entry title="Race" from={race ? "the race you picked" : undefined} meaning="Your character's people. It gives ability score increases and traits.">
-        {race ? (
-          <>
-            <Link href={`/races/${race.summary.id}`}>{race.summary.name}</Link>
-            {subrace && (
-              <>
-                {" — "}
-                <Link href={`/races/${subrace.summary.id}`}>{subrace.summary.name}</Link>
-              </>
-            )}
-          </>
-        ) : (
-          <Prompt>Pick a race.</Prompt>
-        )}
-      </Entry>
-
-      <Entry title="Ability score increases" meaning="Added to your ability scores when you set them.">
-        {!race ? (
-          <Prompt>These appear once you pick a race.</Prompt>
-        ) : !recorded || !combined ? (
-          <Prompt>No facts recorded yet for this race.</Prompt>
-        ) : (
-          <>
-            {combined.fixed.length === 0 && combined.choices.length === 0 && <Prompt>None recorded.</Prompt>}
-            <ul>
-              {combined.fixed.map((f) => (
-                <li key={f.ability}>
-                  <strong>
-                    +{f.amount} {abilityName(f.ability)}
-                  </strong>
-                  <span className="builder-quiet">
-                    {" "}
-                    from{" "}
-                    {ownIncreases
-                      .flatMap((o) => o.inc.fixed.filter((x) => x.ability === f.ability).flatMap((x) => x.sources.map((s) => `${o.name}: ${s.name}`)))
-                      .join("; ")}
-                  </span>
-                </li>
-              ))}
-              {ownIncreases.flatMap((o) =>
-                o.inc.choices.map((c) => (
-                  <li key={`${o.name}-${c.source.name}`}>
-                    <strong>
-                      +{c.amount} to {c.count === 1 ? "one ability" : `${c.count} different abilities`} of your choice
-                      {c.excludes.length > 0 ? ` (not ${c.excludes.map(abilityName).join(" or ")})` : ""}
-                    </strong>
-                    <span className="builder-quiet">
-                      {" "}
-                      from {o.name}: {c.source.name}. You choose these later.
-                    </span>
-                  </li>
-                )),
-              )}
-            </ul>
-          </>
-        )}
-      </Entry>
-
-      <Entry title="Class" from={cls ? "the class you picked" : undefined} meaning="What your character does best. It sets your hit die, saving throws and class features.">
-        {cls ? (
-          <>
-            <Link href={`/classes/${cls.summary.id}`}>{cls.summary.name}</Link>
-            {subclass && (
-              <>
-                {" — "}
-                <Link href={`/classes/${subclass.summary.id}`}>{subclass.summary.name}</Link>
-              </>
-            )}
-          </>
-        ) : (
-          <Prompt>Pick a class.</Prompt>
-        )}
-      </Entry>
-
-      <Entry title="Hit die" from={cls ? `${cls.summary.name}` : undefined} meaning="The die you roll for hit points when you gain a level.">
-        {cls ? (cls.summary.hitDice ? cls.summary.hitDice.toLowerCase() : <Prompt>Not recorded.</Prompt>) : <Prompt>Comes with the class.</Prompt>}
-      </Entry>
-
-      <Entry title="Saving throw proficiencies" from={cls ? `${cls.summary.name}` : undefined} meaning="You add your proficiency bonus when you make these saving throws.">
-        {cls ? cls.savingThrows.length > 0 ? cls.savingThrows.join(", ") : <Prompt>Not recorded.</Prompt> : <Prompt>Come with the class.</Prompt>}
-      </Entry>
-
-      <Entry
-        title="How this class fights"
-        from={cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined}
-        meaning="What the class is built around: weapons or spells, and how much spellcasting it has."
-      >
-        {!cls ? (
-          <Prompt>Pick a class to see this.</Prompt>
-        ) : !fighting ? (
-          <Prompt>No facts recorded yet for this class.</Prompt>
-        ) : (
-          <ul>
-            <li>
-              <strong>Main attack: {fighting.mainAttack.style}</strong>
-              <ul>
-                {fighting.mainAttack.reasons.length === 0 && <li className="builder-quiet">No weapon or spell facts recorded.</li>}
-                {fighting.mainAttack.reasons.map((r, i) => (
-                  <li key={i}>
-                    {r.label}
-                    {r.source && <span className="builder-quiet"> ({r.source.name})</span>}
-                  </li>
-                ))}
-              </ul>
-            </li>
-            <li>
-              <strong>
-                Spellcasting:{" "}
-                {fighting.spellcasting.role === "none"
-                  ? "none"
-                  : `${fighting.spellcasting.role} — ${fighting.spellcasting.slots} slot${fighting.spellcasting.slots === 1 ? "" : "s"}${fighting.spellcasting.recovery === "shortRest" ? " (short rest)" : ""}, ${fighting.spellcasting.cantrips} cantrip${fighting.spellcasting.cantrips === 1 ? "" : "s"} at level 3`}
-              </strong>
-              {fighting.spellcasting.reasons.length > 0 && (
-                <ul>
-                  {fighting.spellcasting.reasons.map((r, i) => (
-                    <li key={i}>
-                      {r.label}
-                      {r.source && <span className="builder-quiet"> ({r.source.name})</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          </ul>
-        )}
-      </Entry>
-
-      <Entry
-        title="Abilities this class relies on"
-        from={cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined}
-        meaning="The abilities worth putting your best scores in, worked out from what the class does. Heaviest first."
-      >
-        {!cls ? (
-          <Prompt>Pick a class to see this.</Prompt>
-        ) : !ranking ? (
-          <Prompt>No facts recorded yet for this class.</Prompt>
-        ) : (
-          <>
-            <ol className="builder-ranking">
-              {shown.map((e) => (
-                <li key={e.ability}>
-                  <strong>{abilityName(e.ability)}</strong> <span className="tag">weight {e.weight}</span>
-                  <ul>
-                    {e.reasons.map((r, i) => (
-                      <li key={i}>
-                        {r.label}
-                        {r.source && <span className="builder-quiet"> ({r.source.name})</span>}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ol>
-            <button type="button" onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Show top three" : "Show all six"}
-            </button>
-          </>
-        )}
-      </Entry>
-
-      <Entry
-        title="Subclass"
-        from={subclass ? subclass.summary.name : undefined}
-        meaning="A specialisation inside your class. It adds features from the level you choose it."
-      >
-        {!cls ? (
-          <Prompt>Pick a class first.</Prompt>
-        ) : (
-          <>
-            {choiceLevel !== null ? <p>Chosen at level {choiceLevel}.</p> : <p className="builder-quiet">The level it is chosen at is not recorded.</p>}
-            {subclass ? (
-              subclass.facts && subclass.facts.length > 0 ? (
-                <ul>
-                  {subclass.facts.map((f, i) => (
-                    <li key={i}>
-                      {describeClassFact(f)} <span className="builder-quiet">(level {f.level}, {f.source.name})</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="builder-quiet">No facts recorded yet for this subclass.</p>
-              )
-            ) : (
-              <p className="builder-quiet">None picked. This is optional for now.</p>
-            )}
-          </>
-        )}
-      </Entry>
-    </aside>
   );
 }

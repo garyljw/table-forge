@@ -56,6 +56,9 @@ export function describeClassFact(fact: ClassFact): string {
     }
     case "subclassChoice":
       return `Subclass chosen at level ${fact.level}`;
+    case "tagline":
+      // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
+      return fact.text;
   }
 }
 
@@ -68,5 +71,7 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       const base = `+${fact.amount} to ${fact.count === 1 ? "one ability" : `${fact.count} different abilities`} of your choice`;
       return fact.excludes.length > 0 ? `${base} (not ${joinNames(fact.excludes, "or")})` : base;
     }
+    case "tagline":
+      return fact.text;
   }
 }

@@ -1,6 +1,7 @@
 export { ABILITY_WEIGHTS, MAIN_ATTACK_WEIGHTS, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, SHORT_REST_SLOT_MULTIPLIER, type SpellcastingFormulaId } from "./weights.js";
 export { type MainAttackStyle, type MainAttack, type SpellcastingSummary, type HowClassFights, type FightReason } from "./fighting.js";
 
+export { classRuleFacts, speciesRuleFacts, taglineOf, type RuleClassFact, type RuleSpeciesFact } from "./tagline.js";
 export { abilityName, ABILITY_ORDER, describeClassFact, describeSpeciesFact } from "./describe.js";
 export { analyseClassAbilities, analyseHowClassFights, subclassChoiceLevel, type AbilityReason, type AbilityRankEntry, type ClassAbilityInput } from "./analysis.js";
 export {
