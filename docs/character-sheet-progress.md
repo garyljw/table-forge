@@ -40,6 +40,7 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - Builder is the sheet itself, not a left-hand builder plus a right-hand summary; pickers open from the sheet's Class and Race boxes (owner, 2026-12-06).
 - Ability scores start at 8 (point-buy base); fixed race bonuses are applied automatically, choices are left for later (2026-12-06).
 - No page has its own back link: breadcrumbs come from the trail, never per-page parents (owner, 2026-12-06). Revisiting a page cuts the trail back to it; a crumb click navigates rather than rewinding history; a deep-linked equipment page's crumb goes to the default tab (no per-route mappings).
-- Rolled dice live in the URL and could be edited by hand; accepted, since Manual already allows any score (2026-12-06).
+- Rolled dice live in the URL and could be edited by hand; accepted. Players may roll real dice and type them in (Manual), and inflated scores are the DM's to handle in play (owner, 2026-12-06).
+- Future: replace the in-builder Roll with a **global dice roller** mechanic shared across the app (owner, 2026-12-06). No server-recorded rolls until then.
 - "Standard deviation" in the owner's request was taken as the standard array (2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).
