@@ -5,7 +5,8 @@ import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
 import { useApi } from "../hooks/useApi.js";
-import { useDebouncedParam, useQueryParams } from "../hooks/useQueryParams.js";
+import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
+import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import {
   aloneCard,
   baseClasses,
@@ -25,7 +26,7 @@ import { CardGroup } from "./builder/Cards.js";
 import { PickBox } from "./builder/PickBox.js";
 import { SheetBody } from "./builder/Sheet.js";
 
-/** Every URL parameter the builder uses. `abc` holds the free-choice ability increases, groups split by ";", abilities by ",". */
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ",". */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "abc", ...ABILITY_PARAMS] as const;
 
 export function CharacterBuilderPage() {
@@ -39,7 +40,7 @@ export function CharacterBuilderPage() {
 }
 
 function Builder({ options }: { options: BuilderOptionsResponse }) {
-  const { params, update } = useQueryParams();
+  const { params, update, saveFailed } = useBuilderDraft(BUILDER_PARAMS);
   const [name, setName, resetName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
   // Which selector is open under the header (only one at a time).
   const [openId, setOpenId] = useState<"class" | "race" | null>(null);
@@ -53,7 +54,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
     if (confirmingReset) yesRef.current?.focus();
   }, [confirmingReset]);
 
-  // Picks from the URL are only used when they match the data (and each other).
+  // Picks from the saved draft are only used when they match the data (and each other).
   const race: SpeciesOption | null = baseSpecies(options).find((s) => s.summary.id === params.get("race")) ?? null;
   const subraceNone = race !== null && params.get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
   const subrace: SpeciesOption | null = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === params.get("subrace")) ?? null) : null;
@@ -127,6 +128,11 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
 
   return (
     <div className="builder">
+      {saveFailed && (
+        <p className="builder-note" role="alert">
+          Your browser isn&apos;t letting this page keep your character, so it will be lost if you refresh or leave.
+        </p>
+      )}
       <div className="builder-sheet" role="region" aria-label="Character sheet">
         <div className="sheet-top">
           <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>

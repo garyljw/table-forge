@@ -26,8 +26,24 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - [x] Ability score methods (branch `ability-scores`): point buy (default, 27 points, 8–15), standard array, roll 4d6 drop lowest (dice shown, dropped die marked, assign totals), manual 1–20. Rules maths in `packages/core/src/builder/abilityScores.ts`; state in URL params `abm`, `abp`, `abs`, `abr`, `abra`, `abn`, each method keeping its own values.
 - [x] Free-choice race bonuses (branch `race-ability-choices`): Half-Elf and Variant Human get a picker under the scores (one button per ability; excluded ones disabled; no more than `count`; a one-pick choice swaps on click). Picks are applied and named "(your choice)" in each box's breakdown; the class's top abilities are marked ★ as a suggestion, never auto-picked. Maths in `packages/core/src/builder/species.ts` (`validateChoicePicks`, `choiceBonuses`, `parseChoicePicks`, `encodeChoicePicks`); URL param `abc` (`dexterity,constitution`, `;` between groups), cleared on race/subrace change and Start again.
 - [x] Rolled scores: each ability's dropdown lists only the rolls no other ability has taken (by roll index, so equal totals both stay on offer). The standard array dropdowns do the same, by value.
-- [ ] Piece 3: storage.
+- [ ] Piece 3: storage. **Postponed** until after the complete sheet, levelling up and user accounts (owner, 2026-12-06).
 - [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
+
+### Complete sheet (order agreed by the owner, 2026-12-06; see the plan's "Order of work")
+- [x] Keep the character in the browser (branch `builder-local-draft`): one localStorage key `table-forge.builder.draft.v1` (`{ v: 1, values }`, builder keys only, validated by hand); `useBuilderDraft` in `apps/web/src/hooks/` has the same `get`/`update` shape as the old URL params, so the page logic is unchanged. Old `/builder?…` links are imported only when no draft is stored, then the keys are stripped from the address. A notice shows if the browser refuses to store it.
+- [ ] 1. Background.
+- [ ] 2. Proficiency bonus, saving throws and skills.
+- [ ] 3. Hit points, hit dice, speed, size and senses.
+- [ ] 4. Proficiencies and languages.
+- [ ] 5. Starting equipment.
+- [ ] 6. Armour Class and attacks.
+- [ ] 7. Features and traits.
+- [ ] 8. Spellcasting.
+- [ ] 9. Feats.
+- [ ] 10. Personality and description.
+- [ ] Levelling up, levels 1–20, including multiclassing.
+- [ ] User accounts (to be designed).
+- [ ] Saving (piece 3).
 
 ## Decisions along the way
 - Facts are separate data (own files and D1 table), never a field on the rules records; the rules browser is unchanged (owner, 2026-12-05).
@@ -45,4 +61,6 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - Rolled dice live in the URL and could be edited by hand; accepted. Players may roll real dice and type them in (Manual), and inflated scores are the DM's to handle in play (owner, 2026-12-06).
 - Future: replace the in-builder Roll with a **global dice roller** mechanic shared across the app (owner, 2026-12-06). No server-recorded rolls until then.
 - "Standard deviation" in the owner's request was taken as the standard array (2026-12-06).
+- Priority changed: complete sheet, then levelling up (with multiclassing), then user accounts, then saving. Until saving, the character is kept in the browser (owner, 2026-12-06).
+- Builder draft: last writer wins across tabs (no sync); one draft per browser, not per person, so a shared laptop shows the last player's draft until accounts exist (2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).

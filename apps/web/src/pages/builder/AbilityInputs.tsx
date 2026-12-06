@@ -343,7 +343,7 @@ export function AbilityControl({
   }
 }
 
-/** Keeps what is typed, but only a valid whole number 1 to 20 goes to the URL (anything else clears that ability). */
+/** Keeps what is typed, but only a valid whole number 1 to 20 is saved (anything else clears that ability). */
 function ManualInput({
   name,
   value,
@@ -355,7 +355,7 @@ function ManualInput({
 }) {
   const [text, setText] = useState(value === null ? "" : String(value));
   useEffect(() => {
-    // Follow the URL when it changes from outside (Start again, back button) but not while the typed text already means the same.
+    // Follow the draft when it changes from outside (Start again, another tab) but not while the typed text already means the same.
     setText((t) => {
       const typed =
         t.trim() !== "" &&

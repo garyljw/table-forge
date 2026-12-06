@@ -69,6 +69,8 @@ Facts are recorded by a subagent reading each record's text. Every fact is then 
 - Unit tests in the public repo use invented fixtures only.
 
 ### Storage (high-security: auth and identity)
+**Postponed (owner, 2026-12-06).** Saving comes after the complete sheet, levelling up and user accounts. See "Order of work" below. The design here still stands for when it is built.
+
 - A D1 migration adds a `characters` table: id, owner (the Access identity), the character data as JSON, and created and updated times.
 - `/api/characters` lets you list, create, read, update and delete characters. **Every query is scoped to the signed-in owner.** Another user's character returns 404, so the response doesn't reveal that it exists. Every request body is validated against the `shared` schema.
 - The character stores only **record ids** and the player's own entries (the name). It never stores book text.
@@ -80,7 +82,28 @@ Facts are recorded by a subagent reading each record's text. Every fact is then 
 Three pieces, each shown to the owner before the next one starts:
 1. **Facts and analysis.** The PHB facts (as separate data), the analysis and the Quick Build check.
 2. **Builder and sheet.** The builder page described above, reading the facts through a new route that applies the same book-ownership rules as the rules pages. No saving yet.
-3. **Storage.** The characters table, the API and the ownership tests, so the builder can save.
+3. **Storage.** The characters table, the API and the ownership tests, so the builder can save. *(Postponed: see "Order of work".)*
+
+---
+
+## Order of work (owner, 2026-12-06)
+1. **A complete character sheet**, levels 1–3 first. These are separate steps, in this order, and each is shown working before the next:
+   1. **Background**: pick one, and its skills, tools and languages fill in.
+   2. **Proficiency bonus, saving throws and skills**: modifiers and proficiency ticks, plus the class's skill choices.
+   3. **Hit points, hit dice, speed, size and senses**: these come from the race and class.
+   4. **Proficiencies and languages**: armour, weapons, tools and languages, with any free choices.
+   5. **Starting equipment**: the class and background packages, or gold instead.
+   6. **Armour Class and attacks**: these come from the equipment.
+   7. **Features and traits**: class and race features listed with their descriptions.
+   8. **Spellcasting**: spell slots, spell save DC, attack bonus, and choosing cantrips and spells.
+   9. **Feats**: for Variant Human now, and for ability score increases later.
+   10. **Personality and description**: traits, ideals, bonds, flaws, appearance and backstory, all typed in by the player.
+2. **Levelling up**: levels 1–20, hit points by roll or average, ability score increase or feat, subclass, new features and spells.
+   - **Multiclassing**: the ability score requirements, the reduced proficiencies a new class gives, and the combined spell slot table.
+3. **User accounts**: what this means is designed when we get there. Sign-in itself is already handled by Cloudflare Access.
+4. **Saving**: the storage design above.
+
+**Until saving exists, the character lives in the browser** (owner, 2026-12-06): it is kept on that device and survives a refresh, but it does not move to another device. The page address can no longer hold a full sheet.
 
 ---
 
