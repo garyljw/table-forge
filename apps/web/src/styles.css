@@ -283,6 +283,25 @@ thead th { background: var(--tag-bg); }
 .ab-score { min-width: 2.2em; padding: 0 8px; font-size: 0.95rem; border: 1px solid var(--parchment-border); border-radius: 999px; background: var(--bg); }
 .ab-note { font-size: 0.75rem; color: var(--muted); }
 .ab-choice { margin: 6px 0 0; }
+.ab-method { margin-bottom: 10px; }
+.ab-methods { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-method-btn { padding: 0 12px; }
+.ab-method-btn[aria-pressed="true"] { border-color: var(--accent); border-width: 2px; font-weight: 700; background: var(--bg); }
+.ab-method-btn:focus-visible, .ab-step:focus-visible, .ab-select:focus-visible, .ab-input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ab-points { margin: 0 0 6px; }
+.ab-unassigned { margin: 0 0 6px; }
+.ab-rolls { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.ab-roll { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 0.92rem; }
+.ab-roll-n { color: var(--muted); min-width: 4.2em; }
+.ab-dice { display: inline-flex; gap: 4px; }
+.ab-die { display: inline-block; min-width: 1.6em; padding: 0 4px; text-align: center; border: 1px solid var(--parchment-border); border-radius: 4px; background: var(--bg); }
+.ab-dropped { text-decoration: line-through; color: var(--muted); border-style: dashed; opacity: 0.75; }
+.ab-roll-total { font-weight: 700; }
+.ab-ctl { margin-top: 4px; }
+.ab-steps { display: flex; gap: 6px; }
+.ab-step { min-width: 44px; padding: 0; font-size: 1.2rem; }
+.ab-step:disabled { opacity: 0.4; cursor: not-allowed; }
+.ab-select, .ab-input { min-height: 44px; max-width: 100%; width: 100%; box-sizing: border-box; font: inherit; text-align: center; }
 .sheet-boxes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .sheet-box { padding: 8px 12px 6px; background: var(--surface); border: 1px solid var(--parchment-border); border-radius: 8px; min-width: 0; }
 .sheet-box h2 { margin: 0 0 2px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rule); }
@@ -293,3 +312,4 @@ thead th { background: var(--tag-bg); }
   .sheet-body { grid-template-columns: 170px minmax(0, 1fr); }
   .ab-list { grid-template-columns: 1fr; }
 }
+.ab-error { font-size: 0.8rem; color: var(--accent); }

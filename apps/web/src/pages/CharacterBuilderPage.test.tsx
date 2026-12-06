@@ -515,3 +515,212 @@ describe("main nav", () => {
     });
   });
 });
+
+describe("ability score methods", () => {
+  const ABS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+  const scores = () => ABS.map(score);
+  const method = (name: string) => fireEvent.click(sheet().getByRole("button", { name }));
+  const select = (name: string) => sheet().getByRole("combobox", { name: `${name} base score` }) as HTMLSelectElement;
+  /** Makes the random source return these faces (1-6) in order, then 1s. */
+  const mockDice = (faces: number[]) => {
+    let i = 0;
+    return vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(((arr: Uint32Array) => {
+      arr[0] = (faces[i++] ?? 1) - 1;
+      return arr;
+    }) as never);
+  };
+  const lastUrl = (loc: ReturnType<typeof renderAt>) => loc.history!.at(-1)!;
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("defaults to point buy: all 8s and 27 points", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
+    expect(sheet().getByText("Points left:").textContent).toContain("27");
+    expect(sheet().getByRole("button", { name: "Point buy" }).getAttribute("aria-pressed")).toBe("true");
+    expect((sheet().getByRole("button", { name: "Decrease Strength" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("point buy steps change score and points, and respect the limits", async () => {
+    const loc = renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    const up = (n: string) => fireEvent.click(sheet().getByRole("button", { name: `Increase ${n}` }));
+    for (let i = 0; i < 7; i++) up("Strength"); // 8 -> 15 costs 9
+    expect(score("STR")).toBe("15");
+    expect(mod("STR")).toBe("+2");
+    expect((sheet().getByRole("button", { name: "Increase Strength" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(sheet().getByText("Points left:").textContent).toContain("18");
+    for (let i = 0; i < 7; i++) up("Dexterity");
+    for (let i = 0; i < 7; i++) up("Constitution");
+    expect(sheet().getByText("Points left:").textContent).toContain("0");
+    expect(scores()).toEqual(["15", "15", "15", "8", "8", "8"]);
+    expect((sheet().getByRole("button", { name: "Increase Intelligence" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(sheet().getByRole("button", { name: "Decrease Constitution" }));
+    expect(score("CON")).toBe("14");
+    expect(sheet().getByText("Points left:").textContent).toContain("2");
+    await waitFor(() => expect(lastUrl(loc)).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
+  });
+
+  it("refuses a step that costs more than what is left", async () => {
+    renderAt("/builder?abp=15,15,14,9,8,8");
+    await screen.findByLabelText("Character name");
+    // 1 point left: 14 -> 15 costs 2, but 9 -> 10 costs 1.
+    expect((sheet().getByRole("button", { name: "Increase Constitution" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((sheet().getByRole("button", { name: "Increase Intelligence" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("standard array: starts unassigned, assigns, and swaps a value already used", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Standard array");
+    expect(scores()).toEqual(["—", "—", "—", "—", "—", "—"]);
+    expect(mod("STR")).toBe("—");
+    expect(sheet().getByText("Not assigned yet: 15, 14, 13, 12, 10, 8")).toBeTruthy();
+    fireEvent.change(select("Strength"), { target: { value: "15" } });
+    fireEvent.change(select("Dexterity"), { target: { value: "14" } });
+    expect(score("STR")).toBe("15");
+    expect(score("DEX")).toBe("14");
+    expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+    fireEvent.change(select("Dexterity"), { target: { value: "15" } });
+    expect(score("DEX")).toBe("15");
+    expect(score("STR")).toBe("14");
+    expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+  });
+
+  it("each method keeps its own values when switching back and forth", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(sheet().getByRole("button", { name: "Increase Strength" }));
+    method("Standard array");
+    fireEvent.change(select("Strength"), { target: { value: "12" } });
+    method("Point buy");
+    expect(score("STR")).toBe("9");
+    method("Standard array");
+    expect(score("STR")).toBe("12");
+  });
+
+  it("rolls 4d6 drop lowest with the dice shown, then assigns the totals", async () => {
+    const loc = renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Roll");
+    expect(scores().every((s) => s === "—")).toBe(true);
+    // Set 1: 3,6,2,5 (drops the 2, total 14). Sets 2-6: 1,1,1,1 (total 3).
+    mockDice([3, 6, 2, 5]);
+    fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+    const items = within(sheet().getByRole("list", { name: "Your rolls" })).getAllByRole("listitem");
+    expect(items).toHaveLength(6);
+    expect(items[0]!.textContent).toContain("Roll 1");
+    expect(items[0]!.textContent).toContain("= 14");
+    expect(items[0]!.querySelectorAll(".ab-dropped")).toHaveLength(1);
+    expect(items[0]!.querySelector(".ab-dropped")!.textContent).toBe("2 (dropped)");
+    expect(items[1]!.textContent).toContain("= 3");
+    expect(lastUrl(loc)).toContain("abr=3625.1111");
+    fireEvent.change(select("Strength"), { target: { value: "0" } });
+    expect(score("STR")).toBe("14");
+    expect(mod("STR")).toBe("+2");
+    fireEvent.change(select("Dexterity"), { target: { value: "0" } });
+    expect(score("DEX")).toBe("14");
+    expect(score("STR")).toBe("—");
+  });
+
+  it("asks before rolling again, and rerolling clears the assignment", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Roll");
+    mockDice(Array(24).fill(6));
+    fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+    fireEvent.change(select("Strength"), { target: { value: "2" } });
+    expect(score("STR")).toBe("18");
+    fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
+    expect(score("STR")).toBe("18");
+    fireEvent.click(sheet().getByRole("button", { name: "Cancel" }));
+    expect(score("STR")).toBe("18");
+    fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Yes, roll again" }));
+    expect(score("STR")).toBe("—");
+  });
+
+  it("manual entry takes whole numbers 1 to 20 and shows a dash for anything else", async () => {
+    const loc = renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Manual");
+    const input = (n: string) => sheet().getByRole("spinbutton", { name: `${n} base score, 1 to 20` }) as HTMLInputElement;
+    fireEvent.change(input("Strength"), { target: { value: "17" } });
+    expect(score("STR")).toBe("17");
+    expect(mod("STR")).toBe("+3");
+    fireEvent.change(input("Strength"), { target: { value: "25" } });
+    expect(score("STR")).toBe("—");
+    expect(input("Strength").value).toBe("25");
+    fireEvent.change(input("Dexterity"), { target: { value: "1.5" } });
+    expect(score("DEX")).toBe("—");
+    fireEvent.change(input("Wisdom"), { target: { value: "0" } });
+    expect(score("WIS")).toBe("—");
+    fireEvent.change(input("Wisdom"), { target: { value: "20" } });
+    expect(score("WIS")).toBe("20");
+    fireEvent.change(input("Wisdom"), { target: { value: "" } });
+    expect(score("WIS")).toBe("—");
+    fireEvent.change(input("Charisma"), { target: { value: "10" } });
+    expect(lastUrl(loc)).toContain("abn=_%2C_%2C_%2C_%2C_%2C10");
+  });
+
+  it("adds the race's fixed bonus on top of the chosen base", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk&abm=manual&abn=14,_,12,_,_,_");
+    await screen.findByLabelText("Character name");
+    expect(score("STR")).toBe("15");
+    expect(box("STR").textContent).toContain("14 + 1 Hillfolk");
+    expect(score("DEX")).toBe("—");
+    expect(score("CON")).toBe("14");
+    expect(mod("CON")).toBe("+2");
+    expect(box("CON").textContent).toContain("12 + 2 Rockfolk");
+    fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
+    expect(sheet().getByText(/Each score starts from the method you chose/)).toBeTruthy();
+  });
+
+  it("Start again clears every ability parameter", async () => {
+    const loc = renderAt("/builder?abm=array&abs=15,_,_,_,_,_&abp=9,8,8,8,8,8&abn=10,_,_,_,_,_&abr=1111.2222.3333.4444.5555.6666&abra=0,_,_,_,_,_");
+    await screen.findByLabelText("Character name");
+    expect(score("STR")).toBe("15");
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+    expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
+    expect(sheet().getByText("Points left:").textContent).toContain("27");
+  });
+
+  it.each([
+    ["point buy over budget", "abp=15,15,15,15,15,15"],
+    ["point buy out of range", "abp=16,8,8,8,8,8"],
+    ["point buy wrong length", "abp=8,8,8"],
+    ["point buy not numbers", "abp=a,b,c,d,e,f"],
+    ["unknown method", "abm=nonsense"],
+  ])("falls back to the point-buy default for %s", async (_n, qs) => {
+    renderAt(`/builder?${qs}`);
+    await screen.findByLabelText("Character name");
+    expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
+    expect(sheet().getByText("Points left:").textContent).toContain("27");
+  });
+
+  it.each([
+    ["array value used twice", "abm=array&abs=15,15,_,_,_,_"],
+    ["array value not in the array", "abm=array&abs=11,_,_,_,_,_"],
+    ["manual out of range", "abm=manual&abn=21,_,_,_,_,_"],
+    ["manual garbage", "abm=manual&abn=x,_,_,_,_,_"],
+    ["roll assignment uses a roll twice", "abm=roll&abr=1111.2222.3333.4444.5555.6666&abra=0,0,_,_,_,_"],
+    ["roll assignment without rolls", "abm=roll&abra=0,_,_,_,_,_"],
+    ["roll dice out of range", "abm=roll&abr=1117.2222.3333.4444.5555.6666&abra=0,_,_,_,_,_"],
+    ["roll assignment index too big", "abm=roll&abr=1111.2222.3333.4444.5555.6666&abra=6,_,_,_,_,_"],
+  ])("ignores a malformed %s", async (_n, qs) => {
+    renderAt(`/builder?${qs}`);
+    await screen.findByLabelText("Character name");
+    expect(scores().every((s) => s === "—")).toBe(true);
+  });
+
+  it("restores valid rolls and assignment from the URL", async () => {
+    renderAt("/builder?abm=roll&abr=3625.1111.2222.3333.4444.5555&abra=_,0,_,_,_,5");
+    await screen.findByLabelText("Character name");
+    expect(score("STR")).toBe("—");
+    expect(score("DEX")).toBe("14");
+    expect(score("CHA")).toBe("15");
+  });
+});

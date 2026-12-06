@@ -29,18 +29,22 @@ describe("builder chips and grouping", () => {
 describe("ability totals", () => {
   const inc = (fixed: { ability: AbilityKey; amount: number }[]): SpeciesIncreases => ({ fixed: fixed.map((f) => ({ ...f, sources: [] })), choices: [] });
   it("starts every ability at 8 with modifier -1, in sheet order", () => {
-    const t = abilityTotals(null);
+    const t = abilityTotals(Array(6).fill(8), null);
     expect(t.map((x) => x.ability)).toEqual(["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"]);
     expect(t.every((x) => x.total === 8 && x.bonus === 0 && x.modifier === -1)).toBe(true);
   });
   it("adds only the fixed increases", () => {
-    const t = abilityTotals({ fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [{ amount: 1, count: 2, excludes: [], source: { featureId: null, name: "x" } }] } as unknown as SpeciesIncreases);
+    const t = abilityTotals(Array(6).fill(8), { fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [{ amount: 1, count: 2, excludes: [], source: { featureId: null, name: "x" } }] } as unknown as SpeciesIncreases);
     expect(t[0]).toMatchObject({ total: 10, bonus: 2, modifier: 0 });
     expect(t[1]).toMatchObject({ total: 8, bonus: 0 });
   });
   it("sums increases to the same ability", () => {
-    const t = abilityTotals(inc([{ ability: "dexterity", amount: 2 }, { ability: "dexterity", amount: 1 }]));
+    const t = abilityTotals(Array(6).fill(8), inc([{ ability: "dexterity", amount: 2 }, { ability: "dexterity", amount: 1 }]));
     expect(t[1]).toMatchObject({ total: 11, bonus: 3, modifier: 0 });
+  });
+  it("gives a modifier for a very low total without throwing", () => {
+    const inc = { fixed: [{ ability: "strength", amount: -2, sources: [] }], choices: [] } as never;
+    expect(abilityTotals([1, 8, 8, 8, 8, 8], inc)[0]).toMatchObject({ total: -1, modifier: -6 });
   });
   it("formats modifiers with a plus or a true minus", () => {
     expect(formatModifier(0)).toBe("+0");

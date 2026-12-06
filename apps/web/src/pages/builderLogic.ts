@@ -1,6 +1,5 @@
 import {
   ABILITY_ORDER,
-  abilityModifier,
   abilityName,
   analyseClassAbilities,
   analyseHowClassFights,
@@ -227,24 +226,25 @@ export function withAlone(subs: Card[], alone: Card): Card[] {
   return all.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || (b.c.fit?.score ?? 0) - (a.c.fit?.score ?? 0) || a.i - b.i).map((x) => x.c);
 }
 
-/** Every ability score starts here until point buy (or rolling) comes in a later step. */
-export const BASE_SCORE = 8;
-
 export interface AbilityTotal {
   ability: AbilityKey;
-  base: number;
+  /** The score from the chosen method, or null when it has none yet. */
+  base: number | null;
   /** The race's recorded fixed increase (0 when none, or when the race has nothing recorded). */
   bonus: number;
-  total: number;
-  modifier: number;
+  /** Base plus bonus, or null when there is no base yet. */
+  total: number | null;
+  modifier: number | null;
 }
 
 /** The six scores in sheet order: the base score plus only the *fixed* increases. Free-choice increases are never applied here. */
-export function abilityTotals(inc: SpeciesIncreases | null): AbilityTotal[] {
-  return ABILITY_ORDER.map((ability) => {
+export function abilityTotals(bases: readonly (number | null)[], inc: SpeciesIncreases | null): AbilityTotal[] {
+  return ABILITY_ORDER.map((ability, i) => {
     const bonus = inc ? inc.fixed.filter((f) => f.ability === ability).reduce((sum, f) => sum + f.amount, 0) : 0;
-    const total = BASE_SCORE + bonus;
-    return { ability, base: BASE_SCORE, bonus, total, modifier: abilityModifier(total) };
+    const base = bases[i] ?? null;
+    if (base === null) return { ability, base: null, bonus, total: null, modifier: null };
+    const total = base + bonus;
+    return { ability, base, bonus, total, modifier: Math.floor((total - 10) / 2) };
   });
 }
 

@@ -20,12 +20,13 @@ import {
   type ClassOption,
   type SpeciesOption,
 } from "./builderLogic.js";
+import { ABILITY_PARAMS, parseAbilityState } from "./abilityScoreState.js";
 import { CardGroup } from "./builder/Cards.js";
 import { PickBox } from "./builder/PickBox.js";
 import { SheetBody } from "./builder/Sheet.js";
 
 /** Every URL parameter the builder uses. */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace"] as const;
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", ...ABILITY_PARAMS] as const;
 
 export function CharacterBuilderPage() {
   const state = useApi((s) => getBuilderOptions(s), "builder-options");
@@ -63,6 +64,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
     return <p className="builder-note">Character building currently uses the Player&apos;s Handbook, which isn&apos;t available to you yet.</p>;
   }
 
+  const abilities = parseAbilityState((k) => params.get(k));
   const ranking = cls ? classRanking(cls, subclass) : null;
   const increases = increasesFor(race, subrace);
   const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
@@ -271,6 +273,8 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
           choiceLevel={choiceLevel}
           increases={increases}
           subracePending={race !== null && raceSubs.length > 0 && subrace === null && !subraceNone}
+          abilities={abilities}
+          onAbilities={update}
         />
       </div>
     </div>

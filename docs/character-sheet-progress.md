@@ -23,7 +23,8 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - [x] "Start again" button with an inline confirm.
 - [x] Builder as a character sheet (branch `builder-sheet`): header boxes for name, class and race; clicking Class or Race opens its picker below the header; six ability score boxes, base 8, with fixed race and subrace bonuses added and named by where they came from (free-choice bonuses noted, not applied).
 - [x] Breadcrumbs across the whole app (same branch): one trail in the app shell built from the path actually taken (sessionStorage, per tab); detail pages publish their title with `usePageTitle`; hardcoded "All …" back links removed. Deep links derive crumbs from the URL and the nav's section labels.
-- [ ] Point buy (scores editable), then free-choice race bonuses.
+- [x] Ability score methods (branch `ability-scores`): point buy (default, 27 points, 8–15), standard array, roll 4d6 drop lowest (dice shown, dropped die marked, assign totals), manual 1–20. Rules maths in `packages/core/src/builder/abilityScores.ts`; state in URL params `abm`, `abp`, `abs`, `abr`, `abra`, `abn`, each method keeping its own values.
+- [ ] Free-choice race bonuses (Half-Elf, Variant Human).
 - [ ] Piece 3: storage.
 - [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
 
@@ -39,4 +40,6 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - Builder is the sheet itself, not a left-hand builder plus a right-hand summary; pickers open from the sheet's Class and Race boxes (owner, 2026-12-06).
 - Ability scores start at 8 (point-buy base); fixed race bonuses are applied automatically, choices are left for later (2026-12-06).
 - No page has its own back link: breadcrumbs come from the trail, never per-page parents (owner, 2026-12-06). Revisiting a page cuts the trail back to it; a crumb click navigates rather than rewinding history; a deep-linked equipment page's crumb goes to the default tab (no per-route mappings).
+- Rolled dice live in the URL and could be edited by hand; accepted, since Manual already allows any score (2026-12-06).
+- "Standard deviation" in the owner's request was taken as the standard array (2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).
