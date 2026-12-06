@@ -45,6 +45,11 @@ const GROUPS: NavGroup[] = [
 const CREDITS: NavItem = { href: "/credits", label: "Credits" };
 const BOOK_OWNERS: NavItem = { href: "/admin/books", label: "Book owners" };
 
+/** Path -> label for every section in the nav: the one source the breadcrumbs use for names. */
+export const SECTION_LABELS: Record<string, string> = Object.fromEntries(
+  [...DIRECT, ...GROUPS.flatMap((g) => g.items), CREDITS, BOOK_OWNERS].map((i) => [i.href, i.label]),
+);
+
 function isActive(location: string, href: string): boolean {
   return location === href || location.startsWith(`${href}/`);
 }
@@ -54,7 +59,7 @@ function NavLink({ href, label, className }: NavItem & { className?: string }) {
   const active = isActive(location, href);
   const classes = [className, active ? "active" : ""].filter(Boolean).join(" ") || undefined;
   return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={classes}>
+    <Link href={href} data-trail-root="" aria-current={active ? "page" : undefined} className={classes}>
       {label}
     </Link>
   );

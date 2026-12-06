@@ -1,14 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "wouter";
 import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
 import { useApi } from "../hooks/useApi.js";
 import { useDebouncedParam, useQueryParams } from "../hooks/useQueryParams.js";
-import { aloneCard, baseClasses, baseSpecies, classCards, classRanking, increasesFor, raceCards, subclassesOf, subspeciesOf, withAlone, type ClassOption, type SpeciesOption } from "./builderLogic.js";
+import {
+  aloneCard,
+  baseClasses,
+  baseSpecies,
+  classCards,
+  classRanking,
+  increasesFor,
+  raceCards,
+  subclassesOf,
+  subspeciesOf,
+  withAlone,
+  type ClassOption,
+  type SpeciesOption,
+} from "./builderLogic.js";
 import { CardGroup } from "./builder/Cards.js";
-import { BuilderSection } from "./builder/Section.js";
-import { Sheet } from "./builder/Sheet.js";
+import { PickBox } from "./builder/PickBox.js";
+import { SheetBody } from "./builder/Sheet.js";
 
 /** Every URL parameter the builder uses. */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace"] as const;
@@ -26,9 +40,11 @@ export function CharacterBuilderPage() {
 function Builder({ options }: { options: BuilderOptionsResponse }) {
   const { params, update } = useQueryParams();
   const [name, setName, resetName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
-  // undefined = open the first unfinished section; "" = everything closed; otherwise the id of the open section.
-  const [openId, setOpenId] = useState<string | undefined>(undefined);
-  const [nameConfirmed, setNameConfirmed] = useState(name.trim() !== "");
+  // Which selector is open under the header (only one at a time).
+  const [openId, setOpenId] = useState<"class" | "race" | null>(null);
+  const classBtnRef = useRef<HTMLButtonElement>(null);
+  const raceBtnRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const startAgainRef = useRef<HTMLButtonElement>(null);
@@ -41,7 +57,6 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
   const subraceNone = race !== null && params.get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
   const subrace: SpeciesOption | null = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === params.get("subrace")) ?? null) : null;
   const cls: ClassOption | null = baseClasses(options).find((c) => c.summary.id === params.get("class")) ?? null;
-  const subclassNone = cls !== null && params.get("subclass") === "none" && subclassesOf(options, cls.summary.id).length > 0;
   const subclass: ClassOption | null = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === params.get("subclass")) ?? null) : null;
 
   if (baseClasses(options).length === 0 && baseSpecies(options).length === 0) {
@@ -57,16 +72,11 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
   const races = raceCards(options, ranking, race);
   const classes = classCards(options, increases, cls);
 
-  const raceDone = race !== null && (raceSubs.length === 0 || subrace !== null || subraceNone);
-  const classDone = cls !== null && (clsSubs.length === 0 || subclass !== null || subclassNone);
-  const nameDone = nameConfirmed || race !== null || cls !== null;
-
-  const hasPicks = name.trim() !== "" || nameConfirmed || BUILDER_PARAMS.some((k) => params.has(k));
+  const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
   const startAgain = () => {
     update(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
-    setNameConfirmed(false);
-    setOpenId(undefined);
+    setOpenId(null);
     setConfirmingReset(false);
   };
   const cancelReset = () => {
@@ -74,149 +84,195 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
     startAgainRef.current?.focus();
   };
 
-  const first = !nameDone ? "name" : !classDone ? "class" : !raceDone ? "race" : undefined;
-  const isOpen = (id: string) => (openId === undefined ? first === id : openId === id);
-  const toggle = (id: string) => setOpenId(isOpen(id) ? "" : id);
-  /** After a pick: stay in the section if it still has a step to do, otherwise move on to the next unfinished one. */
-  const after = (id: string, stillOpen: boolean) => setOpenId(stillOpen ? id : undefined);
+  const toggle = (id: "class" | "race") => setOpenId(openId === id ? null : id);
+  /** After a pick: stay open if the section still has a step to do (subclass, subrace), otherwise close. */
+  const after = (id: "class" | "race", stillOpen: boolean) => {
+    setOpenId(stillOpen ? id : null);
+    // The picked card is about to unmount, so hand focus to the box's button.
+    if (!stillOpen) (id === "class" ? classBtnRef : raceBtnRef).current?.focus();
+  };
+  const panelRef = useRef<HTMLElement>(null);
+  const closeOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || openId === null) return;
+    // Only from inside the open panel or its own button (not, say, the name box).
+    const t = e.target as Node;
+    const btn0 = openId === "class" ? classBtnRef : raceBtnRef;
+    if (!panelRef.current?.contains(t) && !btn0.current?.contains(t)) return;
+    e.stopPropagation();
+    const btn = openId === "class" ? classBtnRef : raceBtnRef;
+    setOpenId(null);
+    btn.current?.focus();
+  };
 
   const raceSummary = race ? `${race.summary.name}${subrace ? ` — ${subrace.summary.name}` : ""}` : null;
   const classSummary = cls ? `${cls.summary.name}${subclass ? ` — ${subclass.summary.name}` : ""}` : null;
 
+  const rulesLinks = (base: string, items: ({ summary: { id: string; name: string } } | null)[]) => {
+    const picked = items.filter((i): i is { summary: { id: string; name: string } } => i !== null);
+    if (picked.length === 0) return null;
+    return (
+      <p className="sheet-rules">
+        Read the rules:{" "}
+        {picked.map((i, n) => (
+          <span key={i.summary.id}>
+            {n > 0 && " · "}
+            <Link href={`/${base}/${i.summary.id}`}>{i.summary.name}</Link>
+          </span>
+        ))}
+      </p>
+    );
+  };
+
   return (
     <div className="builder">
-      <div className="builder-steps">
-        {hasPicks && (
-          <div className="b-reset">
-            {confirmingReset ? (
-              <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
-                <span>Clear all choices?</span>
-                <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
-                  Yes, start again
+      <div className="builder-sheet" role="region" aria-label="Character sheet">
+        <div className="sheet-top">
+          <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
+          {hasPicks && (
+            <div className="b-reset">
+              {confirmingReset ? (
+                <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
+                  <span>Clear all choices?</span>
+                  <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
+                    Yes, start again
+                  </button>
+                  <button type="button" className="b-btn" onClick={cancelReset}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
+                  Start again
                 </button>
-                <button type="button" className="b-btn" onClick={cancelReset}>
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
-                Start again
-              </button>
-            )}
-          </div>
-        )}
-        <BuilderSection title="Name" summary={name.trim() !== "" ? name.trim() : "not named yet"} done={nameDone} open={isOpen("name")} onToggle={() => toggle("name")}>
-          <label className="builder-name field">
-            <span>What is your character called?</span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  setNameConfirmed(true);
-                  setOpenId(undefined);
-                }
-              }}
+              )}
+            </div>
+          )}
+        </div>
+
+        <div onKeyDown={closeOnEscape}>
+          <div className="sheet-head">
+            <label className="sheet-field sheet-name">
+              <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your character" />
+              <span className="sheet-label">Character name</span>
+            </label>
+            <PickBox
+              label="Class"
+              value={classSummary}
+              open={openId === "class"}
+              controls={panelId}
+              onToggle={() => toggle("class")}
+              buttonRef={classBtnRef}
+              extra={rulesLinks("classes", [cls, subclass])}
             />
-          </label>
-          <button
-            type="button"
-            className="b-btn b-primary"
-            onClick={() => {
-              setNameConfirmed(true);
-              setOpenId(undefined);
-            }}
-          >
-            {name.trim() !== "" ? "Continue" : "Skip for now"}
-          </button>
-        </BuilderSection>
+            <PickBox
+              label="Race"
+              value={raceSummary}
+              open={openId === "race"}
+              controls={panelId}
+              onToggle={() => toggle("race")}
+              buttonRef={raceBtnRef}
+              extra={rulesLinks("races", [race, subrace])}
+            />
+          </div>
+          {openId === null && !cls && !race && <p className="b-hint sheet-invite">Click Class or Race to choose.</p>}
 
-        <BuilderSection title="Class" summary={classSummary} done={classDone} open={isOpen("class")} onToggle={() => toggle("class")}>
-          {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-          <CardGroup
-            label="Class"
-            name="class"
-            cards={classes.base}
-            isSelected={(c) => cls?.summary.id === c.primary}
-            onPick={(c) => {
-              update({ class: c.primary, subclass: undefined });
-              after("class", subclassesOf(options, c.primary).length > 0);
-            }}
-          />
-          {cls && clsSubs.length > 0 && (
-            <>
-              <h3 className="b-step-title">Subclass</h3>
-              <p className="b-hint">
-                {choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.
-              </p>
+          {openId === "class" && (
+            <section ref={panelRef} id={panelId} className="sheet-select" aria-label="Choose a class">
+              <h2>Choose a class</h2>
+              {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
               <CardGroup
-                label="Subclass"
-                name="subclass"
-                heading="h4"
-                cards={classes.subs}
-                isSelected={(c) => subclass?.summary.id === c.secondary}
+                label="Class"
+                name="class"
+                cards={classes.base}
+                isSelected={(c) => cls?.summary.id === c.primary}
                 onPick={(c) => {
-                  update({ subclass: c.secondary ?? undefined });
-                  after("class", false);
+                  update({ class: c.primary, subclass: undefined });
+                  after("class", subclassesOf(options, c.primary).length > 0);
                 }}
               />
-              <button
-                type="button"
-                className="b-btn"
-                onClick={() => {
-                  update({ subclass: "none" });
-                  after("class", false);
-                }}
-              >
-                Skip subclass for now
-              </button>
-            </>
+              {cls && clsSubs.length > 0 && (
+                <>
+                  <h3 className="b-step-title">Subclass</h3>
+                  <p className="b-hint">{choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.</p>
+                  <CardGroup
+                    label="Subclass"
+                    name="subclass"
+                    heading="h4"
+                    cards={classes.subs}
+                    isSelected={(c) => subclass?.summary.id === c.secondary}
+                    onPick={(c) => {
+                      update({ subclass: c.secondary ?? undefined });
+                      after("class", false);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="b-btn"
+                    onClick={() => {
+                      update({ subclass: "none" });
+                      after("class", false);
+                    }}
+                  >
+                    Skip subclass for now
+                  </button>
+                </>
+              )}
+              {cls && (
+                <button type="button" className="b-btn b-clear" onClick={() => update({ class: undefined, subclass: undefined })}>
+                  Clear class
+                </button>
+              )}
+            </section>
           )}
-          {cls && (
-            <button type="button" className="b-btn b-clear" onClick={() => update({ class: undefined, subclass: undefined })}>
-              Clear class
-            </button>
-          )}
-        </BuilderSection>
-
-        <BuilderSection title="Race" summary={raceSummary} done={raceDone} open={isOpen("race")} onToggle={() => toggle("race")}>
-          {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
-          <CardGroup
-            label="Race"
-            name="race"
-            cards={races.base}
-            isSelected={(c) => race?.summary.id === c.primary}
-            onPick={(c) => {
-              update({ race: c.primary, subrace: undefined });
-              after("race", subspeciesOf(options, c.primary).length > 0);
-            }}
-          />
-          {race && raceSubs.length > 0 && (
-            <>
-              <h3 className="b-step-title">Subrace</h3>
+          {openId === "race" && (
+            <section ref={panelRef} id={panelId} className="sheet-select" aria-label="Choose a race">
+              <h2>Choose a race</h2>
+              {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
               <CardGroup
-                label="Subrace"
-                name="subrace"
-                heading="h4"
-                cards={withAlone(races.subs, aloneCard(options, ranking, race))}
-                isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
+                label="Race"
+                name="race"
+                cards={races.base}
+                isSelected={(c) => race?.summary.id === c.primary}
                 onPick={(c) => {
-                  update({ subrace: c.secondary ?? "none" });
-                  after("race", false);
+                  update({ race: c.primary, subrace: undefined });
+                  after("race", subspeciesOf(options, c.primary).length > 0);
                 }}
               />
-            </>
+              {race && raceSubs.length > 0 && (
+                <>
+                  <h3 className="b-step-title">Subrace</h3>
+                  <CardGroup
+                    label="Subrace"
+                    name="subrace"
+                    heading="h4"
+                    cards={withAlone(races.subs, aloneCard(options, ranking, race))}
+                    isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
+                    onPick={(c) => {
+                      update({ subrace: c.secondary ?? "none" });
+                      after("race", false);
+                    }}
+                  />
+                </>
+              )}
+              {race && (
+                <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined })}>
+                  Clear race
+                </button>
+              )}
+            </section>
           )}
-          {race && (
-            <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined })}>
-              Clear race
-            </button>
-          )}
-        </BuilderSection>
+        </div>
+
+        <SheetBody
+          race={race}
+          subrace={subrace}
+          cls={cls}
+          subclass={subclass}
+          choiceLevel={choiceLevel}
+          increases={increases}
+          subracePending={race !== null && raceSubs.length > 0 && subrace === null && !subraceNone}
+        />
       </div>
-
-      <Sheet name={name} race={race} subrace={subrace} cls={cls} subclass={subclass} choiceLevel={choiceLevel} />
     </div>
   );
 }

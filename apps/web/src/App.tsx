@@ -3,7 +3,11 @@ import { Link, Route, Switch, useLocation, useSearch } from "wouter";
 import { getMe } from "./api/admin.js";
 import { useApi } from "./hooks/useApi.js";
 import { AdminBooksPage } from "./pages/AdminBooksPage.js";
-import { MainNav } from "./components/MainNav.js";
+import { Breadcrumbs } from "./components/Breadcrumbs.js";
+import { useTrail } from "./hooks/useTrail.js";
+import { PageTitleProvider, usePageTitle } from "./hooks/usePageTitle.js";
+import { displayTrail, HOME_URL, PENDING_TITLE, pathOf, sectionLabelFor } from "./lib/trail.js";
+import { MainNav, SECTION_LABELS } from "./components/MainNav.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { BackgroundsPage } from "./pages/BackgroundsPage.js";
 import { CharacterBuilderPage } from "./pages/CharacterBuilderPage.js";
@@ -39,6 +43,7 @@ import { RuleSectionsPage } from "./pages/RuleSectionsPage.js";
 import { SpellsPage } from "./pages/SpellsPage.js";
 
 function NotFound() {
+  usePageTitle("Page not found");
   return (
     <section>
       <h1>Page not found</h1>
@@ -79,21 +84,29 @@ function Footer() {
   );
 }
 
-export function App() {
+function Shell() {
   const [location] = useLocation();
   const search = useSearch();
   // Asked once on load. It also records that this person has signed in. The link is cosmetic: the server checks admin on every request.
   const me = useApi((signal) => getMe(signal), "me");
   const isAdmin = me.status === "ok" && me.data.isAdmin;
+  const { trail, url } = useTrail(SECTION_LABELS);
+  const shown = displayTrail(trail, url, SECTION_LABELS).at(-1)?.title;
+  // A record still loading shows "…" in the crumbs; the tab title uses its section's name meanwhile.
+  const currentTitle = shown === PENDING_TITLE ? sectionLabelFor(pathOf(url), SECTION_LABELS) : shown;
+  useEffect(() => {
+    document.title = currentTitle && pathOf(url) !== HOME_URL ? `${currentTitle} · table-forge` : "table-forge";
+  }, [currentTitle, url]);
   return (
     <div className="app">
       <header className="site-header">
-        <Link href="/" className="brand">
+        <Link href="/" className="brand" data-trail-root="">
           table-forge
         </Link>
         <MainNav isAdmin={isAdmin} />
       </header>
       <main>
+        <Breadcrumbs key={pathOf(url)} trail={trail} url={url} sections={SECTION_LABELS} />
         <ScrollToTop />
         <ErrorBoundary resetKey={`${location}?${search}`}>
           <Switch>
@@ -134,5 +147,13 @@ export function App() {
       </main>
       <Footer />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <PageTitleProvider>
+      <Shell />
+    </PageTitleProvider>
   );
 }

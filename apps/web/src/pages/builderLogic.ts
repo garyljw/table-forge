@@ -1,4 +1,6 @@
 import {
+  ABILITY_ORDER,
+  abilityModifier,
   abilityName,
   analyseClassAbilities,
   analyseHowClassFights,
@@ -224,3 +226,27 @@ export function withAlone(subs: Card[], alone: Card): Card[] {
   const rank = (c: Card) => (c.noFacts ? 5 : c.fit ? TIERS[c.fit.tier] : 4);
   return all.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || (b.c.fit?.score ?? 0) - (a.c.fit?.score ?? 0) || a.i - b.i).map((x) => x.c);
 }
+
+/** Every ability score starts here until point buy (or rolling) comes in a later step. */
+export const BASE_SCORE = 8;
+
+export interface AbilityTotal {
+  ability: AbilityKey;
+  base: number;
+  /** The race's recorded fixed increase (0 when none, or when the race has nothing recorded). */
+  bonus: number;
+  total: number;
+  modifier: number;
+}
+
+/** The six scores in sheet order: the base score plus only the *fixed* increases. Free-choice increases are never applied here. */
+export function abilityTotals(inc: SpeciesIncreases | null): AbilityTotal[] {
+  return ABILITY_ORDER.map((ability) => {
+    const bonus = inc ? inc.fixed.filter((f) => f.ability === ability).reduce((sum, f) => sum + f.amount, 0) : 0;
+    const total = BASE_SCORE + bonus;
+    return { ability, base: BASE_SCORE, bonus, total, modifier: abilityModifier(total) };
+  });
+}
+
+/** "+2", "+0" or "\u22121" (a true minus sign). */
+export const formatModifier = (n: number): string => (n < 0 ? `\u2212${-n}` : `+${n}`);
