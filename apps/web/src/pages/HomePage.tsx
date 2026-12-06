@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 
 const SECTIONS = [
+  { href: "/builder", title: "Character builder", blurb: "Pick a class and race and see your character sheet take shape." },
   { href: "/spells", title: "Spells", blurb: "Search by name, level, school or class." },
   { href: "/monsters", title: "Monsters", blurb: "Stat blocks, filtered by type, size and challenge rating." },
   { href: "/classes", title: "Classes", blurb: "Level tables, features and subclasses." },
