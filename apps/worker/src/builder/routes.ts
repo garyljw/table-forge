@@ -1,0 +1,75 @@
+import { BuilderOptionsResponse, ClassFact, RecordFacts, SpeciesFact } from "@table-forge/shared";
+import { Hono } from "hono";
+import { documentScopeFor } from "../auth/permissions.js";
+import type { AppEnv } from "../env.js";
+import { maskingClause, visibilityClause, type DocumentScope } from "../rules/db.js";
+import { CLASS_COLUMNS, classSummaries, SPECIES_COLUMNS, speciesSummaries, type ClassRow, type SpeciesRow } from "../rules/routes.js";
+
+/** `/api/builder/*`: data for the character builder. Mounted under `/api`, behind the same auth as everything else. */
+export const builderRoutes = new Hono<AppEnv>();
+
+// Depends on who is asking (private books), so nothing may cache it.
+builderRoutes.use("*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "private, no-store");
+});
+
+type Table = "classes" | "species";
+
+/**
+ * Every record of `table` the caller can see (visibility AND whole-book masking, the same rule as the rules lists), by name,
+ * each with its stored facts row (or null). Facts are joined only onto these visible rows, and only when the facts row
+ * names the same document and table as the record, so facts can never be served for a record the caller cannot see.
+ */
+async function selectVisible<Row>(db: D1Database, scope: DocumentScope, table: Table, columns: string, extra: string): Promise<(Row & { facts_data: string | null })[]> {
+  const vis = visibilityClause(scope);
+  const mask = maskingClause(scope, table);
+  const { results } = await db
+    .prepare(
+      `SELECT ${columns}, ${extra} f.data AS facts_data FROM ${table} t JOIN documents d ON d.key = t.document_key ` +
+        `LEFT JOIN facts f ON f.record_id = t.id AND f.document_key = t.document_key AND f.record_table = ? ` +
+        `WHERE ${vis.sql}${mask ? ` AND ${mask.sql}` : ""} ORDER BY t.name COLLATE NOCASE, t.id`,
+    )
+    .bind(table, ...vis.params, ...(mask?.params ?? []))
+    .all<Row & { facts_data: string | null }>();
+  return results;
+}
+
+/** The stored facts for a record, or null when absent or malformed (never an error). Must be for `table` and `recordId`. */
+function parseFacts<F extends ClassFact | SpeciesFact>(raw: string | null, table: Table, recordId: string): F[] | null {
+  if (raw === null) return null;
+  try {
+    const parsed = RecordFacts.safeParse(JSON.parse(raw));
+    return parsed.success && parsed.data.table === table && parsed.data.recordId === recordId ? (parsed.data.facts as F[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+builderRoutes.get("/options", async (c) => {
+  const scope = documentScopeFor(c.get("identity"));
+  const classRows = await selectVisible<ClassRow & { data_saving_throws: string | null }>(c.env.DB, scope, "classes", CLASS_COLUMNS, "json_extract(t.data, '$.savingThrows') AS data_saving_throws,");
+  const speciesRows = await selectVisible<SpeciesRow>(c.env.DB, scope, "species", SPECIES_COLUMNS, "");
+  const classSummaryList = await classSummaries(c.env.DB, scope, classRows);
+  const speciesSummaryList = await speciesSummaries(c.env.DB, scope, speciesRows);
+  const body = {
+    classes: classRows.map((r, i) => ({
+      summary: classSummaryList[i],
+      savingThrows: parseSavingThrows(r.data_saving_throws),
+      facts: parseFacts<ClassFact>(r.facts_data, "classes", r.id),
+    })),
+    species: speciesRows.map((r, i) => ({ summary: speciesSummaryList[i], facts: parseFacts<SpeciesFact>(r.facts_data, "species", r.id) })),
+  };
+  return c.json(BuilderOptionsResponse.parse(body));
+});
+
+/** The class record's `savingThrows` (a JSON array of strings, as json_extract returns it), or [] when absent or not an array of strings. */
+function parseSavingThrows(raw: string | null): string[] {
+  if (raw === null) return [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) && v.every((s) => typeof s === "string") ? (v as string[]) : [];
+  } catch {
+    return [];
+  }
+}

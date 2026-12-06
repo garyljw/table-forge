@@ -200,3 +200,32 @@ thead th { background: var(--tag-bg); }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0.5rem 0; }
 .tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); text-decoration: none; }
 .tabs a.active { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+/* Character builder */
+.builder { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
+.builder h2 { font-size: 1.2rem; margin: 0.2rem 0 0.4rem; }
+.builder h3 { font-size: 1rem; margin: 0.8rem 0 0.3rem; }
+.builder-choices { border: 0; padding: 0; margin: 0 0 0.6rem; }
+.builder-choices legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.builder-choices .rows li { padding: 6px 12px; }
+.builder-choice { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.builder-choice input { width: 18px; height: 18px; }
+.builder-picked { background: var(--tag-bg); }
+.builder-reasons { margin: 2px 0 4px 26px; padding-left: 1rem; font-size: 0.85rem; color: var(--muted); }
+.builder-quiet, .muted { color: var(--muted); font-size: 0.85rem; }
+.builder-note { font-size: 0.9rem; color: var(--muted); margin: 0.6rem 0 0.3rem; }
+.builder-clear { margin-top: 6px; min-height: 36px; }
+.builder-name input { min-height: 44px; font: inherit; font-size: 1rem; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.tier-strong { background: var(--accent); color: var(--accent-text); }
+.tier-good { background: var(--parchment-border); color: #1f1b16; }
+.builder-sheet { background: var(--parchment); border: 1px solid var(--parchment-border); border-radius: 10px; padding: 8px 16px 16px; }
+.sheet-entry { border-top: 1px solid var(--parchment-border); padding: 6px 0; }
+.sheet-entry h3 { margin: 0.2rem 0 0.1rem; font-size: 0.95rem; font-variant: small-caps; color: var(--rule); }
+.sheet-entry ul, .sheet-entry ol { margin: 0.2rem 0; padding-left: 1.2rem; }
+.sheet-value { font-size: 1.05rem; }
+.sheet-meaning, .sheet-from { margin: 0.1rem 0; font-size: 0.82rem; color: var(--muted); }
+@media (min-width: 1000px) {
+  .builder-wide { position: relative; left: 50%; width: min(1200px, calc(100vw - 32px)); transform: translateX(-50%); }
+  .builder { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .builder-sheet { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
+}

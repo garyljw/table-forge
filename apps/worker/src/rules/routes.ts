@@ -183,7 +183,7 @@ rulesRoutes.get("/monsters/:id", async (c) => {
   return c.json(MonsterDetailResponse.parse(found));
 });
 
-interface ClassRow {
+export interface ClassRow {
   id: string;
   document_key: string;
   name: string;
@@ -193,7 +193,7 @@ interface ClassRow {
   caster_type: string | null;
 }
 
-const CLASS_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name, t.hit_dice, t.caster_type";
+export const CLASS_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name, t.hit_dice, t.caster_type";
 
 /**
  * `replaced` maps a masked SRD parent id to the owned book's record for this caller (`replacementParents`), so a subclass
@@ -212,7 +212,7 @@ const classSummary = (r: ClassRow, replaced: ReadonlyMap<string, { id: string; n
   };
 };
 
-const classSummaries = async (db: D1Database, scope: DocumentScope, rows: ClassRow[]) => {
+export const classSummaries = async (db: D1Database, scope: DocumentScope, rows: ClassRow[]) => {
   const replaced = await replacementParents(db, scope, "classes", rows.map((r) => r.parent_id));
   return rows.map((r) => classSummary(r, replaced));
 };
@@ -276,7 +276,7 @@ rulesRoutes.get("/conditions/:id", async (c) => {
   return c.json(ConditionDetailResponse.parse(found));
 });
 
-interface SpeciesRow {
+export interface SpeciesRow {
   id: string;
   document_key: string;
   name: string;
@@ -284,7 +284,7 @@ interface SpeciesRow {
   parent_name: string | null;
 }
 
-const SPECIES_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name";
+export const SPECIES_COLUMNS = "t.id, t.document_key, t.name, t.parent_id, t.parent_name";
 
 /** As `classSummary`: a subrace of `srd_elf` links to the owned book's `phb_elf` for its owner. */
 const speciesSummary = (r: SpeciesRow, replaced: ReadonlyMap<string, { id: string; name: string }>): SpeciesSummary => {
@@ -298,7 +298,7 @@ const speciesSummary = (r: SpeciesRow, replaced: ReadonlyMap<string, { id: strin
   };
 };
 
-const speciesSummaries = async (db: D1Database, scope: DocumentScope, rows: SpeciesRow[]) => {
+export const speciesSummaries = async (db: D1Database, scope: DocumentScope, rows: SpeciesRow[]) => {
   const replaced = await replacementParents(db, scope, "species", rows.map((r) => r.parent_id));
   return rows.map((r) => speciesSummary(r, replaced));
 };

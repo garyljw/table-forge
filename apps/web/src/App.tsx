@@ -6,6 +6,7 @@ import { AdminBooksPage } from "./pages/AdminBooksPage.js";
 import { MainNav } from "./components/MainNav.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { BackgroundsPage } from "./pages/BackgroundsPage.js";
+import { CharacterBuilderPage } from "./pages/CharacterBuilderPage.js";
 import { ClassesPage } from "./pages/ClassesPage.js";
 import { ConditionsPage } from "./pages/ConditionsPage.js";
 import { CreditsPage } from "./pages/CreditsPage.js";
@@ -101,6 +102,7 @@ export function App() {
             <Route path="/spells/:id">{(p: { id: string }) => <SpellDetailPage id={p.id} />}</Route>
             <Route path="/monsters" component={MonstersPage} />
             <Route path="/monsters/:id">{(p: { id: string }) => <MonsterDetailPage id={p.id} />}</Route>
+            <Route path="/builder" component={CharacterBuilderPage} />
             <Route path="/classes" component={ClassesPage} />
             <Route path="/classes/:id">{(p: { id: string }) => <ClassDetailPage id={p.id} />}</Route>
             <Route path="/races" component={RacesPage} />

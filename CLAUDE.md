@@ -65,6 +65,7 @@ Current progress notes:
 |---|---|
 | `table-forge-data/docs/scan-pipeline-plan.md` | The scan-to-JSON pipeline, and the Monster Manual and PHB transcription log |
 | `table-forge-data/docs/dmg-progress.md` | DMG transcription, chapter by chapter, with each chapter's conventions |
+| `docs/character-sheet-progress.md` | The character sheet and builder, step by step (plan: `docs/character-sheet-plan.md`) |
 
 ### Git, PRs and deploys
 - **Never open a pull request without the owner's explicit instruction.** Finishing a feature is not an instruction. Wait to be told.

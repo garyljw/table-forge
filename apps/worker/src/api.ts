@@ -5,6 +5,7 @@ import type { AppEnv } from "./env.js";
 import { requireAccess } from "./auth/access.js";
 import { canReadPrivateBooks, isAdmin, ownerEmail } from "./auth/permissions.js";
 import { adminRoutes } from "./admin/routes.js";
+import { builderRoutes } from "./builder/routes.js";
 import { rulesRoutes } from "./rules/routes.js";
 
 /**
@@ -52,3 +53,5 @@ api.get("/me", async (c) => {
 api.route("/admin", adminRoutes);
 
 api.route("/rules", rulesRoutes);
+
+api.route("/builder", builderRoutes);

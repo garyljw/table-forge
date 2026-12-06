@@ -1,0 +1,28 @@
+# Character sheet progress
+
+Progress note for [`character-sheet-plan.md`](character-sheet-plan.md). Not a core document: editing it needs no review. Update it in the same commit as the work it records. No book content here (this repo is public).
+
+Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12-06 (owner's instruction); storage continues on a new branch.
+
+## Done
+- 2026-12-05: plan agreed. Abilities only for now (passives later); subraces and subclasses included; levels 1–3; PHB only; class ability priorities from analysis of recorded facts, checked against the PHB's Quick Build and Primary Ability.
+- 2026-12-05: step 0 done. Removed the old character model and sheet maths (packages/shared and packages/core `character/` directories and their exports).
+- 2026-12-05: step 1, piece 1, public-repo side done: fact schemas (`packages/shared/src/rules/facts.ts`), the ability analysis (`packages/core/src/builder/`), and facts shown on the class and race pages. The PHB facts still have to be recorded in `table-forge-data`.
+- 2026-12-05: facts moved out of the rules records into their own data: `RecordFacts` (one facts file / one row), D1 table `facts` (migration 0009), and `GET /api/builder/options`. The rules records, rules browser pages and their schemas are back to exactly as on `main`.
+- 2026-12-05: step 1, piece 2 done: the Character builder page (`/builder`): name, race and subrace, class and subclass, with ranked recommendations from the facts and a live sheet that explains each entry. Not saved yet.
+
+- 2026-12-05: how the class fights. Spellcasting weighed by recorded spell slots and cantrips at levels 1–3 (formula 2: 0.5 × slots, short-rest slots ×2, + 0.25 × cantrips); attack-style facts; Fighting Style fact; "Main attack" and spellcasting role (main/support) on the sheet. Quick Build check: 10 match, 5 partial, 0 mismatch (the check's subclass loophole fixed).
+
+## Next
+- [x] Step 0: remove the old character code.
+- [x] Piece 1: facts and analysis (public + private).
+- [x] Piece 2: builder and sheet.
+- [ ] Piece 3: storage.
+- [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
+
+## Decisions along the way
+- Facts are separate data (own files and D1 table), never a field on the rules records; the rules browser is unchanged (owner, 2026-12-05).
+- The builder lists records without facts (third-party Open5e, DMG subclasses and races, SRD) at the bottom with "No facts recorded yet". Only PHB facts for now; the rest come in a future phase (owner, 2026-12-05).
+- The analysis may differ from the book; the Quick Build check shows where, it isn't a target (owner, 2026-12-05).
+- Spellcasting weight formula 2 chosen (owner, 2026-12-05).
+- Future: customisable weights for testers (see the plan's later steps).
