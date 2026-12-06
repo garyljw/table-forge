@@ -33,10 +33,22 @@ describe("ability totals", () => {
     expect(t.map((x) => x.ability)).toEqual(["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"]);
     expect(t.every((x) => x.total === 8 && x.bonus === 0 && x.modifier === -1)).toBe(true);
   });
-  it("adds only the fixed increases", () => {
+  it("adds the fixed increases, and nothing for choices that are not picked", () => {
     const t = abilityTotals(Array(6).fill(8), { fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [{ amount: 1, count: 2, excludes: [], source: { featureId: null, name: "x" } }] } as unknown as SpeciesIncreases);
     expect(t[0]).toMatchObject({ total: 10, bonus: 2, modifier: 0 });
     expect(t[1]).toMatchObject({ total: 8, bonus: 0 });
+  });
+  it("adds valid chosen increases on top of fixed ones and reports them separately", () => {
+    const inc: SpeciesIncreases = { fixed: [{ ability: "charisma", amount: 2, sources: [] }], choices: [{ amount: 1, count: 2, excludes: ["charisma"], source: { featureId: null, name: "x" } }] };
+    const t = abilityTotals(Array(6).fill(8), inc, [["dexterity", "constitution", "strength"]]);
+    expect(t.map((x) => x.total)).toEqual([8, 9, 9, 8, 8, 10]);
+    expect(t[1]).toMatchObject({ bonus: 1, chosen: 1 });
+    expect(t[5]).toMatchObject({ bonus: 2, chosen: 0 });
+  });
+  it("ignores excluded, duplicate and unknown picks", () => {
+    const inc: SpeciesIncreases = { fixed: [], choices: [{ amount: 1, count: 2, excludes: ["charisma"], source: { featureId: null, name: "x" } }] };
+    const t = abilityTotals(Array(6).fill(8), inc, [["charisma", "wisdom", "wisdom", "nope"]]);
+    expect(t.map((x) => x.total)).toEqual([8, 8, 8, 8, 9, 8]);
   });
   it("sums increases to the same ability", () => {
     const t = abilityTotals(Array(6).fill(8), inc([{ ability: "dexterity", amount: 2 }, { ability: "dexterity", amount: 1 }]));

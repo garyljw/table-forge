@@ -1,4 +1,4 @@
-import { abilityName, classRuleFacts, describeClassFact, taglineOf, type SpeciesIncreases } from "@table-forge/core";
+import { abilityName, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import { classFighting, classRanking, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
@@ -14,6 +14,7 @@ export function SheetBody({
   increases,
   subracePending,
   abilities,
+  picks,
   onAbilities,
 }: {
   race: SpeciesOption | null;
@@ -24,6 +25,7 @@ export function SheetBody({
   increases: SpeciesIncreases | null;
   subracePending: boolean;
   abilities: AbilityState;
+  picks: ChoicePicks;
   onAbilities: (patch: ParamPatch) => void;
 }) {
   const ranking = cls ? classRanking(cls, subclass) : null;
@@ -54,7 +56,7 @@ export function SheetBody({
         </div>
       )}
       <div className="sheet-body">
-        <AbilityScores race={race} subrace={subrace} increases={increases} subracePending={subracePending} scores={abilities} onChange={onAbilities} />
+        <AbilityScores race={race} subrace={subrace} increases={increases} subracePending={subracePending} scores={abilities} picks={picks} ranking={ranking} onChange={onAbilities} />
         <div className="sheet-boxes">
           <Box title="Hit die" why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
             {cls ? cls.summary.hitDice ? cls.summary.hitDice.toLowerCase() : <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>}

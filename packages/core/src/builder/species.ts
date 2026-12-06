@@ -37,6 +37,52 @@ export function speciesAbilityIncreases(parentFacts: readonly SpeciesFact[] | un
   return { fixed: ABILITY_ORDER.flatMap((a) => fixed.get(a) ?? []), choices };
 }
 
+/** The player's picks for each free-choice increase, in order: one list of ability names per choice. */
+export type ChoicePicks = readonly (readonly string[])[];
+
+export interface ChoiceBonus {
+  ability: AbilityKey;
+  amount: number;
+  /** Index into the `choices` list the bonus came from. */
+  choiceIndex: number;
+  source: FactSource;
+}
+
+/**
+ * Keep only valid picks, per choice and in order: known abilities, not excluded, no repeats within a choice,
+ * and no more than `count`. Missing groups give an empty list; extra groups are dropped.
+ */
+export function validateChoicePicks(choices: readonly IncreaseChoice[], picks: ChoicePicks): AbilityKey[][] {
+  return choices.map((choice, i) => {
+    const valid: AbilityKey[] = [];
+    for (const raw of picks[i] ?? []) {
+      if (valid.length >= choice.count) break;
+      const ability = ABILITY_ORDER.find((a) => a === raw);
+      if (ability === undefined || choice.excludes.includes(ability) || valid.includes(ability)) continue;
+      valid.push(ability);
+    }
+    return valid;
+  });
+}
+
+/** The bonuses the valid picks give, each with the choice it came from (so the sheet can name it). */
+export function choiceBonuses(choices: readonly IncreaseChoice[], picks: ChoicePicks): ChoiceBonus[] {
+  return validateChoicePicks(choices, picks).flatMap((abilities, i) =>
+    abilities.map((ability) => ({ ability, amount: choices[i]!.amount, choiceIndex: i, source: choices[i]!.source })),
+  );
+}
+
+/** "dexterity,constitution" per choice, groups separated by ";". Absent or blank gives no picks. */
+export function parseChoicePicks(raw: string | null | undefined): string[][] {
+  if (!raw) return [];
+  return raw.split(";").map((g) => g.split(",").filter((x) => x !== ""));
+}
+
+/** The inverse of `parseChoicePicks`; undefined when nothing is picked (so the URL parameter is removed). */
+export function encodeChoicePicks(picks: ChoicePicks): string | undefined {
+  return picks.every((g) => g.length === 0) ? undefined : picks.map((g) => g.join(",")).join(";");
+}
+
 export type FitTier = "strong" | "good" | "flexible" | "none";
 export interface RaceFit {
   score: number;

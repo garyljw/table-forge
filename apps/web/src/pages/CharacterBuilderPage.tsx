@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
-import { subclassChoiceLevel } from "@table-forge/core";
+import { parseChoicePicks, subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
@@ -25,8 +25,8 @@ import { CardGroup } from "./builder/Cards.js";
 import { PickBox } from "./builder/PickBox.js";
 import { SheetBody } from "./builder/Sheet.js";
 
-/** Every URL parameter the builder uses. */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", ...ABILITY_PARAMS] as const;
+/** Every URL parameter the builder uses. `abc` holds the free-choice ability increases, groups split by ";", abilities by ",". */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "abc", ...ABILITY_PARAMS] as const;
 
 export function CharacterBuilderPage() {
   const state = useApi((s) => getBuilderOptions(s), "builder-options");
@@ -236,7 +236,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
                 cards={races.base}
                 isSelected={(c) => race?.summary.id === c.primary}
                 onPick={(c) => {
-                  update({ race: c.primary, subrace: undefined });
+                  update({ race: c.primary, subrace: undefined, abc: undefined });
                   after("race", subspeciesOf(options, c.primary).length > 0);
                 }}
               />
@@ -250,14 +250,14 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
                     cards={withAlone(races.subs, aloneCard(options, ranking, race))}
                     isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
                     onPick={(c) => {
-                      update({ subrace: c.secondary ?? "none" });
+                      update({ subrace: c.secondary ?? "none", abc: undefined });
                       after("race", false);
                     }}
                   />
                 </>
               )}
               {race && (
-                <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined })}>
+                <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined, abc: undefined })}>
                   Clear race
                 </button>
               )}
@@ -274,6 +274,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
           increases={increases}
           subracePending={race !== null && raceSubs.length > 0 && subrace === null && !subraceNone}
           abilities={abilities}
+          picks={parseChoicePicks(params.get("abc"))}
           onAbilities={update}
         />
       </div>

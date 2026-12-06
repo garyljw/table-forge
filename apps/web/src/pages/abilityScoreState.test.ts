@@ -45,7 +45,7 @@ describe("ability totals from chosen bases", () => {
   it("shows no total or modifier where there is no base yet, but keeps the bonus", () => {
     const inc = { fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [] } as never;
     const t = abilityTotals([null, 14, 8, 8, 8, 8], inc);
-    expect(t[0]).toEqual({ ability: "strength", base: null, bonus: 2, total: null, modifier: null });
+    expect(t[0]).toEqual({ ability: "strength", base: null, bonus: 2, chosen: 0, total: null, modifier: null });
     expect(t[1]).toMatchObject({ total: 14, modifier: 2 });
   });
   it("adds the bonus to the chosen base", () => {

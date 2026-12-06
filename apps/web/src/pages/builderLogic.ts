@@ -3,11 +3,13 @@ import {
   abilityName,
   analyseClassAbilities,
   analyseHowClassFights,
+  choiceBonuses,
   rankClassesForRace,
   rankRacesForClass,
   speciesAbilityIncreases,
   taglineOf,
   type AbilityRankEntry,
+  type ChoicePicks,
   type HowClassFights,
   type RaceFit,
   type SpeciesIncreases,
@@ -230,21 +232,26 @@ export interface AbilityTotal {
   ability: AbilityKey;
   /** The score from the chosen method, or null when it has none yet. */
   base: number | null;
-  /** The race's recorded fixed increase (0 when none, or when the race has nothing recorded). */
+  /** The race's recorded fixed increase plus any valid free-choice increase (0 when none). */
   bonus: number;
+  /** The part of `bonus` that came from the player's free choices. */
+  chosen: number;
   /** Base plus bonus, or null when there is no base yet. */
   total: number | null;
   modifier: number | null;
 }
 
-/** The six scores in sheet order: the base score plus only the *fixed* increases. Free-choice increases are never applied here. */
-export function abilityTotals(bases: readonly (number | null)[], inc: SpeciesIncreases | null): AbilityTotal[] {
+/** The six scores in sheet order: the base score plus the fixed increases plus the valid free-choice picks (invalid picks are ignored). */
+export function abilityTotals(bases: readonly (number | null)[], inc: SpeciesIncreases | null, picks: ChoicePicks = []): AbilityTotal[] {
+  const chosenBonuses = inc ? choiceBonuses(inc.choices, picks) : [];
   return ABILITY_ORDER.map((ability, i) => {
-    const bonus = inc ? inc.fixed.filter((f) => f.ability === ability).reduce((sum, f) => sum + f.amount, 0) : 0;
+    const fixed = inc ? inc.fixed.filter((f) => f.ability === ability).reduce((sum, f) => sum + f.amount, 0) : 0;
+    const chosen = chosenBonuses.filter((c) => c.ability === ability).reduce((sum, c) => sum + c.amount, 0);
+    const bonus = fixed + chosen;
     const base = bases[i] ?? null;
-    if (base === null) return { ability, base: null, bonus, total: null, modifier: null };
+    if (base === null) return { ability, base: null, bonus, chosen, total: null, modifier: null };
     const total = base + bonus;
-    return { ability, base, bonus, total, modifier: Math.floor((total - 10) / 2) };
+    return { ability, base, bonus, chosen, total, modifier: Math.floor((total - 10) / 2) };
   });
 }
 

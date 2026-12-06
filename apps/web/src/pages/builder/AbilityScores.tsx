@@ -1,5 +1,17 @@
 import { useId } from "react";
-import { ABILITY_ORDER, abilityName, speciesAbilityIncreases, type SpeciesIncreases } from "@table-forge/core";
+import {
+  ABILITY_ORDER,
+  abilityName,
+  choiceBonuses,
+  encodeChoicePicks,
+  speciesAbilityIncreases,
+  validateChoicePicks,
+  type AbilityRankEntry,
+  type ChoicePicks,
+  type IncreaseChoice,
+  type SpeciesIncreases,
+} from "@table-forge/core";
+import type { AbilityKey } from "@table-forge/shared";
 import { abilityAbbr, abilityTotals, formatModifier, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import { baseScores, DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
@@ -9,7 +21,7 @@ import { Why } from "./Why.js";
 
 /**
  * The six ability boxes. The base score comes from the chosen method (point buy unless changed), plus the
- * race's recorded fixed increases; free choices are only mentioned. Without `onChange` the method controls are hidden.
+ * race's recorded fixed increases and the player's free-choice picks. Without `onChange` the method controls are hidden.
  */
 export function AbilityScores({
   race,
@@ -17,6 +29,8 @@ export function AbilityScores({
   increases,
   subracePending = false,
   scores = DEFAULT_ABILITY_STATE,
+  picks = [],
+  ranking = null,
   onChange,
 }: {
   race: SpeciesOption | null;
@@ -24,15 +38,31 @@ export function AbilityScores({
   increases: SpeciesIncreases | null;
   subracePending?: boolean;
   scores?: AbilityState;
+  /** The player's free-choice picks, one list per choice (as read from the URL; validated here). */
+  picks?: ChoicePicks;
+  /** The picked class's ability ranking, used only to suggest picks. */
+  ranking?: AbilityRankEntry[] | null;
   onChange?: (patch: ParamPatch) => void;
 }) {
   const headId = useId();
-  const totals = abilityTotals(baseScores(scores), increases);
+  const totals = abilityTotals(baseScores(scores), increases, picks);
   const own = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
   /** Each recorded fixed increase with the record (race or subrace) it came from. */
   const fixedByOwner = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount, sources: f.sources })));
   const signed = (n: number) => `${n < 0 ? "\u2212" : "+"} ${Math.abs(n)}`;
-  const choices = own.flatMap((o) => o.inc.choices.map((c, i) => ({ o, c, i })));
+  /** Every free choice, in the same order as `increases.choices`; `i` is that index. */
+  const choices = increases ? own.flatMap((o) => o.inc.choices.map((c) => ({ o, c }))).map((x, i) => ({ ...x, i })) : [];
+  const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
+  const chosenByOwner = increases ? choiceBonuses(increases.choices, picks) : [];
+  const toggle = (i: number, ability: AbilityKey) => {
+    const next = valid.map((g) => [...g]);
+    const group = next[i] ?? [];
+    const count = choices[i]?.c.count ?? 0;
+    if (group.includes(ability)) next[i] = group.filter((a) => a !== ability);
+    else if (count === 1) next[i] = [ability];
+    else next[i] = [...group, ability];
+    onChange?.({ abc: encodeChoicePicks(next) });
+  };
   return (
     <section className="sheet-abilities" aria-labelledby={headId}>
       <h2 id={headId} className="b-sr">
@@ -56,15 +86,17 @@ export function AbilityScores({
                   .filter((f) => f.ability === t.ability)
                   .map((f) => ` ${signed(f.amount)} ${f.owner}`)
                   .join("")}
+                {chosenByOwner
+                  .filter((c) => c.ability === t.ability)
+                  .map((c) => ` ${signed(c.amount)} ${choices[c.choiceIndex]?.o.name ?? ""} (your choice)`)
+                  .join("")}
               </span>
             )}
           </li>
         ))}
       </ul>
       {choices.map(({ o, c, i }) => (
-        <p key={`${o.name}-${c.source.name}-${i}`} className="b-quiet ab-choice">
-          +{c.amount} to {c.count === 1 ? "one ability" : `${c.count} abilities`} of your choice: chosen later
-        </p>
+        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={onChange !== undefined} onToggle={(a) => toggle(i, a)} />
       ))}
       {!race && <p className="b-quiet ab-choice">Pick a race to add its bonuses.</p>}
       {subracePending && <p className="b-quiet ab-choice">Subrace bonuses not included yet.</p>}
@@ -74,7 +106,7 @@ export function AbilityScores({
           <Prompt>Race bonuses appear once you pick a race that has them recorded.</Prompt>
         ) : (
           <>
-            <Meaning meaning="Each score starts from the method you chose above; race bonuses are added on top. Choices are made later." from="the race you picked" />
+            <Meaning meaning="Each score starts from the method you chose above; race bonuses are added on top, including any free choices you make." from="the race you picked" />
             <ul>
               {[...fixedByOwner]
                 .sort((a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability))
@@ -94,7 +126,8 @@ export function AbilityScores({
                   </strong>
                   <span className="b-quiet">
                     {" "}
-                    from {o.name}: {c.source.name}. You choose these later.
+                    from {o.name}: {c.source.name}.{" "}
+                    {(valid[i] ?? []).length > 0 ? `You chose ${(valid[i] ?? []).map(abilityName).join(" and ")}.` : "Nothing chosen yet."}
                   </span>
                 </li>
               ))}
@@ -103,5 +136,76 @@ export function AbilityScores({
         )}
       </Why>
     </section>
+  );
+}
+
+/** The abilities the class relies on most among those still allowed, up to `count`; none without a ranking. */
+function suggestedAbilities(choice: IncreaseChoice, ranking: AbilityRankEntry[] | null): AbilityKey[] {
+  if (!ranking) return [];
+  return ranking
+    .filter((e) => e.weight > 0 && !choice.excludes.includes(e.ability))
+    .slice(0, choice.count)
+    .map((e) => e.ability);
+}
+
+function ChoicePicker({
+  owner,
+  choice,
+  picked,
+  ranking,
+  interactive,
+  onToggle,
+}: {
+  owner: string;
+  choice: IncreaseChoice;
+  picked: AbilityKey[];
+  ranking: AbilityRankEntry[] | null;
+  interactive: boolean;
+  onToggle: (ability: AbilityKey) => void;
+}) {
+  const id = useId();
+  const full = picked.length >= choice.count;
+  const suggested = suggestedAbilities(choice, ranking);
+  const what = choice.count === 1 ? "one ability" : `${choice.count} different abilities`;
+  const not = choice.excludes.length > 0 ? ` (not ${choice.excludes.map(abilityName).join(" or ")})` : "";
+  return (
+    <div className="ab-choice ab-picker" role="group" aria-labelledby={id}>
+      <p id={id} className="ab-picker-title">
+        {owner}: choose {what} for +{choice.amount}
+        {not}
+      </p>
+      {interactive && (
+        <ul className="ab-picker-list">
+          {ABILITY_ORDER.map((a) => {
+            const isPicked = picked.includes(a);
+            const excluded = choice.excludes.includes(a);
+            const isSuggested = suggested.includes(a);
+            return (
+              <li key={a}>
+                <button
+                  type="button"
+                  className={`b-btn ab-pick${isSuggested && !isPicked ? " is-suggested" : ""}`}
+                  aria-pressed={isPicked}
+                  aria-label={`${abilityName(a)}${isSuggested ? ", suggested for your class" : ""}`}
+                  disabled={excluded || (full && !isPicked && choice.count !== 1)}
+                  onClick={() => onToggle(a)}
+                >
+                  {abilityAbbr(a).toUpperCase()}
+                  {isSuggested && (
+                    <span className="ab-suggest" aria-hidden="true">
+                      {" "}
+                      ★
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="b-quiet ab-picker-count" aria-live="polite">
+        {picked.length} of {choice.count} chosen{suggested.length > 0 && interactive ? " (★ = suggested for your class)" : ""}
+      </p>
+    </div>
   );
 }
