@@ -682,9 +682,11 @@ describe("ability score methods", () => {
     fireEvent.change(select("Strength"), { target: { value: "0" } });
     expect(score("STR")).toBe("14");
     expect(mod("STR")).toBe("+2");
+    // Roll 1 is taken by Strength, so Dexterity can no longer pick it until Strength lets go.
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(score("STR")).toBe("—");
     fireEvent.change(select("Dexterity"), { target: { value: "0" } });
     expect(score("DEX")).toBe("14");
-    expect(score("STR")).toBe("—");
   });
 
   it("asks before rolling again, and rerolling clears the assignment", async () => {
@@ -777,6 +779,24 @@ describe("ability score methods", () => {
     renderAt(`/builder?${qs}`);
     await screen.findByLabelText("Character name");
     expect(scores().every((s) => s === "—")).toBe(true);
+  });
+
+  it("offers each roll only to one ability, by roll index", async () => {
+    renderAt("/builder?abm=roll&abr=1111.1111.2222.3333.4444.5555");
+    await screen.findByLabelText("Character name");
+    const opts = (n: string) => Array.from((select(n) as HTMLSelectElement).options).map((o) => o.textContent);
+    // Rolls 1 and 2 share a total, and both are offered to everyone at first.
+    expect(opts("Dexterity")).toContain("3 (roll 1)");
+    expect(opts("Dexterity")).toContain("3 (roll 2)");
+    fireEvent.change(select("Strength"), { target: { value: "0" } });
+    for (const n of ["Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]) {
+      expect(opts(n)).not.toContain("3 (roll 1)");
+      expect(opts(n)).toContain("3 (roll 2)");
+    }
+    expect(opts("Strength")).toContain("3 (roll 1)");
+    expect((select("Strength") as HTMLSelectElement).value).toBe("0");
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(opts("Dexterity")).toContain("3 (roll 1)");
   });
 
   it("restores valid rolls and assignment from the URL", async () => {
