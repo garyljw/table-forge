@@ -10,7 +10,7 @@ import {
   type RaceFit,
   type SpeciesIncreases,
 } from "@table-forge/core";
-import type { BuilderOptionsResponse } from "@table-forge/shared";
+import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
@@ -29,10 +29,14 @@ export interface Choice {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-export const baseClasses = (o: BuilderOptionsResponse) => o.classes.filter((c) => c.summary.parentClass === null);
-export const subclassesOf = (o: BuilderOptionsResponse, classId: string) => o.classes.filter((c) => c.summary.parentClass?.id === classId);
-export const baseSpecies = (o: BuilderOptionsResponse) => o.species.filter((s) => s.summary.parentSpecies === null);
-export const subspeciesOf = (o: BuilderOptionsResponse, id: string) => o.species.filter((s) => s.summary.parentSpecies?.id === id);
+/** TEMPORARY: the character builder only offers records from these documents. Widen this list to offer more books. */
+export const BUILDER_DOCUMENTS: readonly string[] = ["phb-2014"];
+const allowed = (r: { summary: { documentKey: string } }) => BUILDER_DOCUMENTS.includes(r.summary.documentKey);
+
+export const baseClasses = (o: BuilderOptionsResponse) => o.classes.filter((c) => c.summary.parentClass === null && allowed(c));
+export const subclassesOf = (o: BuilderOptionsResponse, classId: string) => o.classes.filter((c) => c.summary.parentClass?.id === classId && allowed(c));
+export const baseSpecies = (o: BuilderOptionsResponse) => o.species.filter((s) => s.summary.parentSpecies === null && allowed(s));
+export const subspeciesOf = (o: BuilderOptionsResponse, id: string) => o.species.filter((s) => s.summary.parentSpecies?.id === id && allowed(s));
 
 export function classRanking(cls: ClassOption, sub?: ClassOption | null): AbilityRankEntry[] | null {
   if (cls.facts === null) return null;
@@ -92,5 +96,126 @@ export function subclassChoicesForRace(o: BuilderOptionsResponse, cls: ClassOpti
 export const plainChoices = (items: { id: string; name: string }[]): Choice[] =>
   items.map((i) => ({ key: i.id, label: i.name, primary: i.id, secondary: null, fit: null }));
 
-export const TIER_LABEL: Record<RaceFit["tier"], string | null> = { strong: "Strong fit", good: "Good fit", flexible: "Flexible", none: null };
+export const TIER_LABEL: Record<RaceFit["tier"], string | null> = { strong: "★ Great match", good: "Good match", flexible: "Flexible", none: null };
 export { abilityName };
+
+const ABBR: Record<AbilityKey, string> = { strength: "Str", dexterity: "Dex", constitution: "Con", intelligence: "Int", wisdom: "Wis", charisma: "Cha" };
+export const abilityAbbr = (a: AbilityKey): string => ABBR[a];
+
+/** Short chips for a race, from its recorded increases only. Empty when nothing is recorded. */
+export function raceChips(inc: SpeciesIncreases | null): string[] {
+  if (!inc) return [];
+  return [...inc.fixed.map((f) => `+${f.amount} ${ABBR[f.ability]}`), ...inc.choices.map((c) => `Flexible: +${c.amount} ×${c.count}`)];
+}
+
+/** Short chips for a class (or a subclass when `base` is false), from recorded facts only. */
+export function classChips(cls: ClassOption, fighting: HowClassFights | null, base = true): string[] {
+  const chips: string[] = [];
+  if (base && cls.summary.hitDice) chips.push(cls.summary.hitDice.toLowerCase());
+  if (fighting) {
+    const style = fighting.mainAttack.style;
+    if (style !== "spells") chips.push(style.charAt(0).toUpperCase() + style.slice(1));
+    chips.push(fighting.spellcasting.role === "none" ? "No spells" : "Spells");
+  }
+  if (base && cls.savingThrows.length > 0) {
+    chips.push(`Saves: ${cls.savingThrows.map((s) => ABBR[s.toLowerCase() as AbilityKey] ?? s).join(", ")}`);
+  }
+  return chips;
+}
+
+/** A card in a choice grid. `tagline` is a reserved slot for a future one-line fact; nothing fills it yet. */
+export interface Card {
+  key: string;
+  name: string;
+  chips: string[];
+  fit: RaceFit | null;
+  /** When the fit comes from a race with a subrace: the subrace's name. */
+  fitFrom?: string;
+  noFacts: boolean;
+  tagline?: string;
+  primary: string;
+  secondary: string | null;
+}
+
+export function splitRecommended(cards: Card[]): { recommended: Card[]; others: Card[] } {
+  const recommended = cards.filter((c) => c.fit && c.fit.tier !== "none");
+  const rest = cards.filter((c) => !(c.fit && c.fit.tier !== "none"));
+  return { recommended, others: [...rest.filter((c) => !c.noFacts), ...rest.filter((c) => c.noFacts)] };
+}
+
+const plainOrdered = (cards: Card[]): Card[] => [...cards.filter((c) => !c.noFacts), ...cards.filter((c) => c.noFacts)];
+
+export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[] | null, race: SpeciesOption | null): { base: Card[]; subs: Card[] } {
+  const bases = baseSpecies(o);
+  if (!ranking) {
+    const base = bases.map((s) => {
+      const inc = increasesFor(s, null);
+      return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: s.summary.id, secondary: null } as Card;
+    });
+    const subs = race
+      ? subspeciesOf(o, race.summary.id).map((s) => {
+          const inc = increasesFor(race, s);
+          return { key: s.summary.id, name: s.summary.name, chips: raceChips(inc), fit: null, noFacts: inc === null, primary: race.summary.id, secondary: s.summary.id } as Card;
+        })
+      : [];
+    return { base: plainOrdered(base), subs: plainOrdered(subs) };
+  }
+  const combos = raceChoicesForClass(o, ranking);
+  const seen = new Set<string>();
+  const base: Card[] = [];
+  for (const c of combos) {
+    if (seen.has(c.primary)) continue;
+    seen.add(c.primary);
+    const r = bases.find((s) => s.summary.id === c.primary)!;
+    const sub = c.secondary ? subspeciesOf(o, c.primary).find((s) => s.summary.id === c.secondary) : null;
+    base.push({
+      key: c.primary,
+      name: r.summary.name,
+      chips: raceChips(increasesFor(r, null)),
+      fit: r.facts !== null ? c.fit : null,
+      fitFrom: r.facts !== null ? sub?.summary.name : undefined,
+      noFacts: r.facts === null || (c.noFacts === true && !c.fit),
+      primary: c.primary,
+      secondary: null,
+    });
+  }
+  const subs: Card[] = race
+    ? combos
+        .filter((c) => c.primary === race.summary.id && c.secondary !== null)
+        .map((c) => {
+          const sub = subspeciesOf(o, race.summary.id).find((s) => s.summary.id === c.secondary)!;
+          return { key: sub.summary.id, name: sub.summary.name, chips: raceChips(increasesFor(race, sub)), fit: c.fit, noFacts: c.noFacts === true, primary: race.summary.id, secondary: sub.summary.id };
+        })
+    : [];
+  return { base, subs };
+}
+
+/** The race-on-its-own option for the subrace step. */
+export function aloneCard(o: BuilderOptionsResponse, ranking: AbilityRankEntry[] | null, race: SpeciesOption): Card {
+  const inc = increasesFor(race, null);
+  const fit = ranking && inc ? raceChoicesForClass(o, ranking).find((c) => c.primary === race.summary.id && c.secondary === null)?.fit ?? null : null;
+  return { key: "__alone__", name: `Just ${race.summary.name}`, chips: raceChips(inc), fit, noFacts: inc === null, primary: race.summary.id, secondary: null };
+}
+
+export function classCards(o: BuilderOptionsResponse, inc: SpeciesIncreases | null, cls: ClassOption | null): { base: Card[]; subs: Card[] } {
+  const baseChoices = inc ? classChoicesForRace(o, inc) : plainChoices(baseClasses(o).map((c) => ({ id: c.summary.id, name: c.summary.name })));
+  const base = baseChoices.map((c) => {
+    const k = baseClasses(o).find((x) => x.summary.id === c.primary)!;
+    return { key: c.key, name: c.label, chips: classChips(k, classFighting(k)), fit: c.fit, noFacts: k.facts === null, primary: c.primary, secondary: null } as Card;
+  });
+  const subs = cls
+    ? subclassChoicesForRace(o, cls, inc).map((c) => {
+        const s = subclassesOf(o, cls.summary.id).find((x) => x.summary.id === c.secondary)!;
+        return { key: c.key, name: c.label, chips: classChips(s, classFighting(cls, s), false), fit: c.fit, noFacts: s.facts === null, primary: cls.summary.id, secondary: c.secondary } as Card;
+      })
+    : [];
+  return { base: inc ? base : plainOrdered(base), subs: inc && cls?.facts ? subs : plainOrdered(subs) };
+}
+
+const TIERS: Record<RaceFit["tier"], number> = { strong: 0, good: 1, flexible: 2, none: 3 };
+/** The subrace cards plus the race on its own, best fit first (race on its own first when nothing is ranked). */
+export function withAlone(subs: Card[], alone: Card): Card[] {
+  const all = [alone, ...subs];
+  const rank = (c: Card) => (c.noFacts ? 5 : c.fit ? TIERS[c.fit.tier] : 4);
+  return all.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || (b.c.fit?.score ?? 0) - (a.c.fit?.score ?? 0) || a.i - b.i).map((x) => x.c);
+}
