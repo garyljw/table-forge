@@ -38,7 +38,7 @@ export function AbilityScores({
   increases: SpeciesIncreases | null;
   subracePending?: boolean;
   scores?: AbilityState;
-  /** The player's free-choice picks, one list per choice (as read from the URL; validated here). */
+  /** The player's free-choice picks, one list per choice (as read from the draft; validated here). */
   picks?: ChoicePicks;
   /** The picked class's ability ranking, used only to suggest picks. */
   ranking?: AbilityRankEntry[] | null;

@@ -9,7 +9,7 @@ import {
 } from "@table-forge/core";
 
 /**
- * The ability-score method and each method's values, kept in the URL.
+ * The ability-score method and each method's values, kept in the builder draft (browser storage).
  *
  *   abm   method: "array" | "roll" | "manual" (absent = point buy)
  *   abp   point buy: six scores, "10,8,8,15,8,8" (absent = all 8)

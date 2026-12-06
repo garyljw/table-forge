@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { classChips, raceChips, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import { allowedBackgrounds, backgroundCards, backgroundChips, classChips, raceChips, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
 import type { SpeciesIncreases } from "@table-forge/core";
-import type { AbilityKey } from "@table-forge/shared";
+import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
 const card = (name: string, extra: Partial<Card> = {}): Card => ({ key: name, name, chips: [], fit: null, noFacts: false, primary: name, secondary: null, ...extra });
 const fit = (tier: "strong" | "none") => ({ score: 1, tier, flexible: false, reasons: [] });
@@ -62,5 +62,35 @@ describe("ability totals", () => {
     expect(formatModifier(0)).toBe("+0");
     expect(formatModifier(2)).toBe("+2");
     expect(formatModifier(-1)).toBe("−1");
+  });
+});
+
+describe("backgrounds", () => {
+  const src = { featureId: null, name: "Skill Proficiencies" };
+  const bg = (id: string, name: string, facts: unknown, documentKey = "phb-2014") => ({ summary: { id, documentKey, name }, facts }) as BuilderOptionsResponse["backgrounds"][number];
+  const options = {
+    classes: [],
+    species: [],
+    backgrounds: [
+      bg("zz_b", "Beta", null),
+      bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }]),
+      bg("zz_a", "Alpha", [{ kind: "languageChoice", count: 1, source: src }]),
+      bg("zz_x", "Outside", null, "zz-other"),
+    ],
+  } as BuilderOptionsResponse;
+
+  it("limits the list to the builder's documents", () => {
+    expect(allowedBackgrounds(options).map((b) => b.summary.id)).toEqual(["zz_b", "zz_c", "zz_a"]);
+  });
+  it("makes chips from fixed skills only", () => {
+    expect(backgroundChips(options.backgrounds[1]!)).toEqual(["Sleight of Hand", "Insight"]);
+    expect(backgroundChips(options.backgrounds[0]!)).toEqual([]);
+  });
+  it("orders cards by name with records that have no facts last, and carries the tagline", () => {
+    const cards = backgroundCards(options);
+    expect(cards.map((c) => c.name)).toEqual(["Alpha", "Gamma", "Beta"]);
+    expect(cards.map((c) => c.noFacts)).toEqual([false, false, true]);
+    expect(cards[1]!.tagline).toBe("A zz gamma.");
+    expect(cards.every((c) => c.fit === null)).toBe(true);
   });
 });

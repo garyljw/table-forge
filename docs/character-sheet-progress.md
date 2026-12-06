@@ -30,8 +30,8 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - [x] Weight fixes: spellcasting by slots and cantrips (replaced the full/half/third label), Fighting Style fact, attack style.
 
 ### Complete sheet (order agreed by the owner, 2026-12-06; see the plan's "Order of work")
-- [ ] Keep the character in the browser (this device) instead of the page address.
-- [ ] 1. Background.
+- [x] Keep the character in the browser (branch `builder-local-draft`): one localStorage key `table-forge.builder.draft.v1` (`{ v: 1, values }`, builder keys only, validated by hand); `useBuilderDraft` in `apps/web/src/hooks/` has the same `get`/`update` shape as the old URL params, so the page logic is unchanged. Old `/builder?…` links are imported only when no draft is stored, then the keys are stripped from the address. A notice shows if the browser refuses to store it.
+- [x] 1. Background (branch `builder-background`). Public side done: `BackgroundFact` kinds `skillProficiency`, `toolProficiency` (name + optional items id), `toolChoice` (artisansTools / gamingSet / musicalInstrument), `languageChoice`, `tagline`; `SkillKey` (18 camelCase skills); migration 0010 lets `facts` hold `backgrounds`; `/api/builder/options` returns `backgrounds` under the same visibility and masking; Background box and picker on the sheet (no ranking); tool and language choices shown as "picked later" (step 4). The 13 PHB backgrounds' facts recorded in `table-forge-data` (base backgrounds only; variants such as Spy, Knight, Pirate, Guild Merchant not recorded yet), checked against each record's text. Vehicles are `toolProficiency` with `itemId: null` (no vehicles item record).
 - [ ] 2. Proficiency bonus, saving throws and skills.
 - [ ] 3. Hit points, hit dice, speed, size and senses.
 - [ ] 4. Proficiencies and languages.
@@ -62,4 +62,5 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - Future: replace the in-builder Roll with a **global dice roller** mechanic shared across the app (owner, 2026-12-06). No server-recorded rolls until then.
 - "Standard deviation" in the owner's request was taken as the standard array (2026-12-06).
 - Priority changed: complete sheet, then levelling up (with multiclassing), then user accounts, then saving. Until saving, the character is kept in the browser (owner, 2026-12-06).
+- Builder draft: last writer wins across tabs (no sync); one draft per browser, not per person, so a shared laptop shows the last player's draft until accounts exist (2026-12-06).
 - Future: customisable weights for testers (see the plan's later steps).

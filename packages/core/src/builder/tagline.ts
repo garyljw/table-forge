@@ -1,4 +1,4 @@
-import type { ClassFact, SpeciesFact } from "@table-forge/shared";
+import type { BackgroundFact, ClassFact, SpeciesFact } from "@table-forge/shared";
 
 /** A class fact that states a rule (everything except the builder's own `tagline` description). */
 export type RuleClassFact = Exclude<ClassFact, { kind: "tagline" }>;
@@ -16,7 +16,7 @@ export function speciesRuleFacts(facts: readonly SpeciesFact[] | null | undefine
 }
 
 /** The record's short description (its first `tagline` fact), or null when it has none. */
-export function taglineOf(facts: readonly (ClassFact | SpeciesFact)[] | null | undefined): string | null {
+export function taglineOf(facts: readonly (ClassFact | SpeciesFact | BackgroundFact)[] | null | undefined): string | null {
   for (const f of facts ?? []) if (f.kind === "tagline") return f.text;
   return null;
 }
