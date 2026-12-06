@@ -7,7 +7,7 @@ import { builderRoutes } from "../src/builder/routes.js";
 import { OTHER_USER, SERVICE_TOKEN, USER, type TestCaller } from "./identities.js";
 import { addBook, own, seedRules } from "./seed.js";
 import { foldName } from "@table-forge/core";
-import { klass, species } from "./seed.js";
+import { background, klass, species } from "./seed.js";
 
 // Facts are separate data: one `facts` row per record, served by GET /api/builder/options only with a visible record. All rows are invented.
 const src = { featureId: null, name: "Proficiencies" };
@@ -18,8 +18,16 @@ const classFacts = (name: string) => [
 ];
 const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: { featureId: null, name: "Ability Score Increase" } }];
 
+const bsrc = (name: string) => ({ featureId: null, name });
+const backgroundFacts = (tool: string) => [
+  { kind: "skillProficiency", skill: "insight", source: bsrc("Skill Proficiencies") },
+  { kind: "toolProficiency", name: tool, itemId: null, source: bsrc("Tool Proficiencies") },
+  { kind: "languageChoice", count: 2, source: bsrc("Languages") },
+];
+const SECRET_TOOL = "Zorp's Glowtools";
+
 const j = JSON.stringify;
-async function addFacts(table: "classes" | "species", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
+async function addFacts(table: "classes" | "species" | "backgrounds", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
   const data = raw ?? j({ table, recordId, documentKey, facts });
   await env.DB.prepare("INSERT INTO facts (record_id, record_table, document_key, data) VALUES (?, ?, ?, ?)").bind(recordId, table, documentKey, data).run();
 }
@@ -41,6 +49,7 @@ const options = async (caller: TestCaller) => {
 };
 const classIds = (o: BuilderOptionsResponse) => o.classes.map((c) => c.summary.id);
 const speciesIds = (o: BuilderOptionsResponse) => o.species.map((s) => s.summary.id);
+const backgroundIds = (o: BuilderOptionsResponse) => o.backgrounds.map((b) => b.summary.id);
 
 beforeEach(async () => {
   await seedRules();
@@ -54,6 +63,13 @@ beforeEach(async () => {
     return env.DB.prepare("INSERT INTO species (id, document_key, name, name_search, parent_id, parent_name, data) VALUES (?, 'phb-2014', ?, ?, NULL, NULL, ?)").bind(id, name, foldName(name), j(x));
   };
   await env.DB.batch([cls("phb_wizard", "PHB Wizard", null, ["Intelligence", "Wisdom"]), cls("phb_fighter", "PHB Fighter", null, ["Strength"]), sp("phb_elf", "PHB Elf")]);
+  const bg = (id: string, name: string) => {
+    const x = background(id, name, { documentKey: "phb-2014" });
+    return env.DB.prepare("INSERT INTO backgrounds (id, document_key, name, name_search, data) VALUES (?, 'phb-2014', ?, ?, ?)").bind(id, name, foldName(name), j(x));
+  };
+  await env.DB.batch([bg("phb_drifter", "PHB Drifter"), bg("phb_hermit", "PHB Hermit")]);
+  await addFacts("backgrounds", "phb_drifter", "phb-2014", backgroundFacts(SECRET_TOOL));
+  await addFacts("backgrounds", "srd_acolyte", "srd-2014", backgroundFacts("SRD Tool"));
   await addFacts("classes", "phb_wizard", "phb-2014", classFacts(SECRET_FACT));
   await addFacts("species", "phb_elf", "phb-2014", speciesFacts);
   await addFacts("classes", "srd_wizard", "srd-2014", classFacts("SRD Lance"));
@@ -77,6 +93,34 @@ describe("an owner of the book", () => {
     expect(o.classes.find((c) => c.summary.id === "phb_fighter")?.facts).toBeNull();
     expect(o.species.find((s) => s.summary.id === "phb_elf")?.facts).toEqual(speciesFacts);
     expect(JSON.stringify(o)).not.toContain("SRD Lance");
+  });
+
+  it("gets the book's backgrounds with facts, and not the SRD backgrounds the book replaces", async () => {
+    const o = await options(USER);
+    expect(backgroundIds(o)).toContain("phb_drifter");
+    expect(backgroundIds(o)).not.toContain("srd_acolyte");
+    expect(o.backgrounds.find((b) => b.summary.id === "phb_drifter")?.facts).toEqual(backgroundFacts(SECRET_TOOL));
+    expect(o.backgrounds.find((b) => b.summary.id === "phb_hermit")?.facts).toBeNull();
+    expect(o.backgrounds.find((b) => b.summary.id === "phb_hermit")?.summary).toEqual({ id: "phb_hermit", documentKey: "phb-2014", name: "PHB Hermit" });
+    expect(JSON.stringify(o)).not.toContain("SRD Tool");
+  });
+
+  it("returns null background facts for a malformed row, a wrong table, a wrong record or a wrong document", async () => {
+    const facts = async () => (await options(USER)).backgrounds.find((b) => b.summary.id === "phb_drifter")?.facts;
+    const set = (data: string, docKey = "phb-2014") => env.DB.prepare("UPDATE facts SET data = ?, document_key = ? WHERE record_id = 'phb_drifter'").bind(data, docKey).run();
+    await set("{not json");
+    expect(await facts()).toBeNull();
+    await set(j({ table: "backgrounds", recordId: "phb_drifter", documentKey: "phb-2014", facts: [{ kind: "nope" }] }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "species", recordId: "phb_drifter", documentKey: "phb-2014", facts: speciesFacts }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "backgrounds", recordId: "phb_hermit", documentKey: "phb-2014", facts: backgroundFacts("Other") }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "backgrounds", recordId: "phb_drifter", documentKey: "srd-2014", facts: backgroundFacts("Other") }), "srd-2014");
+    expect(await facts()).toBeNull();
+    // A facts row filed under another table is not joined to a background at all.
+    await env.DB.prepare("UPDATE facts SET record_table = 'species', document_key = 'phb-2014', data = ? WHERE record_id = 'phb_drifter'").bind(j({ table: "backgrounds", recordId: "phb_drifter", documentKey: "phb-2014", facts: backgroundFacts("Other") })).run();
+    expect(await facts()).toBeNull();
   });
 
   it("is ordered by name", async () => {
@@ -117,8 +161,10 @@ describe.each([
     expect(classIds(o)).toContain("srd_wizard");
     expect(o.classes.find((c) => c.summary.id === "srd_wizard")?.facts).toEqual(classFacts("SRD Lance"));
     expect(speciesIds(o)).toContain("srd_elf");
+    expect(backgroundIds(o)).toContain("srd_acolyte");
+    expect(o.backgrounds.find((b) => b.summary.id === "srd_acolyte")?.facts).toEqual(backgroundFacts("SRD Tool"));
     const body = j(o);
-    for (const needle of ["phb_wizard", "phb_fighter", "phb_elf", "phb-2014", SECRET_FACT, "PHB Wizard", "Intelligence\",\"Wisdom"]) expect(body).not.toContain(needle);
+    for (const needle of ["phb_drifter", "phb_hermit", "PHB Drifter", SECRET_TOOL, "phb_wizard", "phb_fighter", "phb_elf", "phb-2014", SECRET_FACT, "PHB Wizard", "Intelligence\",\"Wisdom"]) expect(body).not.toContain(needle);
   });
 });
 

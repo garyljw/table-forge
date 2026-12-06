@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BuilderOptionsResponse } from "./options.js";
-import { ClassFact, RecordFacts, SpeciesFact } from "./facts.js";
+import { BackgroundFact, ClassFact, RecordFacts, SkillKey, SpeciesFact } from "./facts.js";
 
 const src = { featureId: "zz_mystic_spellcasting", name: "Spellcasting" };
 const classFacts = [
@@ -107,11 +107,54 @@ describe("BuilderOptionsResponse", () => {
     const ok = BuilderOptionsResponse.safeParse({
       classes: [{ summary: classSummary, savingThrows: ["Wisdom"], facts: classFacts }],
       species: [{ summary: speciesSummary, facts: null }],
+      backgrounds: [{ summary: { id: "zz_wanderer", documentKey: "zz-book", name: "Wanderer" }, facts: null }],
     });
     expect(ok.success).toBe(true);
   });
   it("rejects a missing facts key and mismatched facts", () => {
-    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [] }], species: [] }).success).toBe(false);
-    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [{ summary: speciesSummary, facts: classFacts }] }).success).toBe(false);
+    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [] }], species: [], backgrounds: [] }).success).toBe(false);
+    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [{ summary: speciesSummary, facts: classFacts }], backgrounds: [] }).success).toBe(false);
+  });
+});
+
+describe("BackgroundFact", () => {
+  const bsrc = { featureId: null, name: "Skill Proficiencies" };
+  const good = [
+    { kind: "skillProficiency", skill: "sleightOfHand", source: bsrc },
+    { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: bsrc },
+    { kind: "toolProficiency", name: "Glowsmith's tools", itemId: "zz_glowsmith-tools", source: bsrc },
+    { kind: "toolChoice", count: 1, category: "gamingSet", source: bsrc },
+    { kind: "languageChoice", count: 2, source: bsrc },
+    { kind: "tagline", text: "A zz wanderer of the glow roads." },
+  ];
+  it.each(good)("accepts $kind", (fact) => {
+    expect(BackgroundFact.safeParse(fact).success).toBe(true);
+  });
+  it.each([
+    { kind: "skillProficiency", skill: "luck", source: bsrc },
+    { kind: "skillProficiency", skill: "sleight_of_hand", source: bsrc },
+    { kind: "toolProficiency", name: "", itemId: null, source: bsrc },
+    { kind: "toolProficiency", name: "x".repeat(81), itemId: null, source: bsrc },
+    { kind: "toolProficiency", name: "Tools", source: bsrc },
+    { kind: "toolChoice", count: 0, category: "gamingSet", source: bsrc },
+    { kind: "toolChoice", count: 5, category: "gamingSet", source: bsrc },
+    { kind: "toolChoice", count: 1.5, category: "gamingSet", source: bsrc },
+    { kind: "toolChoice", count: 1, category: "weapons", source: bsrc },
+    { kind: "languageChoice", count: 0, source: bsrc },
+    { kind: "languageChoice", count: 5, source: bsrc },
+    { kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: bsrc },
+  ])("rejects %j", (fact) => {
+    expect(BackgroundFact.safeParse(fact).success).toBe(false);
+  });
+  it("has the 18 skills", () => {
+    expect(SkillKey.options).toHaveLength(18);
+  });
+  it("is a RecordFacts table, and the options response carries backgrounds", () => {
+    const rf = { table: "backgrounds", recordId: "zz_wanderer", documentKey: "zz-doc", facts: good };
+    expect(RecordFacts.safeParse(rf).success).toBe(true);
+    expect(RecordFacts.safeParse({ ...rf, facts: [{ kind: "spellSlots" }] }).success).toBe(false);
+    const summary = { id: "zz_wanderer", documentKey: "zz-doc", name: "Wanderer" };
+    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [], backgrounds: [{ summary, facts: null }, { summary, facts: good }] }).success).toBe(true);
+    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [] }).success).toBe(false);
   });
 });

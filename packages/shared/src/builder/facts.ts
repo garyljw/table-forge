@@ -143,13 +143,70 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
 
+/** The 18 skills, in camelCase. Skill names are generic game terms. */
+export const SkillKey = z.enum([
+  "acrobatics",
+  "animalHandling",
+  "arcana",
+  "athletics",
+  "deception",
+  "history",
+  "insight",
+  "intimidation",
+  "investigation",
+  "medicine",
+  "nature",
+  "perception",
+  "performance",
+  "persuasion",
+  "religion",
+  "sleightOfHand",
+  "stealth",
+  "survival",
+]);
+export type SkillKey = z.infer<typeof SkillKey>;
+
+/**
+ * A fact recorded on a background record. `source` names the benefit block it was read from
+ * (featureId is null: backgrounds have no class features), for example "Skill Proficiencies", "Tool Proficiencies" or "Languages".
+ */
+export const BackgroundFact = z.discriminatedUnion("kind", [
+  /**
+   * One skill the background makes the character proficient in. ONE fact per skill: two skills are two facts.
+   * Example: `{ kind: "skillProficiency", skill: "insight", source: { featureId: null, name: "Skill Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("skillProficiency"), skill: SkillKey, source: FactSource }),
+  /**
+   * One specific tool, kit or set of vehicles the background grants proficiency with. `name` is the tool as written; `itemId` is the id of
+   * the record in the items table when it is known (for example `zz_glowsmith-tools`), otherwise null.
+   * Example: `{ kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: { featureId: null, name: "Tool Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("toolProficiency"), name: z.string().min(1).max(80), itemId: z.string().min(1).nullable(), source: FactSource }),
+  /**
+   * "One type of artisan's tools / gaming set / musical instrument of your choice". `count` is how many are picked; `category` which kind.
+   * Example: `{ kind: "toolChoice", count: 1, category: "gamingSet", source: { featureId: null, name: "Tool Proficiencies" } }`.
+   */
+  z.object({
+    kind: z.literal("toolChoice"),
+    count: z.number().int().min(1).max(4),
+    category: z.enum(["artisansTools", "gamingSet", "musicalInstrument"]),
+    source: FactSource,
+  }),
+  /**
+   * Languages of the player's choice: "two languages of your choice" is `{ kind: "languageChoice", count: 2, source: { featureId: null, name: "Languages" } }`.
+   */
+  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), source: FactSource }),
+  taglineFact,
+]);
+export type BackgroundFact = z.infer<typeof BackgroundFact>;
+
 /**
  * The facts recorded for ONE rules record, as separate data pointing at the record by id. This is the shape of one facts file in the
  * private data repo (`data/<book>/facts/<recordId>.json`) and of the JSON in one row of the D1 `facts` table (`data` column).
  * It is never a field on the rules records themselves, and the rules browser does not read it.
  *
  * - `table`: which rules table the record is in; it decides which kind of fact the list may hold.
- * - `recordId`: the id of the class, subclass, species or subspecies record the facts describe.
+ * - `recordId`: the id of the class, subclass, species, subspecies or background record the facts describe.
  * - `documentKey`: the document that record belongs to. Facts are only served alongside a record the caller can see
  *   (the record's document is visible and not masked for them), so this must match the record's own `documentKey`.
  * - `facts`: the facts; a subclass or subrace holds only its own, the parent record holds the parent's.
@@ -157,5 +214,6 @@ export type SpeciesFact = z.infer<typeof SpeciesFact>;
 export const RecordFacts = z.discriminatedUnion("table", [
   z.object({ table: z.literal("classes"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(ClassFact) }),
   z.object({ table: z.literal("species"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpeciesFact) }),
+  z.object({ table: z.literal("backgrounds"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(BackgroundFact) }),
 ]);
 export type RecordFacts = z.infer<typeof RecordFacts>;

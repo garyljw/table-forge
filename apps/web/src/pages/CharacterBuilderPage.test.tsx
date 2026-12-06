@@ -15,6 +15,8 @@ const sp = (id: string, name: string, parent: string | null = null, documentKey 
   parentSpecies: parent ? { id: parent, name: parent } : null,
 });
 
+const bgSummary = (id: string, name: string, documentKey = "phb-2014") => ({ id, documentKey, name });
+
 const OPTIONS = {
   classes: [
     {
@@ -55,9 +57,42 @@ const OPTIONS = {
     { summary: sp("zz_mossling", "Mossling"), facts: null },
     { summary: sp("zz_stranger", "Stranger", null, "zz-other"), facts: null },
   ],
+  backgrounds: [
+    {
+      summary: bgSummary("zz_wayfarer", "Wayfarer"),
+      facts: [
+        { kind: "skillProficiency", skill: "sleightOfHand", source: src("Skill Proficiencies") },
+        { kind: "skillProficiency", skill: "insight", source: src("Skill Proficiencies") },
+        { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: src("Tool Proficiencies") },
+        { kind: "toolChoice", count: 1, category: "gamingSet", source: src("Tool Proficiencies") },
+        { kind: "languageChoice", count: 2, source: src("Languages") },
+        { kind: "tagline", text: "A zz road wanderer." },
+      ],
+    },
+    { summary: bgSummary("zz_hermit", "Hermit"), facts: [{ kind: "languageChoice", count: 1, source: src("Languages") }] },
+    { summary: bgSummary("zz_plain", "Plainfolk"), facts: null },
+    { summary: bgSummary("zz_tagonly", "Tagonly"), facts: [{ kind: "tagline", text: "A zz tag only." }] },
+    { summary: bgSummary("zz_outsider-bg", "Outsider Background", "zz-other"), facts: null },
+  ],
 };
 
+/** A plain in-memory localStorage: Node's own (experimental) one hides jsdom's when no file is configured. */
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+
 beforeEach(() => {
+  vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(OPTIONS))));
 });
 afterEach(() => {
@@ -65,7 +100,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const DRAFT_KEY = "table-forge.builder.draft.v1";
+/** What is stored in the draft, shown like a query string so the checks below can read it. */
+const draftUrl = () => {
+  const raw = localStorage.getItem(DRAFT_KEY);
+  const values = raw ? (JSON.parse(raw) as { values: Record<string, string> }).values : {};
+  const qs = new URLSearchParams(values).toString();
+  return qs === "" ? "/builder" : `/builder?${qs}`;
+};
+
+/** Opens the builder with its draft seeded from the query string (the way a saved draft would be), at a clean address. */
 function renderAt(path: string) {
+  const [pathname, qs = ""] = path.split("?");
+  const values = Object.fromEntries(new URLSearchParams(qs));
+  if (Object.keys(values).length > 0) localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, values }));
+  return renderRaw(pathname!);
+}
+
+/** Opens the builder at exactly this address, with whatever is already in storage. */
+function renderRaw(path: string) {
   const loc = memoryLocation({ path, record: true });
   render(
     <Router hook={loc.hook} searchHook={loc.searchHook}>
@@ -79,8 +132,8 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 const cards = (group: string) => within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio").map((r) => r.closest(".b-card-item")!.textContent ?? "");
 const sheet = () => within(screen.getByRole("region", { name: "Character sheet" }));
 /** The Class / Race header button. Its text is the current pick followed by the label. */
-const pickBtn = (label: "Class" | "Race") => screen.getByRole("button", { name: new RegExp(`${label}$`) });
-const openPick = async (label: "Class" | "Race") => {
+const pickBtn = (label: "Class" | "Race" | "Background") => screen.getByRole("button", { name: new RegExp(`${label}$`) });
+const openPick = async (label: "Class" | "Race" | "Background") => {
   const btn = await screen.findByRole("button", { name: new RegExp(`${label}$`) });
   fireEvent.click(btn);
   return btn;
@@ -96,7 +149,7 @@ describe("character builder", () => {
     expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("false");
     expect(pickBtn("Race").getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByText("Click Class or Race to choose.")).toBeTruthy();
+    expect(screen.getByText("Click Class, Race or Background to choose.")).toBeTruthy();
     expect(screen.getByText(/Not saved yet: saving comes next\./)).toBeTruthy();
     expect(sheet().getByText("Comes with the class.")).toBeTruthy();
   });
@@ -272,7 +325,7 @@ describe("character builder", () => {
     await waitFor(() => expect(pickBtn("Class").textContent).toContain("Choose a class"));
   });
 
-  it("only offers Player's Handbook records, and ignores a URL naming anything else", async () => {
+  it("only offers Player's Handbook records, and ignores a draft naming anything else", async () => {
     renderAt("/builder?name=Ada&class=zz_outsider&race=zz_stranger");
     await openPick("Class");
     await screen.findByRole("radio", { name: "Brawler" });
@@ -286,7 +339,7 @@ describe("character builder", () => {
 
   it("explains when no allowed records are available", async () => {
     const other = OPTIONS.classes.filter((c) => c.summary.documentKey !== "phb-2014");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ classes: other, species: [] }))));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ classes: other, species: [], backgrounds: [] }))));
     renderAt("/builder");
     await screen.findByText(/Character building currently uses the Player's Handbook, which isn't available to you yet/);
   });
@@ -358,7 +411,7 @@ describe("ability scores on the sheet", () => {
     });
 
     it("adds each pick to its box, names the choice, and blocks a third pick until one is unpicked", async () => {
-      const loc = renderAt("/builder?race=zz_drifter");
+      renderAt("/builder?race=zz_drifter");
       await screen.findByLabelText("Character name");
       fireEvent.click(pick("Dexterity"));
       fireEvent.click(pick("Constitution"));
@@ -368,14 +421,14 @@ describe("ability scores on the sheet", () => {
       expect(sheet().getByText("2 of 2 chosen")).toBeTruthy();
       expect((pick("Strength") as HTMLButtonElement).disabled).toBe(true);
       expect((pick("Dexterity") as HTMLButtonElement).disabled).toBe(false);
-      await waitFor(() => expect(loc.history?.at(-1)).toContain("abc=dexterity%2Cconstitution"));
+      await waitFor(() => expect(draftUrl()).toContain("abc=dexterity%2Cconstitution"));
       fireEvent.click(pick("Dexterity"));
       expect(score("DEX")).toBe("8");
       expect((pick("Strength") as HTMLButtonElement).disabled).toBe(false);
       expect(picked()).toEqual(["Constitution"]);
     });
 
-    it("keeps picks across a reload (URL), and ignores excluded, duplicate, unknown and surplus ones", async () => {
+    it("keeps picks across a reload (draft), and ignores excluded, duplicate, unknown and surplus ones", async () => {
       renderAt("/builder?race=zz_drifter&abc=charisma,dexterity,dexterity,sword,strength,wisdom");
       await screen.findByLabelText("Character name");
       expect(picked()).toEqual(["Strength", "Dexterity"]);
@@ -386,20 +439,20 @@ describe("ability scores on the sheet", () => {
     });
 
     it("clears the picks when the race changes, and on Start again", async () => {
-      const loc = renderAt("/builder?race=zz_drifter&abc=dexterity,constitution");
+      renderAt("/builder?race=zz_drifter&abc=dexterity,constitution");
       await screen.findByLabelText("Character name");
       expect(score("DEX")).toBe("9");
       fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
       fireEvent.click(radio("Skyfolk"));
-      await waitFor(() => expect(loc.history?.at(-1)).not.toContain("abc"));
+      await waitFor(() => expect(draftUrl()).not.toContain("abc"));
       fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
       fireEvent.click(radio("Drifter"));
       await waitFor(() => expect(score("DEX")).toBe("8"));
       fireEvent.click(pick("Strength"));
-      await waitFor(() => expect(loc.history?.at(-1)).toContain("abc=strength"));
+      await waitFor(() => expect(draftUrl()).toContain("abc=strength"));
       fireEvent.click(screen.getByRole("button", { name: "Start again" }));
       fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
-      await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+      await waitFor(() => expect(draftUrl()).toBe("/builder"));
     });
 
     it("marks the class's top allowed abilities as suggested, without picking them", async () => {
@@ -460,7 +513,7 @@ describe("character builder review fixes", () => {
     expect(cards("Race: recommended").some((t) => t.includes("Hollow"))).toBe(false);
   });
 
-  it("keeps 'just the race' and 'skip subclass' in the URL, and Clear resets them", async () => {
+  it("keeps 'just the race' and 'skip subclass' in the draft, and Clear resets them", async () => {
     renderAt("/builder?name=Ada&race=zz_rockfolk&subrace=none&class=zz_brawler&subclass=none");
     await screen.findByRole("button", { name: /Rockfolk.*Race$/ });
     expect(pickBtn("Race").textContent).not.toContain("—");
@@ -470,13 +523,13 @@ describe("character builder review fixes", () => {
     renderAt("/builder?name=Ada&race=zz_skyfolk&subrace=none");
     await screen.findByRole("button", { name: /Skyfolk.*Race$/ });
     cleanup();
-    const loc = renderAt("/builder?name=Ada&race=zz_rockfolk");
+    renderAt("/builder?name=Ada&race=zz_rockfolk");
     await openPick("Race");
     fireEvent.click(await screen.findByRole("radio", { name: "Just Rockfolk" }));
-    await waitFor(() => expect(loc.history!.at(-1)).toContain("subrace=none"));
+    await waitFor(() => expect(draftUrl()).toContain("subrace=none"));
     await openPick("Race");
     fireEvent.click(await screen.findByRole("button", { name: "Clear race" }));
-    await waitFor(() => expect(loc.history!.at(-1)).not.toContain("subrace"));
+    await waitFor(() => expect(draftUrl()).not.toContain("subrace"));
   });
 });
 
@@ -529,17 +582,17 @@ describe("main nav", () => {
       expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
     });
     it("asks first, Cancel keeps everything", async () => {
-      const loc = renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_skyfolk");
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_skyfolk");
       fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
       expect(screen.getByText("Clear all choices?")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(screen.queryByText("Clear all choices?")).toBeNull();
-      expect(loc.history?.at(-1) ?? "").toContain("class=zz_brawler");
+      expect(draftUrl()).toContain("class=zz_brawler");
       expect((screen.getByLabelText("Character name") as HTMLInputElement).value).toBe("Ada");
       expect(screen.getByRole("button", { name: "Start again" })).toBeTruthy();
     });
     it("does not write the name back after the debounce", async () => {
-      const loc = renderAt("/builder?name=Ada&class=zz_brawler");
+      renderAt("/builder?name=Ada&class=zz_brawler");
       fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
       vi.useFakeTimers();
       try {
@@ -548,7 +601,7 @@ describe("main nav", () => {
       } finally {
         vi.useRealTimers();
       }
-      expect(loc.history?.at(-1)).toBe("/builder");
+      expect(draftUrl()).toBe("/builder");
       expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
     });
     it("shows the most specific tagline on the sheet", async () => {
@@ -566,16 +619,92 @@ describe("main nav", () => {
       const kids = [...info.children].map((c) => c.className);
       expect(kids.findIndex((c) => c.includes("b-badge"))).toBeLessThan(kids.findIndex((c) => c.includes("b-tagline")));
     });
-    it("Yes clears the URL and the sheet", async () => {
-      const loc = renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_rockfolk&subrace=none");
+    it("Yes clears the draft and the sheet", async () => {
+      renderAt("/builder?name=Ada&class=zz_brawler&subclass=none&race=zz_rockfolk&subrace=none");
       fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
       fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
       const input = (await screen.findByLabelText("Character name")) as HTMLInputElement;
       expect(input.value).toBe("");
-      await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+      await waitFor(() => expect(draftUrl()).toBe("/builder"));
       expect(pickBtn("Class").textContent).toContain("Choose a class");
       expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
     });
+  });
+});
+
+describe("builder draft storage", () => {
+  const stored = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+
+  it("keeps the character across a refresh at a clean address", async () => {
+    const loc = renderRaw("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    fireEvent.change(await screen.findByLabelText("Character name"), { target: { value: "Bob" } });
+    await waitFor(() => expect(stored()?.values).toEqual({ class: "zz_mystic", name: "Bob" }));
+    expect(loc.history?.at(-1) ?? "/builder").toBe("/builder");
+    cleanup();
+    renderRaw("/builder");
+    await screen.findByRole("button", { name: /Mystic.*Class$/ });
+    expect((screen.getByLabelText("Character name") as HTMLInputElement).value).toBe("Bob");
+  });
+
+  it("imports an old link into an empty draft and cleans the address", async () => {
+    const loc = renderRaw("/builder?class=zz_mystic&name=Bob&other=1");
+    await screen.findByRole("button", { name: /Mystic.*Class$/ });
+    await waitFor(() => expect(stored().values).toEqual({ class: "zz_mystic", name: "Bob" }));
+    await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder?other=1"));
+  });
+
+  it("never overwrites an existing draft with an old link, but still cleans the address", async () => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, values: { race: "zz_skyfolk" } }));
+    const loc = renderRaw("/builder?class=zz_mystic&name=Bob");
+    await screen.findByRole("button", { name: /Skyfolk.*Race$/ });
+    expect(pickBtn("Class").textContent).toContain("Choose a class");
+    expect(stored().values).toEqual({ race: "zz_skyfolk" });
+    await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+  });
+
+  it("imports nothing from an empty-valued key", async () => {
+    const loc = renderRaw("/builder?name=");
+    await screen.findByLabelText("Character name");
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+    await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+  });
+
+  it("tells the player when the browser will not keep the draft", async () => {
+    const mem = localStorage;
+    vi.stubGlobal("localStorage", { ...mem, getItem: (k: string) => mem.getItem(k), setItem: () => { throw new Error("full"); } });
+    renderRaw("/builder");
+    await openPick("Class");
+    expect(screen.queryByText(/isn't letting this page keep your character/)).toBeNull();
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    expect(await screen.findByText(/isn't letting this page keep your character/)).toBeTruthy();
+    expect(pickBtn("Class").textContent).toContain("Mystic");
+  });
+
+  it("Start again removes the stored draft, also after a refresh", async () => {
+    renderAt("/builder?name=Ada&class=zz_brawler");
+    fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(localStorage.getItem(DRAFT_KEY)).toBeNull());
+    cleanup();
+    renderRaw("/builder");
+    await screen.findByLabelText("Character name");
+    expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+  });
+
+  it("copes with a corrupt draft", async () => {
+    localStorage.setItem(DRAFT_KEY, "{not json");
+    renderRaw("/builder");
+    expect(await screen.findByLabelText("Character name")).toBeTruthy();
+  });
+
+  it("only stores the builder's keys", async () => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: 1, values: { class: "zz_mystic", evil: "x" } }));
+    renderRaw("/builder");
+    await screen.findByRole("button", { name: /Mystic.*Class$/ });
+    fireEvent.change(screen.getByLabelText("Character name"), { target: { value: "Cy" } });
+    await waitFor(() => expect(stored().values).toEqual({ class: "zz_mystic", name: "Cy" }));
   });
 });
 
@@ -592,7 +721,7 @@ describe("ability score methods", () => {
       return arr;
     }) as never);
   };
-  const lastUrl = (loc: ReturnType<typeof renderAt>) => loc.history!.at(-1)!;
+  const lastUrl = () => draftUrl();
 
   afterEach(() => vi.restoreAllMocks());
 
@@ -606,7 +735,7 @@ describe("ability score methods", () => {
   });
 
   it("point buy steps change score and points, and respect the limits", async () => {
-    const loc = renderAt("/builder");
+    renderAt("/builder");
     await screen.findByLabelText("Character name");
     const up = (n: string) => fireEvent.click(sheet().getByRole("button", { name: `Increase ${n}` }));
     for (let i = 0; i < 7; i++) up("Strength"); // 8 -> 15 costs 9
@@ -622,7 +751,7 @@ describe("ability score methods", () => {
     fireEvent.click(sheet().getByRole("button", { name: "Decrease Constitution" }));
     expect(score("CON")).toBe("14");
     expect(sheet().getByText("Points left:").textContent).toContain("2");
-    await waitFor(() => expect(lastUrl(loc)).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
+    await waitFor(() => expect(lastUrl()).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
   });
 
   it("refuses a step that costs more than what is left", async () => {
@@ -682,7 +811,7 @@ describe("ability score methods", () => {
   });
 
   it("rolls 4d6 drop lowest with the dice shown, then assigns the totals", async () => {
-    const loc = renderAt("/builder");
+    renderAt("/builder");
     await screen.findByLabelText("Character name");
     method("Roll");
     expect(scores().every((s) => s === "—")).toBe(true);
@@ -696,7 +825,7 @@ describe("ability score methods", () => {
     expect(items[0]!.querySelectorAll(".ab-dropped")).toHaveLength(1);
     expect(items[0]!.querySelector(".ab-dropped")!.textContent).toBe("2 (dropped)");
     expect(items[1]!.textContent).toContain("= 3");
-    expect(lastUrl(loc)).toContain("abr=3625.1111");
+    expect(lastUrl()).toContain("abr=3625.1111");
     fireEvent.change(select("Strength"), { target: { value: "0" } });
     expect(score("STR")).toBe("14");
     expect(mod("STR")).toBe("+2");
@@ -725,7 +854,7 @@ describe("ability score methods", () => {
   });
 
   it("manual entry takes whole numbers 1 to 20 and shows a dash for anything else", async () => {
-    const loc = renderAt("/builder");
+    renderAt("/builder");
     await screen.findByLabelText("Character name");
     method("Manual");
     const input = (n: string) => sheet().getByRole("spinbutton", { name: `${n} base score, 1 to 20` }) as HTMLInputElement;
@@ -744,7 +873,7 @@ describe("ability score methods", () => {
     fireEvent.change(input("Wisdom"), { target: { value: "" } });
     expect(score("WIS")).toBe("—");
     fireEvent.change(input("Charisma"), { target: { value: "10" } });
-    expect(lastUrl(loc)).toContain("abn=_%2C_%2C_%2C_%2C_%2C10");
+    expect(lastUrl()).toContain("abn=_%2C_%2C_%2C_%2C_%2C10");
   });
 
   it("adds the race's fixed bonus on top of the chosen base", async () => {
@@ -761,12 +890,12 @@ describe("ability score methods", () => {
   });
 
   it("Start again clears every ability parameter", async () => {
-    const loc = renderAt("/builder?abm=array&abs=15,_,_,_,_,_&abp=9,8,8,8,8,8&abn=10,_,_,_,_,_&abr=1111.2222.3333.4444.5555.6666&abra=0,_,_,_,_,_");
+    renderAt("/builder?abm=array&abs=15,_,_,_,_,_&abp=9,8,8,8,8,8&abn=10,_,_,_,_,_&abr=1111.2222.3333.4444.5555.6666&abra=0,_,_,_,_,_");
     await screen.findByLabelText("Character name");
     expect(score("STR")).toBe("15");
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
-    await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+    await waitFor(() => expect(draftUrl()).toBe("/builder"));
     expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
     expect(sheet().getByText("Points left:").textContent).toContain("27");
   });
@@ -817,11 +946,113 @@ describe("ability score methods", () => {
     expect(opts("Dexterity")).toContain("3 (roll 1)");
   });
 
-  it("restores valid rolls and assignment from the URL", async () => {
+  it("restores valid rolls and assignment from the draft", async () => {
     renderAt("/builder?abm=roll&abr=3625.1111.2222.3333.4444.5555&abra=_,0,_,_,_,5");
     await screen.findByLabelText("Character name");
     expect(score("STR")).toBe("—");
     expect(score("DEX")).toBe("14");
     expect(score("CHA")).toBe("15");
+  });
+});
+
+describe("background", () => {
+  const bgBox = () => within(sheet().getByRole("region", { name: "Background" }));
+  const stored = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+
+  it("opens from the Background box, one picker at a time, with cards showing the tagline and skill chips", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    await screen.findByRole("radio", { name: "Brawler" });
+    const btn = await openPick("Background");
+    await screen.findByRole("radio", { name: "Wayfarer" });
+    expect(screen.queryByRole("radio", { name: "Brawler" })).toBeNull();
+    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("false");
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    const all = cards("Background");
+    expect(all.map((c) => c.replace(/Details.*|A zz.*/, ""))).toHaveLength(4);
+    expect(all[0]).toContain("Hermit");
+    expect(all[1]).toContain("Tagonly");
+    expect(all[2]).toContain("Wayfarer");
+    expect(all[2]).toContain("A zz road wanderer.");
+    expect(all[2]).toContain("Sleight of Hand");
+    expect(all[2]).toContain("Insight");
+    expect(all[3]).toContain("Plainfolk");
+    expect(all[3]).toContain("Details not recorded yet");
+    expect(screen.queryByRole("radio", { name: "Outsider Background" })).toBeNull();
+  });
+
+  it("Escape closes it and returns focus to the button", async () => {
+    renderAt("/builder");
+    const btn = await openPick("Background");
+    fireEvent.keyDown(await screen.findByRole("radio", { name: "Wayfarer" }), { key: "Escape" });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it("picking one fills the box and the sheet from facts only, with sources, and links to the rules", async () => {
+    renderAt("/builder");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
+    expect(document.activeElement).toBe(pickBtn("Background"));
+    expect(pickBtn("Background").textContent).toContain("Wayfarer");
+    expect(sheet().getByRole("link", { name: "Wayfarer" }).getAttribute("href")).toBe("/backgrounds/zz_wayfarer");
+    expect(bgBox().getByText("Sleight of Hand")).toBeTruthy();
+    expect(bgBox().getByText("Insight")).toBeTruthy();
+    expect(bgBox().getByText("Glowsmith's tools")).toBeTruthy();
+    expect(bgBox().getByText("1 gaming set of your choice \u2014 picked later")).toBeTruthy();
+    expect(bgBox().getByText("2 of your choice \u2014 picked later")).toBeTruthy();
+    expect(bgBox().getAllByText("Background: Wayfarer")).toHaveLength(5);
+    expect(sheet().getByText("A zz road wanderer.")).toBeTruthy();
+    await waitFor(() => expect(stored().values).toEqual({ background: "zz_wayfarer" }));
+  });
+
+  it("says so when the background has no recorded facts", async () => {
+    renderAt("/builder?background=zz_plain");
+    await screen.findByRole("button", { name: /Plainfolk.*Background$/ });
+    expect(bgBox().getByText("No facts recorded yet.")).toBeTruthy();
+  });
+
+  it("says nothing is recorded, not that facts are missing, when facts hold only a tagline", async () => {
+    renderAt("/builder?background=zz_tagonly");
+    await screen.findByRole("button", { name: /Tagonly.*Background$/ });
+    expect(bgBox().getByText("No skills, tools or languages recorded.")).toBeTruthy();
+    expect(bgBox().queryByText("No facts recorded yet.")).toBeNull();
+  });
+
+  it("shows a prompt before one is picked", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(bgBox().getByText("Pick a background to see this.")).toBeTruthy();
+  });
+
+  it("keeps the pick across a remount and lets it be cleared", async () => {
+    renderAt("/builder?background=zz_hermit");
+    await screen.findByRole("button", { name: /Hermit.*Background$/ });
+    cleanup();
+    renderRaw("/builder");
+    await screen.findByRole("button", { name: /Hermit.*Background$/ });
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear background" }));
+    await waitFor(() => expect(pickBtn("Background").textContent).toContain("Choose a background"));
+  });
+
+  it("ignores an unknown or out-of-book stored background id", async () => {
+    renderAt("/builder?background=zz_nothing");
+    await screen.findByLabelText("Character name");
+    expect(pickBtn("Background").textContent).toContain("Choose a background");
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?background=zz_outsider-bg");
+    await screen.findByLabelText("Character name");
+    expect(pickBtn("Background").textContent).toContain("Choose a background");
+  });
+
+  it("is cleared by Start again", async () => {
+    renderAt("/builder?background=zz_wayfarer");
+    fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(pickBtn("Background").textContent).toContain("Choose a background"));
+    await waitFor(() => expect(draftUrl()).toBe("/builder"));
   });
 });

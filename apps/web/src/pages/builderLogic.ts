@@ -2,6 +2,8 @@ import {
   ABILITY_ORDER,
   abilityName,
   analyseClassAbilities,
+  backgroundRuleFacts,
+  skillName,
   analyseHowClassFights,
   choiceBonuses,
   rankClassesForRace,
@@ -14,10 +16,11 @@ import {
   type RaceFit,
   type SpeciesIncreases,
 } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
+import type { AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
+export type BackgroundOption = BuilderOptionsResponse["backgrounds"][number];
 
 /** One selectable thing in a list: a record, or a race together with one of its subraces. `fit` is null when it cannot be ranked. */
 export interface Choice {
@@ -37,6 +40,8 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export const BUILDER_DOCUMENTS: readonly string[] = ["phb-2014"];
 const allowed = (r: { summary: { documentKey: string } }) => BUILDER_DOCUMENTS.includes(r.summary.documentKey);
 
+/** The backgrounds the builder offers: those from `BUILDER_DOCUMENTS`, in the order the server sent them. */
+export const allowedBackgrounds = (o: BuilderOptionsResponse) => o.backgrounds.filter(allowed);
 export const baseClasses = (o: BuilderOptionsResponse) => o.classes.filter((c) => c.summary.parentClass === null && allowed(c));
 export const subclassesOf = (o: BuilderOptionsResponse, classId: string) => o.classes.filter((c) => c.summary.parentClass?.id === classId && allowed(c));
 export const baseSpecies = (o: BuilderOptionsResponse) => o.species.filter((s) => s.summary.parentSpecies === null && allowed(s));
@@ -142,7 +147,20 @@ export interface Card {
 }
 
 /** The record's recorded tagline, or undefined (so the card shows nothing). */
-const tagOf = (o: { facts: readonly (ClassFact | SpeciesFact)[] | null }): string | undefined => taglineOf(o.facts) ?? undefined;
+const tagOf = (o: { facts: readonly (ClassFact | SpeciesFact | BackgroundFact)[] | null }): string | undefined => taglineOf(o.facts) ?? undefined;
+
+/** Short chips for a background: its fixed skills, from recorded facts only. Empty when nothing is recorded. */
+export function backgroundChips(bg: BackgroundOption): string[] {
+  return backgroundRuleFacts(bg.facts).flatMap((f) => (f.kind === "skillProficiency" ? [skillName(f.skill)] : []));
+}
+
+/** The background cards: records with facts first, then those without ("Details not recorded yet"), each group by name. No ranking. */
+export function backgroundCards(o: BuilderOptionsResponse): Card[] {
+  const cards = allowedBackgrounds(o)
+    .sort((a, b) => byName(a.summary, b.summary))
+    .map((b): Card => ({ key: b.summary.id, name: b.summary.name, chips: backgroundChips(b), fit: null, noFacts: b.facts === null, primary: b.summary.id, secondary: null, tagline: tagOf(b) }));
+  return plainOrdered(cards);
+}
 
 export function splitRecommended(cards: Card[]): { recommended: Card[]; others: Card[] } {
   const recommended = cards.filter((c) => c.fit && c.fit.tier !== "none");

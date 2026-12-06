@@ -1,11 +1,12 @@
-import { abilityName, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
-import { classFighting, classRanking, type ClassOption, type SpeciesOption } from "../builderLogic.js";
+import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { classFighting, classRanking, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 
 export function SheetBody({
+  background,
   race,
   subrace,
   cls,
@@ -17,6 +18,7 @@ export function SheetBody({
   picks,
   onAbilities,
 }: {
+  background: BackgroundOption | null;
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
   cls: ClassOption | null;
@@ -35,6 +37,10 @@ export function SheetBody({
     {
       role: "race",
       text: (subrace ? taglineOf(subrace.facts) : null) ?? (race ? taglineOf(race.facts) : null),
+    },
+    {
+      role: "background",
+      text: background ? taglineOf(background.facts) : null,
     },
     {
       role: "class",
@@ -162,9 +168,66 @@ export function SheetBody({
               </>
             )}
           </Box>
+          <BackgroundBox background={background} />
         </div>
       </div>
     </>
+  );
+}
+
+/** The Background box: skills, tools and languages from the background's recorded facts only, each saying where it came from. */
+function BackgroundBox({ background }: { background: BackgroundOption | null }) {
+  const lines = background && background.facts !== null ? backgroundSheetLines(background.facts) : null;
+  const groups = lines
+    ? ([
+        ["Skills", lines.skills],
+        ["Tools", lines.tools],
+        ["Languages", lines.languages],
+      ] as const).filter(([, l]) => l.length > 0)
+    : [];
+  const name = background?.summary.name ?? "";
+  return (
+    <Box
+      title="Background"
+      why={
+        lines && groups.length > 0 ? (
+          <>
+            <Meaning meaning="What your background gives you. Choices are picked later, when the sheet can record them." from={name} />
+            <ul>
+              {groups.flatMap(([title, list]) =>
+                list.map((l, i) => (
+                  <li key={`${title}-${i}`}>
+                    {title}: {l.text} <span className="b-quiet">({l.from})</span>
+                  </li>
+                )),
+              )}
+            </ul>
+          </>
+        ) : undefined
+      }
+    >
+      {!background ? (
+        <Prompt>Pick a background to see this.</Prompt>
+      ) : lines === null || groups.length === 0 ? (
+        <>
+          {name}
+          <p className="b-quiet">{lines === null ? "No facts recorded yet." : "No skills, tools or languages recorded."}</p>
+        </>
+      ) : (
+        groups.map(([title, list]) => (
+          <div key={title} className="sheet-bg-group">
+            <h3 className="b-step-title">{title}</h3>
+            <ul>
+              {list.map((l, i) => (
+                <li key={i}>
+                  {l.text} <span className="b-quiet">Background: {name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+    </Box>
   );
 }
 

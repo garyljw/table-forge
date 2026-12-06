@@ -1,4 +1,4 @@
-import { BuilderOptionsResponse, ClassFact, RecordFacts, SpeciesFact } from "@table-forge/shared";
+import { BackgroundFact, BuilderOptionsResponse, ClassFact, RecordFacts, SpeciesFact } from "@table-forge/shared";
 import { Hono } from "hono";
 import { documentScopeFor } from "../auth/permissions.js";
 import type { AppEnv } from "../env.js";
@@ -14,7 +14,7 @@ builderRoutes.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
 });
 
-type Table = "classes" | "species";
+type Table = "classes" | "species" | "backgrounds";
 
 /**
  * Every record of `table` the caller can see (visibility AND whole-book masking, the same rule as the rules lists), by name,
@@ -36,7 +36,7 @@ async function selectVisible<Row>(db: D1Database, scope: DocumentScope, table: T
 }
 
 /** The stored facts for a record, or null when absent or malformed (never an error). Must be for `table` and `recordId`. */
-function parseFacts<F extends ClassFact | SpeciesFact>(raw: string | null, table: Table, recordId: string): F[] | null {
+function parseFacts<F extends ClassFact | SpeciesFact | BackgroundFact>(raw: string | null, table: Table, recordId: string): F[] | null {
   if (raw === null) return null;
   try {
     const parsed = RecordFacts.safeParse(JSON.parse(raw));
@@ -50,6 +50,7 @@ builderRoutes.get("/options", async (c) => {
   const scope = documentScopeFor(c.get("identity"));
   const classRows = await selectVisible<ClassRow & { data_saving_throws: string | null }>(c.env.DB, scope, "classes", CLASS_COLUMNS, "json_extract(t.data, '$.savingThrows') AS data_saving_throws,");
   const speciesRows = await selectVisible<SpeciesRow>(c.env.DB, scope, "species", SPECIES_COLUMNS, "");
+  const backgroundRows = await selectVisible<{ id: string; document_key: string; name: string }>(c.env.DB, scope, "backgrounds", "t.id, t.document_key, t.name", "");
   const classSummaryList = await classSummaries(c.env.DB, scope, classRows);
   const speciesSummaryList = await speciesSummaries(c.env.DB, scope, speciesRows);
   const body = {
@@ -59,6 +60,10 @@ builderRoutes.get("/options", async (c) => {
       facts: parseFacts<ClassFact>(r.facts_data, "classes", r.id),
     })),
     species: speciesRows.map((r, i) => ({ summary: speciesSummaryList[i], facts: parseFacts<SpeciesFact>(r.facts_data, "species", r.id) })),
+    backgrounds: backgroundRows.map((r) => ({
+      summary: { id: r.id, documentKey: r.document_key, name: r.name },
+      facts: parseFacts<BackgroundFact>(r.facts_data, "backgrounds", r.id),
+    })),
   };
   return c.json(BuilderOptionsResponse.parse(body));
 });
