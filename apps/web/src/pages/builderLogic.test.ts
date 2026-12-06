@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { classChips, raceChips, splitRecommended, type Card, type ClassOption } from "./builderLogic.js";
+import { classChips, raceChips, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import type { SpeciesIncreases } from "@table-forge/core";
+import type { AbilityKey } from "@table-forge/shared";
 
 const card = (name: string, extra: Partial<Card> = {}): Card => ({ key: name, name, chips: [], fit: null, noFacts: false, primary: name, secondary: null, ...extra });
 const fit = (tier: "strong" | "none") => ({ score: 1, tier, flexible: false, reasons: [] });
@@ -21,5 +23,28 @@ describe("builder chips and grouping", () => {
     const { recommended, others } = splitRecommended([card("a", { noFacts: true }), card("b", { fit: fit("none") }), card("c", { fit: fit("strong") })]);
     expect(recommended.map((c) => c.name)).toEqual(["c"]);
     expect(others.map((c) => c.name)).toEqual(["b", "a"]);
+  });
+});
+
+describe("ability totals", () => {
+  const inc = (fixed: { ability: AbilityKey; amount: number }[]): SpeciesIncreases => ({ fixed: fixed.map((f) => ({ ...f, sources: [] })), choices: [] });
+  it("starts every ability at 8 with modifier -1, in sheet order", () => {
+    const t = abilityTotals(null);
+    expect(t.map((x) => x.ability)).toEqual(["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"]);
+    expect(t.every((x) => x.total === 8 && x.bonus === 0 && x.modifier === -1)).toBe(true);
+  });
+  it("adds only the fixed increases", () => {
+    const t = abilityTotals({ fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [{ amount: 1, count: 2, excludes: [], source: { featureId: null, name: "x" } }] } as unknown as SpeciesIncreases);
+    expect(t[0]).toMatchObject({ total: 10, bonus: 2, modifier: 0 });
+    expect(t[1]).toMatchObject({ total: 8, bonus: 0 });
+  });
+  it("sums increases to the same ability", () => {
+    const t = abilityTotals(inc([{ ability: "dexterity", amount: 2 }, { ability: "dexterity", amount: 1 }]));
+    expect(t[1]).toMatchObject({ total: 11, bonus: 3, modifier: 0 });
+  });
+  it("formats modifiers with a plus or a true minus", () => {
+    expect(formatModifier(0)).toBe("+0");
+    expect(formatModifier(2)).toBe("+2");
+    expect(formatModifier(-1)).toBe("−1");
   });
 });
