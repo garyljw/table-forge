@@ -15,3 +15,4 @@ export {
   type FitTier,
   type RaceFit,
 } from "./species.js";
+export * from "./abilityScores.js";

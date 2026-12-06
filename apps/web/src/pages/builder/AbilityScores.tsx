@@ -1,23 +1,33 @@
 import { useId } from "react";
 import { ABILITY_ORDER, abilityName, speciesAbilityIncreases, type SpeciesIncreases } from "@table-forge/core";
 import { abilityAbbr, abilityTotals, formatModifier, type SpeciesOption } from "../builderLogic.js";
+import type { ParamPatch } from "../../hooks/useQueryParams.js";
+import { baseScores, DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
+import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
 import { Meaning, Prompt } from "./parts.js";
 import { Why } from "./Why.js";
 
-/** The six ability boxes. Base 8 plus the race's recorded fixed increases; free choices are only mentioned. */
+/**
+ * The six ability boxes. The base score comes from the chosen method (point buy unless changed), plus the
+ * race's recorded fixed increases; free choices are only mentioned. Without `onChange` the method controls are hidden.
+ */
 export function AbilityScores({
   race,
   subrace,
   increases,
   subracePending = false,
+  scores = DEFAULT_ABILITY_STATE,
+  onChange,
 }: {
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
   increases: SpeciesIncreases | null;
   subracePending?: boolean;
+  scores?: AbilityState;
+  onChange?: (patch: ParamPatch) => void;
 }) {
   const headId = useId();
-  const totals = abilityTotals(increases);
+  const totals = abilityTotals(baseScores(scores), increases);
   const own = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
   /** Each recorded fixed increase with the record (race or subrace) it came from. */
   const fixedByOwner = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount, sources: f.sources })));
@@ -28,16 +38,18 @@ export function AbilityScores({
       <h2 id={headId} className="b-sr">
         Ability scores
       </h2>
+      {onChange && <AbilityMethodPanel state={scores} onChange={onChange} />}
       <ul className="ab-list">
-        {totals.map((t) => (
+        {totals.map((t, i) => (
           <li key={t.ability} className="ab-box">
             <span className="ab-abbr" aria-hidden="true">
               {abilityAbbr(t.ability).toUpperCase()}
             </span>
             <span className="b-sr">{abilityName(t.ability)}</span>
-            <span className="ab-mod">{formatModifier(t.modifier)}</span>
-            <span className="ab-score">{t.total}</span>
-            {t.bonus !== 0 && (
+            <span className="ab-mod">{t.modifier === null ? "\u2014" : formatModifier(t.modifier)}</span>
+            <span className="ab-score">{t.total ?? "\u2014"}</span>
+            {onChange && <AbilityControl state={scores} index={i} onChange={onChange} />}
+            {t.bonus !== 0 && t.base !== null && (
               <span className="ab-note">
                 {t.base}
                 {fixedByOwner
@@ -62,7 +74,7 @@ export function AbilityScores({
           <Prompt>Race bonuses appear once you pick a race that has them recorded.</Prompt>
         ) : (
           <>
-            <Meaning meaning="Every score starts at 8. The race's fixed increases are added to it. Choices are made later." from="the race you picked" />
+            <Meaning meaning="Each score starts from the method you chose above; race bonuses are added on top. Choices are made later." from="the race you picked" />
             <ul>
               {[...fixedByOwner]
                 .sort((a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability))
