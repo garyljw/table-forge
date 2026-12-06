@@ -66,8 +66,8 @@ export function AbilityScores({
             <ul>
               {[...fixedByOwner]
                 .sort((a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability))
-                .map((f) => (
-                  <li key={`${f.owner}-${f.ability}`}>
+                .map((f, i) => (
+                  <li key={`${f.owner}-${f.ability}-${i}`}>
                     <strong>
                       {formatModifier(f.amount)} {abilityName(f.ability)}
                     </strong>

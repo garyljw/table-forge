@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { Link } from "wouter";
 import {
   getArmor,
   getBackground,
@@ -26,22 +25,19 @@ import { ItemSetView, ItemView } from "../components/ItemViews.js";
 import { RuleChapterView } from "../components/RulebookViews.js";
 import { RuleSectionView } from "../components/RuleSectionView.js";
 import { RollTableView } from "../components/RollTableView.js";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 import { useApi, type ApiState } from "../hooks/useApi.js";
 
-function DetailFrame<T>({
+function DetailFrame<T extends { data: { name: string } }>({
   state,
-  back,
   render,
 }: {
   state: ApiState<T>;
-  back: { href: string; label: string };
   render: (data: T) => React.ReactNode;
 }) {
+  usePageTitle(state.status === "ok" ? state.data.data.name : null);
   return (
     <section>
-      <p className="back">
-        <Link href={back.href}>‹ {back.label}</Link>
-      </p>
       {state.status === "loading" && <Loading />}
       {state.status === "error" && <ErrorNote message={state.notFound ? "That entry does not exist." : state.message} />}
       {state.status === "ok" && render(state.data)}
@@ -49,12 +45,13 @@ function DetailFrame<T>({
   );
 }
 
+export { DetailFrame };
+
 export function SpellDetailPage({ id }: { id: string }) {
   const state = useApi((s) => getSpell(id, s), id);
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/spells", label: "All spells" }}
       render={(r) => (
         <>
           <SpellCard spell={r.data} />
@@ -70,7 +67,6 @@ export function MonsterDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/monsters", label: "All monsters" }}
       render={(r) => (
         <>
           <StatBlock monster={r.data} />
@@ -86,7 +82,6 @@ export function ClassDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/classes", label: "All classes" }}
       render={(r) => (
         <>
           <ClassView detail={r} />
@@ -103,7 +98,6 @@ export function SpeciesDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/races", label: "All races" }}
       render={(r) => (
         <>
           <SpeciesView detail={r} />
@@ -119,7 +113,6 @@ export function BackgroundDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/backgrounds", label: "All backgrounds" }}
       render={(r) => (
         <>
           <BackgroundView background={r.data} />
@@ -135,7 +128,6 @@ export function FeatDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/feats", label: "All feats" }}
       render={(r) => (
         <>
           <FeatView feat={r.data} />
@@ -151,7 +143,6 @@ export function WeaponDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/equipment", label: "All equipment" }}
       render={(r) => (
         <>
           <WeaponView weapon={r.data} />
@@ -167,7 +158,6 @@ export function ArmorDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/equipment?tab=armor", label: "All equipment" }}
       render={(r) => (
         <>
           <ArmorView armor={r.data} />
@@ -183,7 +173,6 @@ export function MagicItemDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/magic-items", label: "All magic items" }}
       render={(r) => (
         <>
           <MagicItemView item={r.data} />
@@ -199,7 +188,6 @@ export function RollTableDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/roll-tables", label: "All roll tables" }}
       render={(r) => (
         <>
           <RollTableView table={r.data} />
@@ -215,7 +203,6 @@ export function RuleSectionDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/rules", label: "All rules sections" }}
       render={(r) => (
         <>
           <RuleSectionView section={r.data} />
@@ -231,7 +218,6 @@ export function ItemDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/equipment?tab=gear", label: "All gear" }}
       render={(r) => (
         <>
           <ItemView item={r.data} />
@@ -247,7 +233,6 @@ export function ItemSetDetailPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/equipment?tab=packs", label: "All packs and sets" }}
       render={(r) => (
         <>
           <ItemSetView set={r.data} />
@@ -283,7 +268,6 @@ export function RuleChapterPage({ id }: { id: string }) {
   return (
     <DetailFrame
       state={state}
-      back={{ href: "/rulebook", label: "All chapters" }}
       render={(r) => (
         <>
           <RuleChapterView detail={r} />

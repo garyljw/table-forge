@@ -134,8 +134,18 @@ main { flex: 1; width: 100%; max-width: 920px; margin: 0 auto; padding: 0.5rem 1
 
 .state { padding: 1rem; color: var(--muted); }
 .state-error { color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; }
-.back { margin: 0.25rem 0; }
-.back a { display: inline-flex; align-items: center; min-height: 44px; }
+.crumbs { margin: 0.25rem 0 0.5rem; }
+.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; font-size: 0.9rem; color: var(--muted, inherit); }
+.crumbs li { display: inline-flex; align-items: center; }
+.crumbs li + li::before { content: "\203A"; margin: 0 6px; opacity: 0.6; }
+.crumbs a, .crumbs .crumb-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; }
+.crumbs [aria-current="page"] { font-weight: 600; color: var(--text); }
+.crumbs .crumb-gap { display: none; }
+.crumbs .crumb-more { border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; min-width: 44px; justify-content: center; }
+@media (max-width: 600px) {
+  .crumbs.collapsed .crumb-mid { display: none; }
+  .crumbs.collapsed .crumb-gap { display: inline-flex; }
+}
 
 .cards { list-style: none; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .tile { display: flex; flex-direction: column; gap: 2px; min-height: 72px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); text-decoration: none; color: var(--text); }
