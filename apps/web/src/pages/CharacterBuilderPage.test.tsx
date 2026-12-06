@@ -645,10 +645,28 @@ describe("ability score methods", () => {
     expect(score("STR")).toBe("15");
     expect(score("DEX")).toBe("14");
     expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+    // 15 is Strength's, so Dexterity no longer offers it; free it first.
+    fireEvent.change(select("Strength"), { target: { value: "" } });
     fireEvent.change(select("Dexterity"), { target: { value: "15" } });
     expect(score("DEX")).toBe("15");
-    expect(score("STR")).toBe("14");
-    expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+    expect(score("STR")).toBe("—");
+  });
+
+  it("standard array: hides values taken by another ability and offers them again when freed", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Standard array");
+    const values = (label: string) =>
+      Array.from((select(label) as HTMLSelectElement).options).map((o) => o.value);
+    fireEvent.change(select("Strength"), { target: { value: "15" } });
+    expect(values("Strength")).toContain("15");
+    expect((select("Strength") as HTMLSelectElement).value).toBe("15");
+    for (const n of ["Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]) {
+      expect(values(n)).not.toContain("15");
+      expect(values(n)).toContain("14");
+    }
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(values("Dexterity")).toContain("15");
   });
 
   it("each method keeps its own values when switching back and forth", async () => {
