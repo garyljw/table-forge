@@ -1,6 +1,6 @@
 import type { AbilityKey, ClassFact, SpeciesFact } from "@table-forge/shared";
 import { describe, expect, it } from "vitest";
-import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, subclassChoiceLevel, taglineOf, classRuleFacts, speciesRuleFacts } from "./index.js";
+import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, validateChoicePicks, choiceBonuses, parseChoicePicks, encodeChoicePicks, type IncreaseChoice, subclassChoiceLevel, taglineOf, classRuleFacts, speciesRuleFacts } from "./index.js";
 
 const src = (name = "Thing") => ({ featureId: null, name });
 type Distribute<T> = T extends unknown ? Omit<T, "level" | "source"> & { level?: number } : never;
@@ -332,5 +332,43 @@ describe("taglines", () => {
   it("a tagline does not change race increases", () => {
     const inc = { kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src() } as const;
     expect(speciesAbilityIncreases([inc, tag])).toEqual(speciesAbilityIncreases([inc]));
+  });
+});
+
+describe("free-choice increase picks", () => {
+  const choice = (count: number, excludes: AbilityKey[] = [], name = "Pick"): IncreaseChoice => ({ count, amount: 1, excludes, source: src(name) });
+  it("keeps valid picks in order", () => {
+    expect(validateChoicePicks([choice(2)], [["dexterity", "strength"]])).toEqual([["dexterity", "strength"]]);
+  });
+  it("drops excluded, duplicate and unknown abilities", () => {
+    expect(validateChoicePicks([choice(3, ["charisma"])], [["charisma", "dexterity", "dexterity", "luck", "wisdom"]])).toEqual([["dexterity", "wisdom"]]);
+  });
+  it("drops surplus picks beyond count, counting only valid ones", () => {
+    expect(validateChoicePicks([choice(2)], [["strength", "dexterity", "wisdom"]])).toEqual([["strength", "dexterity"]]);
+    expect(validateChoicePicks([choice(1, ["strength"])], [["strength", "dexterity", "wisdom"]])).toEqual([["dexterity"]]);
+  });
+  it("handles several choice groups, missing groups and empty picks", () => {
+    const cs = [choice(1, [], "A"), choice(1, ["wisdom"], "B")];
+    expect(validateChoicePicks(cs, [["strength"], ["wisdom"]])).toEqual([["strength"], []]);
+    expect(validateChoicePicks(cs, [["strength"]])).toEqual([["strength"], []]);
+    expect(validateChoicePicks(cs, [])).toEqual([[], []]);
+    expect(validateChoicePicks([], [["strength"]])).toEqual([]);
+  });
+  it("turns valid picks into bonuses with their source", () => {
+    const cs = [choice(2, ["charisma"], "A"), choice(1, [], "B")];
+    expect(choiceBonuses(cs, [["dexterity", "charisma"], ["dexterity"]])).toEqual([
+      { ability: "dexterity", amount: 1, choiceIndex: 0, source: src("A") },
+      { ability: "dexterity", amount: 1, choiceIndex: 1, source: src("B") },
+    ]);
+    expect(choiceBonuses(cs, [])).toEqual([]);
+  });
+  it("parses and encodes the URL form", () => {
+    expect(parseChoicePicks(null)).toEqual([]);
+    expect(parseChoicePicks("")).toEqual([]);
+    expect(parseChoicePicks("dexterity,constitution;strength")).toEqual([["dexterity", "constitution"], ["strength"]]);
+    expect(encodeChoicePicks([["dexterity", "constitution"], ["strength"]])).toBe("dexterity,constitution;strength");
+    expect(encodeChoicePicks([[], []])).toBeUndefined();
+    expect(encodeChoicePicks([])).toBeUndefined();
+    expect(encodeChoicePicks([[], ["strength"]])).toBe(";strength");
   });
 });

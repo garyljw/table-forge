@@ -343,14 +343,77 @@ describe("ability scores on the sheet", () => {
     expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
   });
 
-  it("does not apply free-choice increases, but mentions them", async () => {
-    renderAt("/builder?race=zz_drifter");
-    await screen.findByLabelText("Character name");
-    for (const a of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) expect(score(a)).toBe("8");
-    expect(sheet().getByText("+1 to 2 abilities of your choice: chosen later")).toBeTruthy();
-    fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
-    expect(sheet().getByText(/of your choice \(not Charisma\)/)).toBeTruthy();
-    expect(sheet().getByText(/You choose these later/)).toBeTruthy();
+  describe("free-choice increases", () => {
+    const pick = (name: string) => sheet().getByRole("button", { name: new RegExp(`^${name}`) });
+    const picked = () => ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"].filter((n) => pick(n).getAttribute("aria-pressed") === "true");
+
+    it("shows a chooser with the excluded ability disabled, and applies nothing until picked", async () => {
+      renderAt("/builder?race=zz_drifter");
+      await screen.findByLabelText("Character name");
+      for (const a of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) expect(score(a)).toBe("8");
+      expect(sheet().getByText("Drifter: choose 2 different abilities for +1 (not Charisma)")).toBeTruthy();
+      expect(sheet().getByText("0 of 2 chosen")).toBeTruthy();
+      expect((pick("Charisma") as HTMLButtonElement).disabled).toBe(true);
+      expect((pick("Strength") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("adds each pick to its box, names the choice, and blocks a third pick until one is unpicked", async () => {
+      const loc = renderAt("/builder?race=zz_drifter");
+      await screen.findByLabelText("Character name");
+      fireEvent.click(pick("Dexterity"));
+      fireEvent.click(pick("Constitution"));
+      expect(score("DEX")).toBe("9");
+      expect(score("CON")).toBe("9");
+      expect(box("DEX").textContent).toContain("8 + 1 Drifter (your choice)");
+      expect(sheet().getByText("2 of 2 chosen")).toBeTruthy();
+      expect((pick("Strength") as HTMLButtonElement).disabled).toBe(true);
+      expect((pick("Dexterity") as HTMLButtonElement).disabled).toBe(false);
+      await waitFor(() => expect(loc.history?.at(-1)).toContain("abc=dexterity%2Cconstitution"));
+      fireEvent.click(pick("Dexterity"));
+      expect(score("DEX")).toBe("8");
+      expect((pick("Strength") as HTMLButtonElement).disabled).toBe(false);
+      expect(picked()).toEqual(["Constitution"]);
+    });
+
+    it("keeps picks across a reload (URL), and ignores excluded, duplicate, unknown and surplus ones", async () => {
+      renderAt("/builder?race=zz_drifter&abc=charisma,dexterity,dexterity,sword,strength,wisdom");
+      await screen.findByLabelText("Character name");
+      expect(picked()).toEqual(["Strength", "Dexterity"]);
+      expect(score("DEX")).toBe("9");
+      expect(score("STR")).toBe("9");
+      expect(score("CHA")).toBe("8");
+      expect(score("WIS")).toBe("8");
+    });
+
+    it("clears the picks when the race changes, and on Start again", async () => {
+      const loc = renderAt("/builder?race=zz_drifter&abc=dexterity,constitution");
+      await screen.findByLabelText("Character name");
+      expect(score("DEX")).toBe("9");
+      fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
+      fireEvent.click(radio("Skyfolk"));
+      await waitFor(() => expect(loc.history?.at(-1)).not.toContain("abc"));
+      fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
+      fireEvent.click(radio("Drifter"));
+      await waitFor(() => expect(score("DEX")).toBe("8"));
+      fireEvent.click(pick("Strength"));
+      await waitFor(() => expect(loc.history?.at(-1)).toContain("abc=strength"));
+      fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+      await waitFor(() => expect(loc.history?.at(-1)).toBe("/builder"));
+    });
+
+    it("marks the class's top allowed abilities as suggested, without picking them", async () => {
+      renderAt("/builder?race=zz_drifter&class=zz_brawler");
+      await screen.findByLabelText("Character name");
+      expect(sheet().getByRole("button", { name: "Strength, suggested for your class" }).getAttribute("aria-pressed")).toBe("false");
+      expect(picked()).toEqual([]);
+    });
+
+    it("shows no chooser for a race without free choices", async () => {
+      renderAt("/builder?race=zz_rockfolk");
+      await screen.findByLabelText("Character name");
+      expect(sheet().queryByRole("group", { name: /choose/ })).toBeNull();
+    });
   });
 
   it("shows a negative fixed increase with proper signs (rendered directly: the data schema only allows +1 and +2 today)", () => {
@@ -582,10 +645,28 @@ describe("ability score methods", () => {
     expect(score("STR")).toBe("15");
     expect(score("DEX")).toBe("14");
     expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+    // 15 is Strength's, so Dexterity no longer offers it; free it first.
+    fireEvent.change(select("Strength"), { target: { value: "" } });
     fireEvent.change(select("Dexterity"), { target: { value: "15" } });
     expect(score("DEX")).toBe("15");
-    expect(score("STR")).toBe("14");
-    expect(sheet().getByText("Not assigned yet: 13, 12, 10, 8")).toBeTruthy();
+    expect(score("STR")).toBe("—");
+  });
+
+  it("standard array: hides values taken by another ability and offers them again when freed", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    method("Standard array");
+    const values = (label: string) =>
+      Array.from((select(label) as HTMLSelectElement).options).map((o) => o.value);
+    fireEvent.change(select("Strength"), { target: { value: "15" } });
+    expect(values("Strength")).toContain("15");
+    expect((select("Strength") as HTMLSelectElement).value).toBe("15");
+    for (const n of ["Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]) {
+      expect(values(n)).not.toContain("15");
+      expect(values(n)).toContain("14");
+    }
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(values("Dexterity")).toContain("15");
   });
 
   it("each method keeps its own values when switching back and forth", async () => {
@@ -619,9 +700,11 @@ describe("ability score methods", () => {
     fireEvent.change(select("Strength"), { target: { value: "0" } });
     expect(score("STR")).toBe("14");
     expect(mod("STR")).toBe("+2");
+    // Roll 1 is taken by Strength, so Dexterity can no longer pick it until Strength lets go.
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(score("STR")).toBe("—");
     fireEvent.change(select("Dexterity"), { target: { value: "0" } });
     expect(score("DEX")).toBe("14");
-    expect(score("STR")).toBe("—");
   });
 
   it("asks before rolling again, and rerolling clears the assignment", async () => {
@@ -714,6 +797,24 @@ describe("ability score methods", () => {
     renderAt(`/builder?${qs}`);
     await screen.findByLabelText("Character name");
     expect(scores().every((s) => s === "—")).toBe(true);
+  });
+
+  it("offers each roll only to one ability, by roll index", async () => {
+    renderAt("/builder?abm=roll&abr=1111.1111.2222.3333.4444.5555");
+    await screen.findByLabelText("Character name");
+    const opts = (n: string) => Array.from((select(n) as HTMLSelectElement).options).map((o) => o.textContent);
+    // Rolls 1 and 2 share a total, and both are offered to everyone at first.
+    expect(opts("Dexterity")).toContain("3 (roll 1)");
+    expect(opts("Dexterity")).toContain("3 (roll 2)");
+    fireEvent.change(select("Strength"), { target: { value: "0" } });
+    for (const n of ["Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]) {
+      expect(opts(n)).not.toContain("3 (roll 1)");
+      expect(opts(n)).toContain("3 (roll 2)");
+    }
+    expect(opts("Strength")).toContain("3 (roll 1)");
+    expect((select("Strength") as HTMLSelectElement).value).toBe("0");
+    fireEvent.change(select("Strength"), { target: { value: "" } });
+    expect(opts("Dexterity")).toContain("3 (roll 1)");
   });
 
   it("restores valid rolls and assignment from the URL", async () => {

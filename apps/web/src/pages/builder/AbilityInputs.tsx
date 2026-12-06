@@ -286,11 +286,14 @@ export function AbilityControl({
           }
         >
           <option value="">{"—"}</option>
-          {STANDARD_ARRAY.map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
+          {STANDARD_ARRAY.map((v) =>
+            // Offer only values not taken by another ability (the values are all distinct).
+            state.standardArray.some((a, j) => j !== index && a === v) ? null : (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ),
+          )}
         </select>
       );
     case "roll": {
@@ -314,11 +317,14 @@ export function AbilityControl({
           }
         >
           <option value="">{"—"}</option>
-          {rolls.map((r, i) => (
-            <option key={i} value={i}>
-              {`${r.total} (roll ${i + 1})`}
-            </option>
-          ))}
+          {rolls.map((r, i) =>
+            // Offer only rolls not taken by another ability (by roll index: two rolls can share a total).
+            state.rollAssign.some((a, j) => j !== index && a === i) ? null : (
+              <option key={i} value={i}>
+                {`${r.total} (roll ${i + 1})`}
+              </option>
+            ),
+          )}
         </select>
       );
     }
