@@ -796,6 +796,24 @@ describe("ability score methods", () => {
     await waitFor(() => expect(lastUrl()).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
   });
 
+  it("lays the six ability controls out in one row, name before control, for every method", async () => {
+    mockDice([6, 5, 4, 3]);
+    renderAt("/builder");
+    await openAbilities();
+    for (const m of ["Point buy", "Standard array", "Roll", "Manual"]) {
+      method(m);
+      if (m === "Roll") fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+      if (m === "Roll") expect(document.querySelectorAll(".ab-rolls .ab-roll")).toHaveLength(6);
+      const list = document.querySelector(".sheet-select .ab-rows")!;
+      expect(list.children).toHaveLength(6);
+      for (const item of Array.from(list.children)) {
+        const name = item.querySelector(".ab-row-name")!;
+        const ctl = item.querySelector(".ab-ctl")!;
+        expect(name.compareDocumentPosition(ctl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+  });
+
   it("refuses a step that costs more than what is left", async () => {
     renderAt("/builder?abp=15,15,14,9,8,8");
     await openAbilities();
