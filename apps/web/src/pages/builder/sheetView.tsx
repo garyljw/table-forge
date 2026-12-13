@@ -19,7 +19,7 @@ export const SheetViewContext = createContext<SheetView>(NO_VIEW);
 /** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change, outlined when explained. */
 export function useEntryView(e: SheetEntry | undefined) {
   const v = useContext(SheetViewContext);
-  if (!e) return { className: "", was: null as string | null, isNewTag: () => false, explain: () => {} };
+  if (!e) return { className: "", explained: false, was: null as string | null, isNewTag: () => false, explain: () => {} };
   const before = v.committed?.[e.key];
   const changed = v.previewing && v.committed !== null && (before?.text ?? NONE) !== e.text;
   const glow = v.glow.get(e.key);
@@ -27,6 +27,7 @@ export function useEntryView(e: SheetEntry | undefined) {
   const had = new Set((before?.tags ?? []).map((t) => `${t.step}:${t.text}`));
   return {
     className,
+    explained: v.explainKey === e.key,
     was: changed ? (before?.text ?? NONE) : null,
     isNewTag: (t: SourceTag) => v.previewing && v.committed !== null && !had.has(`${t.step}:${t.text}`),
     explain: () => v.onExplain(e.key),

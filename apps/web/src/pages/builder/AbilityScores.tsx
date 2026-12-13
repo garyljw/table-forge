@@ -84,53 +84,77 @@ export function AbilityScores({
     else next[i] = [...group, ability];
     return { abc: encodeChoicePicks(next) };
   };
+  const why = (
+    <Why about="about ability bonuses">
+      {!race || !increases ? (
+        <Prompt>Race bonuses appear once you pick a race that has them recorded.</Prompt>
+      ) : (
+        <>
+          <Meaning meaning="Each score starts from the method you chose above; race bonuses are added on top, including any free choices you make." from="the race you picked" />
+          <ul>
+            {[...fixedByOwner]
+              .sort((a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability))
+              .map((f, i) => (
+                <li key={`${f.owner}-${f.ability}-${i}`}>
+                  <strong>
+                    {formatModifier(f.amount)} {abilityName(f.ability)}
+                  </strong>
+                  <span className="b-quiet"> from {f.sources.map((src) => `${f.owner}: ${src.name}`).join("; ")}</span>
+                </li>
+              ))}
+            {choices.map(({ o, c, i }) => (
+              <li key={`${o.name}-${c.source.name}-${i}`}>
+                <strong>
+                  +{c.amount} to {c.count === 1 ? "one ability" : `${c.count} different abilities`} of your choice
+                  {c.excludes.length > 0 ? ` (not ${c.excludes.map(abilityName).join(" or ")})` : ""}
+                </strong>
+                <span className="b-quiet">
+                  {" "}
+                  from {o.name}: {c.source.name}.{" "}
+                  {(valid[i] ?? []).length > 0 ? `You chose ${(valid[i] ?? []).map(abilityName).join(" and ")}.` : "Nothing chosen yet."}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Why>
+  );
+  const notes = (
+    <>
+      {!race && <p className="b-quiet ab-choice">Pick a race to add its bonuses.</p>}
+      {subracePending && <p className="b-quiet ab-choice">Subrace bonuses not included yet.</p>}
+      {race && !increases && <p className="b-quiet ab-choice">Race bonuses are not recorded yet for this race.</p>}
+    </>
+  );
   const rest = (
     <>
       {choices.map(({ o, c, i }) => (
         <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={controls} onToggle={(a) => onChange?.(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
-      {!race && <p className="b-quiet ab-choice">Pick a race to add its bonuses.</p>}
-      {subracePending && <p className="b-quiet ab-choice">Subrace bonuses not included yet.</p>}
-      {race && !increases && <p className="b-quiet ab-choice">Race bonuses are not recorded yet for this race.</p>}
-      <Why about="about ability bonuses">
-        {!race || !increases ? (
-          <Prompt>Race bonuses appear once you pick a race that has them recorded.</Prompt>
-        ) : (
-          <>
-            <Meaning meaning="Each score starts from the method you chose above; race bonuses are added on top, including any free choices you make." from="the race you picked" />
-            <ul>
-              {[...fixedByOwner]
-                .sort((a, b) => ABILITY_ORDER.indexOf(a.ability) - ABILITY_ORDER.indexOf(b.ability))
-                .map((f, i) => (
-                  <li key={`${f.owner}-${f.ability}-${i}`}>
-                    <strong>
-                      {formatModifier(f.amount)} {abilityName(f.ability)}
-                    </strong>
-                    <span className="b-quiet"> from {f.sources.map((src) => `${f.owner}: ${src.name}`).join("; ")}</span>
-                  </li>
-                ))}
-              {choices.map(({ o, c, i }) => (
-                <li key={`${o.name}-${c.source.name}-${i}`}>
-                  <strong>
-                    +{c.amount} to {c.count === 1 ? "one ability" : `${c.count} different abilities`} of your choice
-                    {c.excludes.length > 0 ? ` (not ${c.excludes.map(abilityName).join(" or ")})` : ""}
-                  </strong>
-                  <span className="b-quiet">
-                    {" "}
-                    from {o.name}: {c.source.name}.{" "}
-                    {(valid[i] ?? []).length > 0 ? `You chose ${(valid[i] ?? []).map(abilityName).join(" and ")}.` : "Nothing chosen yet."}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Why>
+      {notes}
+      {why}
       {controls && footer}
     </>
   );
   if (layout === "panel") {
-    if (!edit) return null;
+    if (!edit) {
+      // Closed: a compact read-only section keeps the free-choice picks, the notes and the Why? in view.
+      return (
+        <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select-summary st-abil" aria-label="Ability score bonuses">
+          {choices.map(({ o, c, i }) => {
+            const got = valid[i] ?? [];
+            return (
+              <p key={`${o.name}-${c.source.name}-${i}`} className="ab-choice ab-choice-summary">
+                {o.name}: {got.length > 0 ? `${got.map((a) => `${formatModifier(c.amount)} ${abilityName(a)}`).join(", ")} (your choice)` : "not chosen yet"}
+              </p>
+            );
+          })}
+          {notes}
+          {why}
+        </section>
+      );
+    }
     return (
       <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-labelledby={headId}>
         <h2 id={headId}>Ability scores</h2>

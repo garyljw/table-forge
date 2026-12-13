@@ -400,8 +400,11 @@ thead th { background: var(--tag-bg); }
 .ab-chip-row { display: flex; align-items: baseline; justify-content: center; gap: 6px; line-height: 1.1; }
 .ab-chip-score { font-size: 1.35rem; font-weight: 700; }
 .ab-chip-mod { font-size: 0.85rem; font-weight: 700; padding: 0 6px; border: 1px solid var(--parchment-border); border-radius: 999px; background: var(--bg); }
-.ab-chip-was { position: absolute; top: 1px; right: 5px; font-size: 0.66rem; }
+.ab-chip-was { font-size: 0.66rem; line-height: 1.1; white-space: nowrap; }
 .sheet-step { position: relative; }
+/* The sticky strip (about 70px) would hide anything scrolled or focused to the top of the sheet. */
+.sheet-select, .sheet-step, .sheet-abilities, .sheet-select-summary { scroll-margin-top: 82px; }
+.sheet-select-summary { margin-top: 12px; }
 .sheet-step-btn { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "num label" "value value"; align-items: center; gap: 2px 8px; }
 .sheet-step-btn .step-num { grid-area: num; width: 24px; height: 24px; font-size: 0.8rem; }
 .sheet-step-btn .sheet-label { grid-area: label; }

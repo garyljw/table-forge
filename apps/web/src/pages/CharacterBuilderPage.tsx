@@ -251,6 +251,21 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
 
+  /** One descriptor per step box; the narrow layout shows the first three as PickBoxes, the wide layout all four as StepBoxes. */
+  const stepBoxes = STEPS.map((st) => {
+    const open = openId === st.id;
+    const panelRendered = st.id === "abilities" ? open && !narrow : open && showChoose;
+    return {
+      id: st.id,
+      label: st.label,
+      open,
+      controls: panelRendered ? (st.id === "abilities" ? abilitiesId : panelId) : undefined,
+      buttonRef: btnFor(st.id),
+      value: st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : summaries.abilities,
+      extra: st.id === "class" ? rulesLinks("classes", [cls, subclass]) : st.id === "race" ? rulesLinks("races", [race, subrace]) : st.id === "background" ? rulesLinks("backgrounds", [background]) : null,
+    };
+  });
+
   return (
     <div className="builder">
       {saveFailed && (
@@ -318,56 +333,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your character" />
                   <span className="sheet-label">Character name</span>
                 </label>
-                {narrow ? (
-                  <>
-                <PickBox
-                  label="Class"
-                  stepClass={STEP_CLASS.class}
-                  value={classSummary}
-                  open={openId === "class"}
-                  controls={showChoose ? panelId : undefined}
-                  onToggle={() => toggle("class")}
-                  buttonRef={classBtnRef}
-                  extra={rulesLinks("classes", [cls, subclass])}
-                />
-                <PickBox
-                  label="Race"
-                  stepClass={STEP_CLASS.race}
-                  value={raceSummary}
-                  open={openId === "race"}
-                  controls={showChoose ? panelId : undefined}
-                  onToggle={() => toggle("race")}
-                  buttonRef={raceBtnRef}
-                  extra={rulesLinks("races", [race, subrace])}
-                />
-                <PickBox
-                  label="Background"
-                  stepClass={STEP_CLASS.background}
-                  value={background?.summary.name ?? null}
-                  open={openId === "background"}
-                  controls={showChoose ? panelId : undefined}
-                  onToggle={() => toggle("background")}
-                  buttonRef={backgroundBtnRef}
-                  extra={rulesLinks("backgrounds", [background])}
-                />
-                  </>
-                ) : (
-                  STEPS.map((st, i) => (
-                    <StepBox
-                      key={st.id}
-                      label={st.label}
-                      num={i + 1}
-                      done={done[st.id]}
-                      value={st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : summaries.abilities}
-                      isNext={next === st.id}
-                      open={openId === st.id}
-                      controls={st.id === "abilities" ? abilitiesId : panelId}
-                      onToggle={() => toggle(st.id)}
-                      buttonRef={btnFor(st.id)}
-                      stepClass={STEP_CLASS[st.id]}
-                      extra={st.id === "class" ? rulesLinks("classes", [cls, subclass]) : st.id === "race" ? rulesLinks("races", [race, subrace]) : st.id === "background" ? rulesLinks("backgrounds", [background]) : null}
-                    />
-                  ))
+                {stepBoxes.map((b, i) =>
+                  narrow ? (
+                    b.id === "abilities" ? null : (
+                      <PickBox key={b.id} label={b.label} stepClass={STEP_CLASS[b.id]} value={b.value} open={b.open} controls={b.controls} onToggle={() => toggle(b.id)} buttonRef={b.buttonRef} extra={b.extra} />
+                    )
+                  ) : (
+                    <StepBox key={b.id} label={b.label} num={i + 1} done={done[b.id]} value={b.value} isNext={next === b.id} open={b.open} controls={b.controls} onToggle={() => toggle(b.id)} buttonRef={b.buttonRef} stepClass={STEP_CLASS[b.id]} extra={b.extra} />
+                  ),
                 )}
               </div>
               {openId === null && !cls && !race && !background && <p className="b-hint sheet-invite">Click Class, Race or Background to choose.</p>}

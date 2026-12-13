@@ -422,7 +422,26 @@ describe("ability scores on the sheet", () => {
     const pick = (name: string) => within(screen.getByRole("region", { name: "Ability scores" })).getByRole("button", { name: new RegExp(`^${name}`) });
     const picked = () => ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"].filter((n) => pick(n).getAttribute("aria-pressed") === "true");
 
-    it("shows a chooser with the excluded ability disabled, and applies nothing until picked", async () => {
+    it("keeps the picks, notes and Why? in view on a wide screen after the step is closed", async () => {
+    renderAt("/builder?race=zz_drifter");
+    await openAbilities();
+    fireEvent.click(pick("Dexterity"));
+    fireEvent.click(pick("Constitution"));
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(screen.queryByText(/choose 2 different abilities/)).toBeNull();
+    expect(sheet().getByText("Drifter: +1 Dexterity, +1 Constitution (your choice)")).toBeTruthy();
+    fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
+    expect(sheet().getByText(/You chose Dexterity and Constitution/)).toBeTruthy();
+  });
+
+  it("says when a free choice has not been made, once the step is closed", async () => {
+    renderAt("/builder?race=zz_drifter");
+    await openAbilities();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(sheet().getByText("Drifter: not chosen yet")).toBeTruthy();
+  });
+
+  it("shows a chooser with the excluded ability disabled, and applies nothing until picked", async () => {
       renderAt("/builder?race=zz_drifter");
       await openAbilities();
       for (const a of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) expect(score(a)).toBe("8");
@@ -1213,6 +1232,18 @@ describe("ability strip on a wide screen", () => {
   const chip = (abbr: string) => box(abbr);
   const glowing = () => [...document.querySelectorAll(".ab-chip.glow-a, .ab-chip.glow-b")].map((c) => c.querySelector(".ab-chip-abbr")!.textContent);
 
+  it("marks the explained chip with aria-pressed and describes every chip", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    const strip = within(screen.getByRole("group", { name: "Ability scores" }));
+    expect(strip.getAllByRole("button").map((b) => b.getAttribute("aria-pressed"))).toEqual(Array(6).fill("false"));
+    fireEvent.click(chip("STR"));
+    expect(chip("STR").getAttribute("aria-pressed")).toBe("true");
+    expect(chip("DEX").getAttribute("aria-pressed")).toBe("false");
+    const d = document.getElementById(chip("STR").getAttribute("aria-describedby")!)!;
+    expect(d.textContent).toBe("Shows where this score comes from");
+  });
+
   it("is one group of six real buttons, each with the full ability name, showing score and modifier", async () => {
     renderAt("/builder?race=zz_skyfolk");
     await screen.findByLabelText("Character name");
@@ -1533,6 +1564,15 @@ describe("aria-controls", () => {
     const id = stepBtn("Ability scores").getAttribute("aria-controls")!;
     expect(id).toBeTruthy();
     expect(document.getElementById(id)).toBeTruthy();
+  });
+  it("sets aria-controls on the wide Ability scores box only while its panel is rendered", async () => {
+    renderAt("/builder");
+    await screen.findByRole("radio", { name: "Brawler" });
+    expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBeNull();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(document.getElementById(stepBtn("Ability scores").getAttribute("aria-controls")!)).toBeTruthy();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBeNull();
   });
   it("is left off on the phone Sheet view, where the panel is not rendered", async () => {
     vi.stubGlobal(

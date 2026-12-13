@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { ABILITY_ORDER, abilityName } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
 import { abilityAbbr, formatModifier } from "../builderLogic.js";
@@ -10,20 +11,24 @@ import { useEntryView } from "./sheetView.js";
  * and clicking one puts its breakdown in the "Where it comes from" line.
  */
 export function AbilityStrip({ shown }: { shown: SheetModel }) {
+  const hintId = useId();
   return (
     <div className="ab-strip" role="group" aria-label="Ability scores">
+      <span id={hintId} className="b-sr">
+        Shows where this score comes from
+      </span>
       {ABILITY_ORDER.map((a) => (
-        <Chip key={a} ability={a} entry={shown[abilityKey(a)]} />
+        <Chip key={a} ability={a} entry={shown[abilityKey(a)]} hintId={hintId} />
       ))}
     </div>
   );
 }
 
-function Chip({ ability, entry }: { ability: AbilityKey; entry: SheetEntry | undefined }) {
+function Chip({ ability, entry, hintId }: { ability: AbilityKey; entry: SheetEntry | undefined; hintId: string }) {
   const view = useEntryView(entry);
   const none = entry === undefined || entry.modifier === null || entry.modifier === undefined;
   return (
-    <button type="button" className={`ab-chip${view.className ? ` ${view.className}` : ""}`} onClick={view.explain}>
+    <button type="button" className={`ab-chip${view.className ? ` ${view.className}` : ""}`} aria-pressed={view.explained} aria-describedby={hintId} onClick={view.explain}>
       <span className="ab-chip-abbr" aria-hidden="true">
         {abilityAbbr(ability).toUpperCase()}
       </span>
