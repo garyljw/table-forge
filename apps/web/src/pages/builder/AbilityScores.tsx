@@ -2,7 +2,6 @@ import { useId, type ReactNode, type Ref } from "react";
 import {
   ABILITY_ORDER,
   abilityName,
-  choiceBonuses,
   encodeChoicePicks,
   speciesAbilityIncreases,
   validateChoicePicks,
@@ -12,11 +11,13 @@ import {
   type SpeciesIncreases,
 } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
-import { abilityAbbr, abilityTotals, formatModifier, type SpeciesOption } from "../builderLogic.js";
+import { abilityAbbr, formatModifier, type SpeciesOption } from "../builderLogic.js";
+import { abilityEntries, abilityKey, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
-import { baseScores, DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
+import { DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
 import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
 import { Meaning, Prompt } from "./parts.js";
+import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
 import { Why } from "./Why.js";
 
 /**
@@ -35,6 +36,8 @@ export function AbilityScores({
   editing = onChange !== undefined,
   footer,
   sectionRef,
+  shown,
+  onPreview,
 }: {
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
@@ -51,27 +54,30 @@ export function AbilityScores({
   /** Shown at the foot of the open area (the "Next" button). */
   footer?: ReactNode;
   sectionRef?: Ref<HTMLElement>;
+  /** The sheet to show (the committed one, or a preview of a choice). When absent, the boxes show what `scores` and `picks` give. */
+  shown?: SheetModel;
+  /** Called with what a hovered or focused control would change, or null when it is left. */
+  onPreview?: (patch: ParamPatch | null) => void;
 }) {
   const headId = useId();
-  const totals = abilityTotals(baseScores(scores), increases, picks);
+  const entries: (SheetEntry | undefined)[] = shown ? ABILITY_ORDER.map((a) => shown[abilityKey(a)]) : abilityEntries({ race, subrace, increases, abilities: scores, picks });
   const own = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
   /** Each recorded fixed increase with the record (race or subrace) it came from. */
   const fixedByOwner = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount, sources: f.sources })));
-  const signed = (n: number) => `${n < 0 ? "\u2212" : "+"} ${Math.abs(n)}`;
   /** Every free choice, in the same order as `increases.choices`; `i` is that index. */
   const choices = increases ? own.flatMap((o) => o.inc.choices.map((c) => ({ o, c }))).map((x, i) => ({ ...x, i })) : [];
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
-  const chosenByOwner = increases ? choiceBonuses(increases.choices, picks) : [];
   const edit = editing ? onChange : undefined;
   const controls = edit !== undefined;
-  const toggle = (i: number, ability: AbilityKey) => {
+  /** The patch that picking (or unpicking) this ability in choice `i` would make. */
+  const toggled = (i: number, ability: AbilityKey): ParamPatch => {
     const next = valid.map((g) => [...g]);
     const group = next[i] ?? [];
     const count = choices[i]?.c.count ?? 0;
     if (group.includes(ability)) next[i] = group.filter((a) => a !== ability);
     else if (count === 1) next[i] = [ability];
     else next[i] = [...group, ability];
-    onChange?.({ abc: encodeChoicePicks(next) });
+    return { abc: encodeChoicePicks(next) };
   };
   return (
     <section ref={sectionRef} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
@@ -80,33 +86,14 @@ export function AbilityScores({
       </h2>
       {edit && <AbilityMethodPanel state={scores} onChange={edit} />}
       <ul className="ab-list">
-        {totals.map((t, i) => (
-          <li key={t.ability} className="ab-box">
-            <span className="ab-abbr" aria-hidden="true">
-              {abilityAbbr(t.ability).toUpperCase()}
-            </span>
-            <span className="b-sr">{abilityName(t.ability)}</span>
-            <span className="ab-mod">{t.modifier === null ? "\u2014" : formatModifier(t.modifier)}</span>
-            <span className="ab-score">{t.total ?? "\u2014"}</span>
-            {edit && <AbilityControl state={scores} index={i} onChange={edit} />}
-            {t.bonus !== 0 && t.base !== null && (
-              <span className="ab-note">
-                {t.base}
-                {fixedByOwner
-                  .filter((f) => f.ability === t.ability)
-                  .map((f) => ` ${signed(f.amount)} ${f.owner}`)
-                  .join("")}
-                {chosenByOwner
-                  .filter((c) => c.ability === t.ability)
-                  .map((c) => ` ${signed(c.amount)} ${choices[c.choiceIndex]?.o.name ?? ""} (your choice)`)
-                  .join("")}
-              </span>
-            )}
-          </li>
+        {entries.map((e, i) => (
+          <AbilityBox key={ABILITY_ORDER[i]} entry={e} ability={ABILITY_ORDER[i]!}>
+            {edit && <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />}
+          </AbilityBox>
         ))}
       </ul>
       {choices.map(({ o, c, i }) => (
-        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={controls} onToggle={(a) => toggle(i, a)} />
+        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={controls} onToggle={(a) => onChange?.(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
       {!race && <p className="b-quiet ab-choice">Pick a race to add its bonuses.</p>}
       {subracePending && <p className="b-quiet ab-choice">Subrace bonuses not included yet.</p>}
@@ -166,6 +153,8 @@ function ChoicePicker({
   ranking,
   interactive,
   onToggle,
+  patchFor,
+  onPreview,
 }: {
   owner: string;
   choice: IncreaseChoice;
@@ -173,6 +162,8 @@ function ChoicePicker({
   ranking: AbilityRankEntry[] | null;
   interactive: boolean;
   onToggle: (ability: AbilityKey) => void;
+  patchFor: (ability: AbilityKey) => ParamPatch;
+  onPreview?: (patch: ParamPatch | null) => void;
 }) {
   const id = useId();
   const full = picked.length >= choice.count;
@@ -200,6 +191,10 @@ function ChoicePicker({
                   aria-label={`${abilityName(a)}${isSuggested ? ", suggested for your class" : ""}`}
                   disabled={excluded || (full && !isPicked && choice.count !== 1)}
                   onClick={() => onToggle(a)}
+                  onMouseEnter={() => onPreview?.(patchFor(a))}
+                  onMouseLeave={() => onPreview?.(null)}
+                  onFocus={() => onPreview?.(patchFor(a))}
+                  onBlur={() => onPreview?.(null)}
                 >
                   {abilityAbbr(a).toUpperCase()}
                   {isSuggested && (
@@ -218,5 +213,27 @@ function ChoicePicker({
         {picked.length} of {choice.count} chosen{suggested.length > 0 && interactive ? " (★ = suggested for your class)" : ""}
       </p>
     </div>
+  );
+}
+
+/** One ability box: the score and modifier, its source tags, and what the step's controls add (children). A click anywhere in it explains it. */
+function AbilityBox({ entry, ability, children }: { entry: SheetEntry | undefined; ability: AbilityKey; children?: ReactNode }) {
+  const view = useEntryView(entry);
+  const none = entry === undefined || entry.modifier === null || entry.modifier === undefined;
+  return (
+    <li className={`ab-box${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
+      <span className="ab-abbr" aria-hidden="true">
+        {abilityAbbr(ability).toUpperCase()}
+      </span>
+      <span className="b-sr">{abilityName(ability)}</span>
+      <span className="ab-mod">{none ? "\u2014" : formatModifier(entry.modifier!)}</span>
+      <span className="ab-score">{entry?.text ?? "\u2014"}</span>
+      {view.was !== null && <span className="was">was {view.was}</span>}
+      {children}
+      <Tags entry={entry} isNew={view.isNewTag} />
+      <button type="button" className="b-why-btn ab-explain" aria-label={`Where ${abilityName(ability)} comes from`} onClick={view.explain}>
+        Where from?
+      </button>
+    </li>
   );
 }

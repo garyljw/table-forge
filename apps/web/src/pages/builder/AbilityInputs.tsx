@@ -234,20 +234,19 @@ export function AbilityControl({
   state,
   index,
   onChange,
+  onPreview,
 }: {
   state: AbilityState;
   index: number;
   onChange: OnChange;
+  /** Called with what the hovered or focused "+" would change, or null when it is left. */
+  onPreview?: (patch: ParamPatch | null) => void;
 }) {
   const name = abilityName(ABILITY_ORDER[index]!);
   switch (state.method) {
     case "pointBuy": {
-      const set = (delta: number) =>
-        onChange(
-          pointBuyPatch(
-            state.pointBuy.map((v, i) => (i === index ? v + delta : v)),
-          ),
-        );
+      const patchFor = (delta: number) => pointBuyPatch(state.pointBuy.map((v, i) => (i === index ? v + delta : v)));
+      const set = (delta: number) => onChange(patchFor(delta));
       return (
         <span className="ab-ctl ab-steps">
           <button
@@ -265,6 +264,10 @@ export function AbilityControl({
             aria-label={`Increase ${name}`}
             disabled={!canRaisePointBuy(state.pointBuy, index)}
             onClick={() => set(1)}
+            onMouseEnter={() => onPreview?.(patchFor(1))}
+            onMouseLeave={() => onPreview?.(null)}
+            onFocus={() => onPreview?.(patchFor(1))}
+            onBlur={() => onPreview?.(null)}
           >
             +
           </button>

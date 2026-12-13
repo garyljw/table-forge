@@ -1,12 +1,16 @@
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { ReactNode, Ref } from "react";
+import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { classFighting, classRanking, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
+import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
 
 export function SheetBody({
+  display,
+  onPreview,
   background,
   race,
   subrace,
@@ -23,6 +27,10 @@ export function SheetBody({
   abilitiesRef,
   part = "all",
 }: {
+  /** What to show: the committed sheet, or a preview of a choice. */
+  display: SheetModel;
+  /** Hovering or focusing an ability control shows what it would change. */
+  onPreview?: (patch: ParamPatch | null) => void;
   background: BackgroundOption | null;
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
@@ -58,7 +66,8 @@ export function SheetBody({
       text: (subclass ? taglineOf(subclass.facts) : null) ?? (cls ? taglineOf(cls.facts) : null),
     },
   ].filter((t): t is { role: string; text: string } => t.text !== null);
-  const best = ranking ? ranking.filter((e) => e.weight > 0).slice(0, 3) : [];
+  /** The displayed value of an entry, or null when it has none (the box then shows its prompt). */
+  const shown = (key: string) => (display[key] && display[key].text !== NONE ? display[key].text : null);
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
 
   const abilityArea = (
@@ -71,6 +80,8 @@ export function SheetBody({
       picks={picks}
       ranking={ranking}
       onChange={onAbilities}
+      shown={display}
+      onPreview={onPreview}
       editing={abilitiesOpen}
       footer={abilitiesFooter}
       sectionRef={abilitiesRef}
@@ -92,16 +103,17 @@ export function SheetBody({
       <div className="sheet-body">
         {abilityArea}
         <div className="sheet-boxes">
-          <Box title="Hit die" why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
-            {cls ? cls.summary.hitDice ? cls.summary.hitDice.toLowerCase() : <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>}
+          <Box title="Hit die" entry={display.hitDie} why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
+            {shown("hitDie") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>)}
           </Box>
 
-          <Box title="Saving throws" why={cls ? <Meaning meaning="You add your proficiency bonus when you make these saving throws." from={cls.summary.name} /> : undefined}>
-            {cls ? cls.savingThrows.length > 0 ? cls.savingThrows.join(", ") : <Prompt>Not recorded.</Prompt> : <Prompt>Come with the class.</Prompt>}
+          <Box title="Saving throws" entry={display.saves} why={cls ? <Meaning meaning="You add your proficiency bonus when you make these saving throws." from={cls.summary.name} /> : undefined}>
+            {shown("saves") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Come with the class.</Prompt>)}
           </Box>
 
           <Box
             title="Fights with"
+            entry={display.fights}
             why={
               fighting ? (
                 <>
@@ -142,32 +154,16 @@ export function SheetBody({
               ) : undefined
             }
           >
-            {!cls ? (
-              <Prompt>Pick a class to see this.</Prompt>
-            ) : !fighting ? (
-              <Prompt>Not recorded yet for this class.</Prompt>
-            ) : (
-              <>
-                {fighting.mainAttack.style}
-                {fighting.spellcasting.role === "none" ? "" : fighting.mainAttack.style === "spells" ? "" : " and some spells"}
-              </>
-            )}
+            {shown("fights") ?? (!cls ? <Prompt>Pick a class to see this.</Prompt> : <Prompt>Not recorded yet for this class.</Prompt>)}
           </Box>
 
-          <Box title="Best abilities" why={ranking ? <BestWhy ranking={ranking} from={from} /> : undefined}>
-            {!cls ? (
-              <Prompt>Pick a class to see this.</Prompt>
-            ) : !ranking ? (
-              <Prompt>Not recorded yet for this class.</Prompt>
-            ) : best.length === 0 ? (
-              <Prompt>None stand out.</Prompt>
-            ) : (
-              best.map((e) => abilityName(e.ability)).join(", ")
-            )}
+          <Box title="Best abilities" entry={display.best} why={ranking ? <BestWhy ranking={ranking} from={from} /> : undefined}>
+            {shown("best") ?? (!cls ? <Prompt>Pick a class to see this.</Prompt> : !ranking ? <Prompt>Not recorded yet for this class.</Prompt> : <Prompt>None stand out.</Prompt>)}
           </Box>
 
           <Box
             title="Subclass"
+            entry={display.subclass}
             why={
               cls && subclass && subclassRules.length > 0 ? (
                 <>
@@ -190,23 +186,23 @@ export function SheetBody({
               <Prompt>Pick a class first.</Prompt>
             ) : (
               <>
-                {subclass ? subclass.summary.name : <Prompt>None picked. Optional for now.</Prompt>}
+                {shown("subclass") ?? <Prompt>None picked. Optional for now.</Prompt>}
                 <p className="b-quiet">{choiceLevel !== null ? `Chosen at level ${choiceLevel}.` : "The level it is chosen at is not recorded."}</p>
                 {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
               </>
             )}
           </Box>
-          <BackgroundBox background={background} />
+          <BackgroundBox background={background} display={display} />
         </div>
       </div>
     </>
   );
 }
 
-/** The Background box: skills, tools and languages from the background's recorded facts only, each saying where it came from. */
-function BackgroundBox({ background }: { background: BackgroundOption | null }) {
+/** The Background box: skills, tools and languages from the background's recorded facts only, each group with a tag naming the background. */
+function BackgroundBox({ background, display }: { background: BackgroundOption | null; display: SheetModel }) {
   const lines = background && background.facts !== null ? backgroundSheetLines(background.facts) : null;
-  const groups = lines
+  const whyGroups = lines
     ? ([
         ["Skills", lines.skills],
         ["Tools", lines.tools],
@@ -214,15 +210,16 @@ function BackgroundBox({ background }: { background: BackgroundOption | null }) 
       ] as const).filter(([, l]) => l.length > 0)
     : [];
   const name = background?.summary.name ?? "";
+  const shownGroups = [display["bg.skills"], display["bg.tools"], display["bg.languages"]].filter((e): e is SheetEntry => e !== undefined && (e.items?.length ?? 0) > 0);
   return (
     <Box
       title="Background"
       why={
-        lines && groups.length > 0 ? (
+        lines && whyGroups.length > 0 ? (
           <>
             <Meaning meaning="What your background gives you. Choices are picked later, when the sheet can record them." from={name} />
             <ul>
-              {groups.flatMap(([title, list]) =>
+              {whyGroups.flatMap(([title, list]) =>
                 list.map((l, i) => (
                   <li key={`${title}-${i}`}>
                     {title}: {l.text} <span className="b-quiet">({l.from})</span>
@@ -234,28 +231,38 @@ function BackgroundBox({ background }: { background: BackgroundOption | null }) 
         ) : undefined
       }
     >
-      {!background ? (
-        <Prompt>Pick a background to see this.</Prompt>
-      ) : lines === null || groups.length === 0 ? (
-        <>
-          {name}
-          <p className="b-quiet">{lines === null ? "No facts recorded yet." : "No skills, tools or languages recorded."}</p>
-        </>
+      {shownGroups.length === 0 ? (
+        !background ? (
+          <Prompt>Pick a background to see this.</Prompt>
+        ) : (
+          <>
+            {name}
+            <p className="b-quiet">{lines === null ? "No facts recorded yet." : "No skills, tools or languages recorded."}</p>
+          </>
+        )
       ) : (
-        groups.map(([title, list]) => (
-          <div key={title} className="sheet-bg-group">
-            <h3 className="b-step-title">{title}</h3>
-            <ul>
-              {list.map((l, i) => (
-                <li key={i}>
-                  {l.text} <span className="b-quiet">Background: {name}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))
+        shownGroups.map((e) => <BackgroundGroup key={e.key} entry={e} />)
       )}
     </Box>
+  );
+}
+
+function BackgroundGroup({ entry }: { entry: SheetEntry }) {
+  const view = useEntryView(entry);
+  return (
+    <div className={`sheet-bg-group${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
+      <h3 className="b-step-title">{entry.label}</h3>
+      <ul>
+        {(entry.items ?? []).map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
+      </ul>
+      {view.was !== null && <span className="was">was {view.was}</span>}
+      <Tags entry={entry} isNew={view.isNewTag} />
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} come from`} onClick={view.explain}>
+        Where from?
+      </button>
+    </div>
   );
 }
 

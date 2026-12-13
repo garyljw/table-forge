@@ -1,0 +1,272 @@
+import { abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import type { BuilderOptionsResponse } from "@table-forge/shared";
+import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
+import {
+  abilityTotals,
+  allowedBackgrounds,
+  baseClasses,
+  baseSpecies,
+  classFighting,
+  classRanking,
+  formatModifier,
+  increasesFor,
+  subclassesOf,
+  subspeciesOf,
+  type BackgroundOption,
+  type ClassOption,
+  type SpeciesOption,
+} from "./builderLogic.js";
+import type { StepId } from "./builderSteps.js";
+
+/** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
+export interface Selection {
+  cls: ClassOption | null;
+  subclass: ClassOption | null;
+  race: SpeciesOption | null;
+  subrace: SpeciesOption | null;
+  /** True when "just the race" was chosen on purpose (the race has subraces). */
+  subraceNone: boolean;
+  background: BackgroundOption | null;
+  abilities: AbilityState;
+  picks: ChoicePicks;
+  increases: SpeciesIncreases | null;
+}
+
+/** Reads a draft (as `get(key)`) into a Selection. Picks that do not match the data are ignored. */
+export function deriveSelection(options: BuilderOptionsResponse, get: (key: string) => string | null): Selection {
+  const race = baseSpecies(options).find((s) => s.summary.id === get("race")) ?? null;
+  const subraceNone = race !== null && get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
+  const subrace = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === get("subrace")) ?? null) : null;
+  const cls = baseClasses(options).find((c) => c.summary.id === get("class")) ?? null;
+  const subclass = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === get("subclass")) ?? null) : null;
+  const background = allowedBackgrounds(options).find((b) => b.summary.id === get("background")) ?? null;
+  return {
+    cls,
+    subclass,
+    race,
+    subrace,
+    subraceNone,
+    background,
+    abilities: parseAbilityState(get),
+    picks: parseChoicePicks(get("abc")),
+    increases: increasesFor(race, subrace),
+  };
+}
+
+/** The draft with a patch applied, the way committing the patch would leave it (undefined or empty removes a key). */
+export function withPatch(get: (key: string) => string | null, patch: Record<string, string | undefined>): (key: string) => string | null {
+  return (key) => {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) {
+      const v = patch[key];
+      return v === undefined || v === "" ? null : v;
+    }
+    return get(key);
+  };
+}
+
+/** One coloured part of where a value came from. The colour is the step's. */
+export interface SourceTag {
+  text: string;
+  step: StepId;
+}
+
+/** One value on the sheet. `key` is stable; `text` is what is compared between two sheets. "—" means nothing yet. */
+export interface SheetEntry {
+  key: string;
+  label: string;
+  /** Numbers read "Strength 8 → 10"; the rest read "Saving throws: — → Strength". */
+  kind: "number" | "text";
+  text: string;
+  /** The separate items behind `text`, for lists. */
+  items?: string[];
+  tags: SourceTag[];
+  /** A plain-English line, built from the same recorded data. */
+  explain: string;
+  /** Ability entries only. */
+  modifier?: number | null;
+}
+export type SheetModel = Record<string, SheetEntry>;
+
+export const NONE = "—";
+const METHOD_NAME: Record<AbilityMethod, string> = {
+  pointBuy: "point buy",
+  standardArray: "the standard array",
+  roll: "your rolled dice",
+  manual: "a score you typed",
+};
+const SIGN = (n: number) => (n < 0 ? "−" : "+");
+
+/** "a", "a and b", "a, b and c". */
+export function joinAnd(list: readonly string[]): string {
+  if (list.length <= 1) return list.join("");
+  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+}
+
+export const abilityKey = (a: string) => `ability.${a}`;
+
+/** The six ability entries: the base from the chosen method, the race's fixed increases and the player's free choices, each as a tag. */
+export function abilityEntries(i: {
+  race: SpeciesOption | null;
+  subrace: SpeciesOption | null;
+  increases: SpeciesIncreases | null;
+  abilities: AbilityState;
+  picks: ChoicePicks;
+}): SheetEntry[] {
+  const totals = abilityTotals(baseScores(i.abilities), i.increases, i.picks);
+  const own = [i.race, i.subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
+  const fixed = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount })));
+  const choiceOwners = own.flatMap((o) => o.inc.choices.map(() => o.name));
+  const chosen = i.increases ? choiceBonuses(i.increases.choices, i.picks) : [];
+  const method = METHOD_NAME[i.abilities.method];
+  return totals.map((t) => {
+    const name = abilityName(t.ability);
+    const tags: SourceTag[] = [];
+    const parts: string[] = [];
+    if (t.base !== null) {
+      tags.push({ text: `Base ${t.base}`, step: "abilities" });
+      parts.push(`base ${t.base} from ${method}`);
+    }
+    for (const f of fixed.filter((x) => x.ability === t.ability)) {
+      const text = `${SIGN(f.amount)}${Math.abs(f.amount)} ${f.owner}`;
+      tags.push({ text, step: "race" });
+      parts.push(text);
+    }
+    for (const c of chosen.filter((x) => x.ability === t.ability)) {
+      const text = `${SIGN(c.amount)}${Math.abs(c.amount)} ${choiceOwners[c.choiceIndex] ?? ""} (your choice)`;
+      tags.push({ text, step: "race" });
+      parts.push(text);
+    }
+    const explain =
+      t.total === null || t.modifier === null
+        ? `${name} has no score yet. Choose how to set your base scores in the Ability scores step.`
+        : `${name} ${t.total}, modifier ${formatModifier(t.modifier)}: ${parts.join(", ")}. The modifier is the score minus 10, halved, rounded down.`;
+    return { key: abilityKey(t.ability), label: name, kind: "number", text: t.total === null ? NONE : String(t.total), tags, explain, modifier: t.modifier };
+  });
+}
+
+const entry = (key: string, label: string, text: string | null, tags: SourceTag[], explain: string, items?: string[]): SheetEntry => ({
+  key,
+  label,
+  kind: "text",
+  text: text === null || text === "" ? NONE : text,
+  tags,
+  explain,
+  items,
+});
+
+/** The text of the "Fights with" box. */
+export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): string {
+  return `${f.mainAttack.style}${f.spellcasting.role === "none" ? "" : f.mainAttack.style === "spells" ? "" : " and some spells"}`;
+}
+
+/** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
+export function buildSheetModel(s: Selection): SheetModel {
+  const m: SheetModel = {};
+  const add = (e: SheetEntry) => void (m[e.key] = e);
+  for (const e of abilityEntries(s)) add(e);
+
+  const c = s.cls;
+  const clsName = c?.summary.name ?? null;
+  const clsTags: SourceTag[] = clsName ? [{ text: clsName, step: "class" }] : [];
+  const bothTags: SourceTag[] = s.subclass ? [...clsTags, { text: s.subclass.summary.name, step: "class" }] : clsTags;
+  const noClass = (what: string) => `${what} comes with the class. Pick a class to see it.`;
+
+  const hit = c?.summary.hitDice ? c.summary.hitDice.toLowerCase() : null;
+  add(entry("hitDie", "Hit die", hit, hit ? clsTags : [], !c ? noClass("The hit die") : hit ? `Hit die ${hit}, from ${clsName}. You roll it for hit points when you gain a level.` : `The hit die is not recorded for ${clsName}.`));
+
+  const saves = c && c.savingThrows.length > 0 ? c.savingThrows.join(", ") : null;
+  add(
+    entry(
+      "saves",
+      "Saving throws",
+      saves,
+      saves ? clsTags : [],
+      !c ? noClass("Saving throws") : saves ? `Saving throws: ${joinAnd(c.savingThrows)}, from ${clsName}. You add your proficiency bonus to these.` : `Saving throws are not recorded for ${clsName}.`,
+    ),
+  );
+
+  const fighting = c ? classFighting(c, s.subclass) : null;
+  const fights = fighting ? fightsText(fighting) : null;
+  add(
+    entry(
+      "fights",
+      "Fights with",
+      fights,
+      fights ? bothTags : [],
+      !c ? noClass("How it fights") : fights ? `Fights with: ${fights}, from ${joinAnd(bothTags.map((t) => t.text))} (recorded facts, levels 1 to 3).` : `How ${clsName} fights is not recorded yet.`,
+    ),
+  );
+
+  const ranking = c ? classRanking(c, s.subclass) : null;
+  const best = ranking ? ranking.filter((e) => e.weight > 0).slice(0, 3).map((e) => abilityName(e.ability)) : [];
+  add(
+    entry(
+      "best",
+      "Best abilities",
+      best.length > 0 ? best.join(", ") : null,
+      best.length > 0 ? bothTags : [],
+      !c ? noClass("The list of best abilities") : best.length > 0 ? `Best abilities: ${joinAnd(best)}, worked out from what ${joinAnd(bothTags.map((t) => t.text))} does.` : `No ability stands out for ${clsName} from the recorded facts.`,
+    ),
+  );
+
+  const subName = s.subclass?.summary.name ?? null;
+  add(entry("subclass", "Subclass", subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `Subclass: ${subName}, a specialisation inside ${clsName}.` : c ? `No subclass picked. It is optional for now.` : `Pick a class first, then a subclass if you like.`));
+
+  const bg = s.background;
+  const bgName = bg?.summary.name ?? null;
+  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts) : null;
+  const groups = [
+    ["bg.skills", "Skills", lines?.skills ?? []],
+    ["bg.tools", "Tools", lines?.tools ?? []],
+    ["bg.languages", "Languages", lines?.languages ?? []],
+  ] as const;
+  for (const [key, label, list] of groups) {
+    const items = list.map((l) => l.text);
+    add(
+      entry(
+        key,
+        label,
+        items.length > 0 ? items.join(", ") : null,
+        bgName && items.length > 0 ? [{ text: bgName, step: "background" }] : [],
+        !bgName ? `${label} come from your background. Pick one to see them.` : items.length > 0 ? `${label}: ${joinAnd(items)}, from your ${bgName} background.` : `No ${label.toLowerCase()} are recorded for ${bgName}.`,
+        items,
+      ),
+    );
+  }
+  return m;
+}
+
+/** One entry that differs between two sheets. */
+export interface Change {
+  key: string;
+  label: string;
+  kind: "number" | "text";
+  from: string;
+  to: string;
+  /** Tags the new sheet has that the old one does not. */
+  newTags: SourceTag[];
+}
+
+const tagKey = (t: SourceTag) => `${t.step}:${t.text}`;
+
+/** The entries whose value differs, or that gained a source tag. Generic: it only compares each entry's text and tags. */
+export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
+  const out: Change[] = [];
+  for (const e of Object.values(after)) {
+    const was = before[e.key];
+    const fromText = was?.text ?? NONE;
+    const had = new Set((was?.tags ?? []).map(tagKey));
+    const newTags = e.tags.filter((t) => !had.has(tagKey(t)));
+    if (fromText !== e.text || newTags.length > 0) out.push({ key: e.key, label: e.label, kind: e.kind, from: fromText, to: e.text, newTags });
+  }
+  return out;
+}
+
+/** One line for the phone tray: "Constitution 8 → 10", "Saving throws: — → Strength, Constitution". */
+export function describeChange(c: Change): string {
+  if (c.from === c.to) return `${c.label}: now also from ${joinAnd(c.newTags.map((t) => t.text))}`;
+  return c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`;
+}
+
+/** The explanation shown when nothing has been clicked. */
+export const DEFAULT_EXPLAIN = "Click any part of the sheet to see where it comes from.";

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
-import { parseChoicePicks, subclassChoiceLevel } from "@table-forge/core";
+import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
@@ -8,27 +8,14 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import {
-  allowedBackgrounds,
-  aloneCard,
-  backgroundCards,
-  baseClasses,
-  baseSpecies,
-  classCards,
-  classRanking,
-  increasesFor,
-  raceCards,
-  subclassesOf,
-  subspeciesOf,
-  withAlone,
-  type BackgroundOption,
-  type ClassOption,
-  type SpeciesOption,
-} from "./builderLogic.js";
-import { ABILITY_PARAMS, parseAbilityState } from "./abilityScoreState.js";
+import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { ABILITY_PARAMS } from "./abilityScoreState.js";
+import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
 import { PickBox } from "./builder/PickBox.js";
+import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
+import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, type StepId } from "./builderSteps.js";
 import { SheetBody } from "./builder/Sheet.js";
 
@@ -77,17 +64,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   }, [confirmingReset]);
 
   // Picks from the saved draft are only used when they match the data (and each other).
-  const race: SpeciesOption | null = baseSpecies(options).find((s) => s.summary.id === params.get("race")) ?? null;
-  const subraceNone = race !== null && params.get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
-  const subrace: SpeciesOption | null = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === params.get("subrace")) ?? null) : null;
-  const cls: ClassOption | null = baseClasses(options).find((c) => c.summary.id === params.get("class")) ?? null;
-  const subclass: ClassOption | null = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === params.get("subclass")) ?? null) : null;
+  const sel = deriveSelection(options, (k) => params.get(k));
+  const { race, subrace, subraceNone, cls, subclass, background, abilities, picks, increases } = sel;
 
-  const background: BackgroundOption | null = allowedBackgrounds(options).find((b) => b.summary.id === params.get("background")) ?? null;
-
-  const abilities = parseAbilityState((k) => params.get(k));
   const ranking = cls ? classRanking(cls, subclass) : null;
-  const increases = increasesFor(race, subrace);
   const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
   const clsSubs = cls ? subclassesOf(options, cls.summary.id) : [];
   const choiceLevel = cls ? subclassChoiceLevel(cls.facts ?? undefined) : null;
@@ -95,7 +75,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const races = raceCards(options, ranking, race);
   const classes = classCards(options, increases, cls);
 
-  const picks = parseChoicePicks(params.get("abc"));
   const subracePending = race !== null && raceSubs.length > 0 && subrace === null && !subraceNone;
   const stepInputs = {
     className: cls?.summary.name ?? null,
@@ -118,10 +97,82 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     }
   }, [openId]);
 
+  // What hovering or focusing a choice would change (laptop), the pending choice shown in the tray (phone), and the box explained at the top.
+  const [preview, setPreview] = useState<ParamPatch | null>(null);
+  const [tray, setTray] = useState<{
+    name: string;
+    patch: ParamPatch;
+    then: () => void;
+  } | null>(null);
+  const [explainKey, setExplainKey] = useState<string | null>(null);
+  const trayRef = useRef<HTMLElement>(null);
+  const trayOpener = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const get = (k: string) => params.get(k);
+  const committedModel = buildSheetModel(sel);
+  const glow = useGlow(committedModel);
+  const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview))) : null;
+  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch))) : null;
+  const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
+  useEffect(() => {
+    if (tray) trayRef.current?.focus();
+  }, [tray]);
+  useEffect(() => setPreview(null), [openId]);
+  /** Commits a change to the draft: the preview is over. */
+  const commit = (patch: ParamPatch) => {
+    setPreview(null);
+    update(patch);
+  };
+  /** A pick from a card: on a phone it opens the tray first, elsewhere it commits at once. */
+  const pick = (cardName: string, patch: ParamPatch, then: () => void) => {
+    if (narrow) {
+      trayOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setTray({ name: cardName, patch, then });
+      return;
+    }
+    commit(patch);
+    then();
+  };
+  const closeTray = () => {
+    setTray(null);
+    trayOpener.current?.focus();
+  };
+  const chooseFromTray = () => {
+    if (!tray) return;
+    const t = tray;
+    setTray(null);
+    commit(t.patch);
+    t.then();
+    sheetRef.current?.focus();
+  };
+  const cardProps = (patchOf: (c: Card) => ParamPatch, then: (c: Card) => void) => ({
+    onPick: (c: Card) => pick(c.name, patchOf(c), () => then(c)),
+    onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    repick: narrow,
+  });
+  const classPatch = (c: Card): ParamPatch => ({
+    class: c.primary,
+    subclass: undefined,
+  });
+  const subclassPatch = (c: Card): ParamPatch => ({
+    subclass: c.secondary ?? undefined,
+  });
+  const racePatch = (c: Card): ParamPatch => ({
+    race: c.primary,
+    subrace: undefined,
+    abc: undefined,
+  });
+  const subracePatch = (c: Card): ParamPatch => ({
+    subrace: c.secondary ?? "none",
+    abc: undefined,
+  });
+  const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
+
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
   const startAgain = () => {
-    update(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
+    commit(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
+    setExplainKey(null);
     // Back to the start: the first step is open again.
     setOpenId("class");
     setConfirmingReset(false);
@@ -205,220 +256,238 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           Your browser isn&apos;t letting this page keep your character, so it will be lost if you refresh or leave.
         </p>
       )}
-      <StepBar open={openId} done={done} summaries={summaries} next={nextStep(done, openId)} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />
-      <div className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
-        <div className="sheet-top">
-          <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
-          {hasPicks && (
-            <div className="b-reset">
-              {confirmingReset ? (
-                <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
-                  <span>Clear all choices?</span>
-                  <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
-                    Yes, start again
+      <SheetViewContext.Provider
+        value={{
+          committed: committedModel,
+          previewing: previewModel !== null,
+          glow,
+          explainKey,
+          onExplain: setExplainKey,
+        }}
+      >
+        <StepBar open={openId} done={done} summaries={summaries} next={nextStep(done, openId)} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />
+        <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
+          <div className="sheet-top">
+            <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
+            {hasPicks && (
+              <div className="b-reset">
+                {confirmingReset ? (
+                  <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
+                    <span>Clear all choices?</span>
+                    <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
+                      Yes, start again
+                    </button>
+                    <button type="button" className="b-btn" onClick={cancelReset}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
+                    Start again
                   </button>
-                  <button type="button" className="b-btn" onClick={cancelReset}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button type="button" ref={startAgainRef} className="b-btn" onClick={() => setConfirmingReset(true)}>
-                  Start again
-                </button>
-              )}
+                )}
+              </div>
+            )}
+          </div>
+
+          {narrow && (
+            <div className="phone-switch" role="group" aria-label="Show">
+              <button type="button" className="b-btn" aria-pressed={phoneView === "choose"} onClick={() => setPhoneView("choose")}>
+                Choose
+              </button>
+              <button type="button" className="b-btn" aria-pressed={phoneView === "sheet"} onClick={() => setPhoneView("sheet")}>
+                Sheet
+              </button>
             </div>
           )}
+
+          {showSheet && (
+            <div role="status" className="explain-line">
+              <b>Where it comes from: </b>
+              {explainKey !== null ? (committedModel[explainKey]?.explain ?? DEFAULT_EXPLAIN) : DEFAULT_EXPLAIN}
+            </div>
+          )}
+
+          {showSheet && (
+            <>
+              <div className="sheet-head">
+                <label className="sheet-field sheet-name">
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your character" />
+                  <span className="sheet-label">Character name</span>
+                </label>
+                <PickBox
+                  label="Class"
+                  stepClass={STEP_CLASS.class}
+                  value={classSummary}
+                  open={openId === "class"}
+                  controls={panelId}
+                  onToggle={() => toggle("class")}
+                  buttonRef={classBtnRef}
+                  extra={rulesLinks("classes", [cls, subclass])}
+                />
+                <PickBox
+                  label="Race"
+                  stepClass={STEP_CLASS.race}
+                  value={raceSummary}
+                  open={openId === "race"}
+                  controls={panelId}
+                  onToggle={() => toggle("race")}
+                  buttonRef={raceBtnRef}
+                  extra={rulesLinks("races", [race, subrace])}
+                />
+                <PickBox
+                  label="Background"
+                  stepClass={STEP_CLASS.background}
+                  value={background?.summary.name ?? null}
+                  open={openId === "background"}
+                  controls={panelId}
+                  onToggle={() => toggle("background")}
+                  buttonRef={backgroundBtnRef}
+                  extra={rulesLinks("backgrounds", [background])}
+                />
+              </div>
+              {openId === null && !cls && !race && !background && <p className="b-hint sheet-invite">Click Class, Race or Background to choose.</p>}
+            </>
+          )}
+
+          {showChoose && openId === "class" && (
+            <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
+              <h2>Choose a class</h2>
+              {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
+              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", subclassesOf(options, c.primary).length > 0))} />
+              {cls && clsSubs.length > 0 && (
+                <>
+                  <h3 className="b-step-title">Subclass</h3>
+                  <p className="b-hint">{choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.</p>
+                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, () => after("class", false))} />
+                  <button
+                    type="button"
+                    className="b-btn"
+                    onClick={() => {
+                      pick("no subclass", { subclass: "none" }, () => after("class", false));
+                    }}
+                  >
+                    Skip subclass for now
+                  </button>
+                </>
+              )}
+              <div className="b-foot">
+                {cls && (
+                  <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined })}>
+                    Clear class
+                  </button>
+                )}
+                {nextButton("class")}
+              </div>
+            </section>
+          )}
+          {showChoose && openId === "race" && (
+            <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
+              <h2>Choose a race</h2>
+              {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
+              <CardGroup label="Race" name="race" cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0))} />
+              {race && raceSubs.length > 0 && (
+                <>
+                  <h3 className="b-step-title">Subrace</h3>
+                  <CardGroup
+                    label="Subrace"
+                    name="subrace"
+                    heading="h4"
+                    cards={withAlone(races.subs, aloneCard(options, ranking, race))}
+                    isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
+                    {...cardProps(subracePatch, () => after("race", false))}
+                  />
+                </>
+              )}
+              <div className="b-foot">
+                {race && (
+                  <button
+                    type="button"
+                    className="b-btn b-clear"
+                    onClick={() =>
+                      commit({
+                        race: undefined,
+                        subrace: undefined,
+                        abc: undefined,
+                      })
+                    }
+                  >
+                    Clear race
+                  </button>
+                )}
+                {nextButton("race")}
+              </div>
+            </section>
+          )}
+          {showChoose && openId === "background" && (
+            <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
+              <h2>Choose a background</h2>
+              <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, () => after("background", false))} />
+              <div className="b-foot">
+                {background && (
+                  <button type="button" className="b-btn b-clear" onClick={() => commit({ background: undefined })}>
+                    Clear background
+                  </button>
+                )}
+                {nextButton("background")}
+              </div>
+            </section>
+          )}
+          {narrow && phoneView === "choose" && openId === null && <p className="b-hint">Pick a step above to choose.</p>}
+
+          {(showSheet || openId === "abilities") && (
+            <SheetBody
+              race={race}
+              subrace={subrace}
+              background={background}
+              cls={cls}
+              subclass={subclass}
+              choiceLevel={choiceLevel}
+              increases={increases}
+              subracePending={subracePending}
+              abilities={abilities}
+              picks={picks}
+              onAbilities={commit}
+              display={previewModel ?? committedModel}
+              onPreview={narrow ? undefined : setPreview}
+              abilitiesOpen={showChoose && openId === "abilities"}
+              abilitiesFooter={nextButton("abilities")}
+              abilitiesRef={openId === "abilities" ? panelRef : undefined}
+              part={showSheet ? "all" : "abilitiesOnly"}
+            />
+          )}
         </div>
-
-        {narrow && (
-          <div className="phone-switch" role="group" aria-label="Show">
-            <button type="button" className="b-btn" aria-pressed={phoneView === "choose"} onClick={() => setPhoneView("choose")}>
-              Choose
-            </button>
-            <button type="button" className="b-btn" aria-pressed={phoneView === "sheet"} onClick={() => setPhoneView("sheet")}>
-              Sheet
-            </button>
-          </div>
-        )}
-
-        {showSheet && (
-          <>
-            <div className="sheet-head">
-              <label className="sheet-field sheet-name">
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your character" />
-                <span className="sheet-label">Character name</span>
-              </label>
-              <PickBox
-                label="Class"
-                stepClass={STEP_CLASS.class}
-                value={classSummary}
-                open={openId === "class"}
-                controls={panelId}
-                onToggle={() => toggle("class")}
-                buttonRef={classBtnRef}
-                extra={rulesLinks("classes", [cls, subclass])}
-              />
-              <PickBox
-                label="Race"
-                stepClass={STEP_CLASS.race}
-                value={raceSummary}
-                open={openId === "race"}
-                controls={panelId}
-                onToggle={() => toggle("race")}
-                buttonRef={raceBtnRef}
-                extra={rulesLinks("races", [race, subrace])}
-              />
-              <PickBox
-                label="Background"
-                stepClass={STEP_CLASS.background}
-                value={background?.summary.name ?? null}
-                open={openId === "background"}
-                controls={panelId}
-                onToggle={() => toggle("background")}
-                buttonRef={backgroundBtnRef}
-                extra={rulesLinks("backgrounds", [background])}
-              />
-            </div>
-            {openId === null && !cls && !race && !background && <p className="b-hint sheet-invite">Click Class, Race or Background to choose.</p>}
-          </>
-        )}
-
-        {showChoose && openId === "class" && (
-          <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
-            <h2>Choose a class</h2>
-            {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-            <CardGroup
-              label="Class"
-              name="class"
-              cards={classes.base}
-              isSelected={(c) => cls?.summary.id === c.primary}
-              onPick={(c) => {
-                update({ class: c.primary, subclass: undefined });
-                after("class", subclassesOf(options, c.primary).length > 0);
-              }}
-            />
-            {cls && clsSubs.length > 0 && (
-              <>
-                <h3 className="b-step-title">Subclass</h3>
-                <p className="b-hint">{choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.</p>
-                <CardGroup
-                  label="Subclass"
-                  name="subclass"
-                  heading="h4"
-                  cards={classes.subs}
-                  isSelected={(c) => subclass?.summary.id === c.secondary}
-                  onPick={(c) => {
-                    update({ subclass: c.secondary ?? undefined });
-                    after("class", false);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="b-btn"
-                  onClick={() => {
-                    update({ subclass: "none" });
-                    after("class", false);
-                  }}
-                >
-                  Skip subclass for now
-                </button>
-              </>
-            )}
-            <div className="b-foot">
-              {cls && (
-                <button type="button" className="b-btn b-clear" onClick={() => update({ class: undefined, subclass: undefined })}>
-                  Clear class
-                </button>
-              )}
-              {nextButton("class")}
+        {tray && (
+          <section
+            ref={trayRef}
+            tabIndex={-1}
+            className="tray"
+            aria-label={`If you choose ${tray.name}`}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                closeTray();
+              }
+            }}
+          >
+            <p className="tray-title">If you choose {tray.name}, your sheet changes:</p>
+            <ul className="tray-lines">
+              {trayChanges.map((c) => (
+                <li key={c.key}>{describeChange(c)}</li>
+              ))}
+              {trayChanges.length === 0 && <li className="b-quiet">Nothing new: this is your current choice.</li>}
+            </ul>
+            <div className="tray-buttons">
+              <button type="button" className="b-btn" onClick={closeTray}>
+                Back
+              </button>
+              <button type="button" className="b-btn b-next" onClick={chooseFromTray}>
+                Choose {tray.name}
+              </button>
             </div>
           </section>
         )}
-        {showChoose && openId === "race" && (
-          <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
-            <h2>Choose a race</h2>
-            {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
-            <CardGroup
-              label="Race"
-              name="race"
-              cards={races.base}
-              isSelected={(c) => race?.summary.id === c.primary}
-              onPick={(c) => {
-                update({ race: c.primary, subrace: undefined, abc: undefined });
-                after("race", subspeciesOf(options, c.primary).length > 0);
-              }}
-            />
-            {race && raceSubs.length > 0 && (
-              <>
-                <h3 className="b-step-title">Subrace</h3>
-                <CardGroup
-                  label="Subrace"
-                  name="subrace"
-                  heading="h4"
-                  cards={withAlone(races.subs, aloneCard(options, ranking, race))}
-                  isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
-                  onPick={(c) => {
-                    update({ subrace: c.secondary ?? "none", abc: undefined });
-                    after("race", false);
-                  }}
-                />
-              </>
-            )}
-            <div className="b-foot">
-              {race && (
-                <button type="button" className="b-btn b-clear" onClick={() => update({ race: undefined, subrace: undefined, abc: undefined })}>
-                  Clear race
-                </button>
-              )}
-              {nextButton("race")}
-            </div>
-          </section>
-        )}
-        {showChoose && openId === "background" && (
-          <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
-            <h2>Choose a background</h2>
-            <CardGroup
-              label="Background"
-              name="background"
-              cards={backgroundCardList}
-              isSelected={(c) => background?.summary.id === c.primary}
-              onPick={(c) => {
-                update({ background: c.primary });
-                after("background", false);
-              }}
-            />
-            <div className="b-foot">
-              {background && (
-                <button type="button" className="b-btn b-clear" onClick={() => update({ background: undefined })}>
-                  Clear background
-                </button>
-              )}
-              {nextButton("background")}
-            </div>
-          </section>
-        )}
-        {narrow && phoneView === "choose" && openId === null && <p className="b-hint">Pick a step above to choose.</p>}
-
-        {(showSheet || openId === "abilities") && (
-          <SheetBody
-            race={race}
-            subrace={subrace}
-            background={background}
-            cls={cls}
-            subclass={subclass}
-            choiceLevel={choiceLevel}
-            increases={increases}
-            subracePending={subracePending}
-            abilities={abilities}
-            picks={picks}
-            onAbilities={update}
-            abilitiesOpen={showChoose && openId === "abilities"}
-            abilitiesFooter={nextButton("abilities")}
-            abilitiesRef={openId === "abilities" ? panelRef : undefined}
-            part={showSheet ? "all" : "abilitiesOnly"}
-          />
-        )}
-      </div>
+      </SheetViewContext.Provider>
     </div>
   );
 }
