@@ -9,6 +9,7 @@ export function PickBox({
   onToggle,
   buttonRef,
   extra,
+  stepClass,
 }: {
   label: string;
   value: string | null;
@@ -17,9 +18,11 @@ export function PickBox({
   onToggle: () => void;
   buttonRef: Ref<HTMLButtonElement>;
   extra?: ReactNode;
+  /** The step's colour class (st-class, st-race, st-bg). */
+  stepClass: string;
 }) {
   return (
-    <div className={`sheet-field sheet-pick-field${open ? " is-open" : ""}`}>
+    <div className={`sheet-field sheet-pick-field ${stepClass}${open ? " is-open" : ""}`}>
       <button type="button" ref={buttonRef} className="sheet-pick" aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onToggle}>
         <span className="sheet-pick-value">{value ?? <span className="b-quiet">Choose a {label.toLowerCase()}</span>}</span>
         <span className="sheet-label">{label}</span>

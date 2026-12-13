@@ -1,0 +1,92 @@
+import { pointBuyLeft, validateChoicePicks, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { baseScores, type AbilityState } from "./abilityScoreState.js";
+
+/** The four guided steps, in the order suggested to a beginner. The character's name is not a step. */
+export type StepId = "class" | "race" | "abilities" | "background";
+
+export const STEPS: readonly { id: StepId; label: string }[] = [
+  { id: "class", label: "Class" },
+  { id: "race", label: "Race" },
+  { id: "abilities", label: "Ability scores" },
+  { id: "background", label: "Background" },
+];
+
+export interface StepInputs {
+  /** Names of what is picked (null when nothing is). */
+  className: string | null;
+  subclassName: string | null;
+  raceName: string | null;
+  subraceName: string | null;
+  /** True when the picked race has subraces, and none (or "just the race") has been chosen yet. */
+  subracePending: boolean;
+  backgroundName: string | null;
+  abilities: AbilityState;
+  /** The picked race's recorded increases, if any. */
+  increases: SpeciesIncreases | null;
+  picks: ChoicePicks;
+}
+
+/** True when the chosen method has given every ability a base score (and, for point buy, spent every point). */
+export function methodComplete(s: AbilityState): boolean {
+  if (s.method === "pointBuy") return pointBuyLeft(s.pointBuy) === 0;
+  return baseScores(s).every((v) => v !== null);
+}
+
+/** Points left in point buy, or the number of abilities still without a score for the other methods. */
+export function methodRemaining(s: AbilityState): number {
+  if (s.method === "pointBuy") return pointBuyLeft(s.pointBuy) ?? 0;
+  return baseScores(s).filter((v) => v === null).length;
+}
+
+/** True when every free-choice increase of the race has its full number of valid picks. */
+export function choicesComplete(increases: SpeciesIncreases | null, picks: ChoicePicks): boolean {
+  if (!increases) return true;
+  const valid = validateChoicePicks(increases.choices, picks);
+  return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
+}
+
+/** Which steps are done. Class: picked (subclass is optional). Race: picked, and a subrace (or "just the race") when it has subraces. */
+export function stepsDone(i: StepInputs): Record<StepId, boolean> {
+  return {
+    class: i.className !== null,
+    race: i.raceName !== null && !i.subracePending,
+    abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
+    background: i.backgroundName !== null,
+  };
+}
+
+/** The first step that is not done and is not the one currently open (null when there is none). */
+export function nextStep(done: Record<StepId, boolean>, open: StepId | null): StepId | null {
+  return STEPS.find((s) => !done[s.id] && s.id !== open)?.id ?? null;
+}
+
+/** The step to open when the page loads: the first unfinished one, or none when all are done. */
+export function firstUnfinished(done: Record<StepId, boolean>): StepId | null {
+  return STEPS.find((s) => !done[s.id])?.id ?? null;
+}
+
+/** The step after this one in bar order (null after the last). */
+export function stepAfter(id: StepId): StepId | null {
+  const i = STEPS.findIndex((s) => s.id === id);
+  return STEPS[i + 1]?.id ?? null;
+}
+
+/** The one-line summary under a step's name in the bar. */
+export function stepSummary(id: StepId, i: StepInputs, done: boolean): string {
+  switch (id) {
+    case "class":
+      return i.className === null ? "Not chosen" : i.subclassName ? `${i.className} — ${i.subclassName}` : i.className;
+    case "race":
+      return i.raceName === null ? "Not chosen" : i.subraceName ? `${i.raceName} — ${i.subraceName}` : i.raceName;
+    case "background":
+      return i.backgroundName ?? "Not chosen";
+    case "abilities": {
+      if (done) return "Scores set";
+      if (!methodComplete(i.abilities)) {
+        const n = methodRemaining(i.abilities);
+        return i.abilities.method === "pointBuy" ? `${n} point${n === 1 ? "" : "s"} left` : `${n} to set`;
+      }
+      return "Race bonus to choose";
+    }
+  }
+}

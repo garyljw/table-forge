@@ -133,23 +133,30 @@ const cards = (group: string) => within(screen.getByRole("radiogroup", { name: g
 const sheet = () => within(screen.getByRole("region", { name: "Character sheet" }));
 /** The Class / Race header button. Its text is the current pick followed by the label. */
 const pickBtn = (label: "Class" | "Race" | "Background") => screen.getByRole("button", { name: new RegExp(`${label}$`) });
+/** Makes sure this step's selector is open (the first unfinished step is already open when the page loads). */
 const openPick = async (label: "Class" | "Race" | "Background") => {
   const btn = await screen.findByRole("button", { name: new RegExp(`${label}$`) });
-  fireEvent.click(btn);
+  if (btn.getAttribute("aria-expanded") !== "true") fireEvent.click(btn);
   return btn;
+};
+/** The step bar's button for a step (its name is the label, then the summary). */
+const stepBtn = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+/** Waits for the page, then makes sure the Ability scores step is open so its controls show. */
+const openAbilities = async () => {
+  await screen.findByLabelText("Character name");
+  if (stepBtn("Ability scores").getAttribute("aria-current") !== "step") fireEvent.click(stepBtn("Ability scores"));
 };
 const box = (abbr: string) => [...document.querySelectorAll(".ab-box")].find((li) => li.querySelector(".ab-abbr")?.textContent === abbr) as HTMLElement;
 const mod = (abbr: string) => box(abbr).querySelector(".ab-mod")!.textContent;
 const score = (abbr: string) => box(abbr).querySelector(".ab-score")!.textContent;
 
 describe("character builder", () => {
-  it("is one sheet: the name, class and race boxes, with nothing open at first", async () => {
+  it("is one sheet: the name, class and race boxes, with the first step (Class) open at first", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
-    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("false");
+    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
     expect(pickBtn("Race").getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByText("Click Class, Race or Background to choose.")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Brawler" })).toBeTruthy();
     expect(screen.getByText(/Not saved yet: saving comes next\./)).toBeTruthy();
     expect(sheet().getByText("Comes with the class.")).toBeTruthy();
   });
@@ -402,7 +409,7 @@ describe("ability scores on the sheet", () => {
 
     it("shows a chooser with the excluded ability disabled, and applies nothing until picked", async () => {
       renderAt("/builder?race=zz_drifter");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       for (const a of ["STR", "DEX", "CON", "INT", "WIS", "CHA"]) expect(score(a)).toBe("8");
       expect(sheet().getByText("Drifter: choose 2 different abilities for +1 (not Charisma)")).toBeTruthy();
       expect(sheet().getByText("0 of 2 chosen")).toBeTruthy();
@@ -412,7 +419,7 @@ describe("ability scores on the sheet", () => {
 
     it("adds each pick to its box, names the choice, and blocks a third pick until one is unpicked", async () => {
       renderAt("/builder?race=zz_drifter");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       fireEvent.click(pick("Dexterity"));
       fireEvent.click(pick("Constitution"));
       expect(score("DEX")).toBe("9");
@@ -430,7 +437,7 @@ describe("ability scores on the sheet", () => {
 
     it("keeps picks across a reload (draft), and ignores excluded, duplicate, unknown and surplus ones", async () => {
       renderAt("/builder?race=zz_drifter&abc=charisma,dexterity,dexterity,sword,strength,wisdom");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       expect(picked()).toEqual(["Strength", "Dexterity"]);
       expect(score("DEX")).toBe("9");
       expect(score("STR")).toBe("9");
@@ -440,7 +447,7 @@ describe("ability scores on the sheet", () => {
 
     it("clears the picks when the race changes, and on Start again", async () => {
       renderAt("/builder?race=zz_drifter&abc=dexterity,constitution");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       expect(score("DEX")).toBe("9");
       fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
       fireEvent.click(radio("Skyfolk"));
@@ -448,6 +455,7 @@ describe("ability scores on the sheet", () => {
       fireEvent.click(await screen.findByRole("button", { name: /Race$/ }));
       fireEvent.click(radio("Drifter"));
       await waitFor(() => expect(score("DEX")).toBe("8"));
+      fireEvent.click(stepBtn("Ability scores"));
       fireEvent.click(pick("Strength"));
       await waitFor(() => expect(draftUrl()).toContain("abc=strength"));
       fireEvent.click(screen.getByRole("button", { name: "Start again" }));
@@ -457,14 +465,14 @@ describe("ability scores on the sheet", () => {
 
     it("marks the class's top allowed abilities as suggested, without picking them", async () => {
       renderAt("/builder?race=zz_drifter&class=zz_brawler");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       expect(sheet().getByRole("button", { name: "Strength, suggested for your class" }).getAttribute("aria-pressed")).toBe("false");
       expect(picked()).toEqual([]);
     });
 
     it("shows no chooser for a race without free choices", async () => {
       renderAt("/builder?race=zz_rockfolk");
-      await screen.findByLabelText("Character name");
+      await openAbilities();
       expect(sheet().queryByRole("group", { name: /choose/ })).toBeNull();
     });
   });
@@ -727,7 +735,7 @@ describe("ability score methods", () => {
 
   it("defaults to point buy: all 8s and 27 points", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
     expect(sheet().getByText("Points left:").textContent).toContain("27");
     expect(sheet().getByRole("button", { name: "Point buy" }).getAttribute("aria-pressed")).toBe("true");
@@ -736,7 +744,7 @@ describe("ability score methods", () => {
 
   it("point buy steps change score and points, and respect the limits", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     const up = (n: string) => fireEvent.click(sheet().getByRole("button", { name: `Increase ${n}` }));
     for (let i = 0; i < 7; i++) up("Strength"); // 8 -> 15 costs 9
     expect(score("STR")).toBe("15");
@@ -756,7 +764,7 @@ describe("ability score methods", () => {
 
   it("refuses a step that costs more than what is left", async () => {
     renderAt("/builder?abp=15,15,14,9,8,8");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     // 1 point left: 14 -> 15 costs 2, but 9 -> 10 costs 1.
     expect((sheet().getByRole("button", { name: "Increase Constitution" }) as HTMLButtonElement).disabled).toBe(true);
     expect((sheet().getByRole("button", { name: "Increase Intelligence" }) as HTMLButtonElement).disabled).toBe(false);
@@ -764,7 +772,7 @@ describe("ability score methods", () => {
 
   it("standard array: starts unassigned, assigns, and swaps a value already used", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     method("Standard array");
     expect(scores()).toEqual(["—", "—", "—", "—", "—", "—"]);
     expect(mod("STR")).toBe("—");
@@ -783,7 +791,7 @@ describe("ability score methods", () => {
 
   it("standard array: hides values taken by another ability and offers them again when freed", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     method("Standard array");
     const values = (label: string) =>
       Array.from((select(label) as HTMLSelectElement).options).map((o) => o.value);
@@ -800,7 +808,7 @@ describe("ability score methods", () => {
 
   it("each method keeps its own values when switching back and forth", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     fireEvent.click(sheet().getByRole("button", { name: "Increase Strength" }));
     method("Standard array");
     fireEvent.change(select("Strength"), { target: { value: "12" } });
@@ -812,7 +820,7 @@ describe("ability score methods", () => {
 
   it("rolls 4d6 drop lowest with the dice shown, then assigns the totals", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     method("Roll");
     expect(scores().every((s) => s === "—")).toBe(true);
     // Set 1: 3,6,2,5 (drops the 2, total 14). Sets 2-6: 1,1,1,1 (total 3).
@@ -838,7 +846,7 @@ describe("ability score methods", () => {
 
   it("asks before rolling again, and rerolling clears the assignment", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     method("Roll");
     mockDice(Array(24).fill(6));
     fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
@@ -855,7 +863,7 @@ describe("ability score methods", () => {
 
   it("manual entry takes whole numbers 1 to 20 and shows a dash for anything else", async () => {
     renderAt("/builder");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     method("Manual");
     const input = (n: string) => sheet().getByRole("spinbutton", { name: `${n} base score, 1 to 20` }) as HTMLInputElement;
     fireEvent.change(input("Strength"), { target: { value: "17" } });
@@ -878,7 +886,7 @@ describe("ability score methods", () => {
 
   it("adds the race's fixed bonus on top of the chosen base", async () => {
     renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk&abm=manual&abn=14,_,12,_,_,_");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(score("STR")).toBe("15");
     expect(box("STR").textContent).toContain("14 + 1 Hillfolk");
     expect(score("DEX")).toBe("—");
@@ -891,12 +899,13 @@ describe("ability score methods", () => {
 
   it("Start again clears every ability parameter", async () => {
     renderAt("/builder?abm=array&abs=15,_,_,_,_,_&abp=9,8,8,8,8,8&abn=10,_,_,_,_,_&abr=1111.2222.3333.4444.5555.6666&abra=0,_,_,_,_,_");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(score("STR")).toBe("15");
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
     await waitFor(() => expect(draftUrl()).toBe("/builder"));
     expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
+    fireEvent.click(stepBtn("Ability scores"));
     expect(sheet().getByText("Points left:").textContent).toContain("27");
   });
 
@@ -908,7 +917,7 @@ describe("ability score methods", () => {
     ["unknown method", "abm=nonsense"],
   ])("falls back to the point-buy default for %s", async (_n, qs) => {
     renderAt(`/builder?${qs}`);
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(scores()).toEqual(["8", "8", "8", "8", "8", "8"]);
     expect(sheet().getByText("Points left:").textContent).toContain("27");
   });
@@ -924,13 +933,13 @@ describe("ability score methods", () => {
     ["roll assignment index too big", "abm=roll&abr=1111.2222.3333.4444.5555.6666&abra=6,_,_,_,_,_"],
   ])("ignores a malformed %s", async (_n, qs) => {
     renderAt(`/builder?${qs}`);
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(scores().every((s) => s === "—")).toBe(true);
   });
 
   it("offers each roll only to one ability, by roll index", async () => {
     renderAt("/builder?abm=roll&abr=1111.1111.2222.3333.4444.5555");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     const opts = (n: string) => Array.from((select(n) as HTMLSelectElement).options).map((o) => o.textContent);
     // Rolls 1 and 2 share a total, and both are offered to everyone at first.
     expect(opts("Dexterity")).toContain("3 (roll 1)");
@@ -948,7 +957,7 @@ describe("ability score methods", () => {
 
   it("restores valid rolls and assignment from the draft", async () => {
     renderAt("/builder?abm=roll&abr=3625.1111.2222.3333.4444.5555&abra=_,0,_,_,_,5");
-    await screen.findByLabelText("Character name");
+    await openAbilities();
     expect(score("STR")).toBe("—");
     expect(score("DEX")).toBe("14");
     expect(score("CHA")).toBe("15");
@@ -1054,5 +1063,143 @@ describe("background", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
     await waitFor(() => expect(pickBtn("Background").textContent).toContain("Choose a background"));
     await waitFor(() => expect(draftUrl()).toBe("/builder"));
+  });
+});
+
+describe("guided step bar", () => {
+  const summary = (label: string) => stepBtn(label).querySelector(".step-sum")!.textContent;
+
+  it("shows the four steps in order with a summary each, the open one as current, and Next on the first unfinished other", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    const bar = within(screen.getByRole("navigation", { name: "Character steps" }));
+    expect(bar.getAllByRole("button").map((b) => b.querySelector(".step-name")!.textContent)).toEqual(["Class", "Race", "Ability scores", "Background"]);
+    expect(summary("Class")).toBe("Not chosen");
+    expect(summary("Ability scores")).toBe("27 points left");
+    expect(stepBtn("Class").getAttribute("aria-current")).toBe("step");
+    expect(stepBtn("Race").getAttribute("aria-current")).toBeNull();
+    // Class is open, so the first unfinished step that is not open is Race.
+    expect(stepBtn("Race").textContent).toContain("Next");
+    expect(stepBtn("Class").textContent).not.toContain("Next");
+  });
+
+  it("ticks a step and moves the Next badge when a pick completes it", async () => {
+    renderAt("/builder");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    await waitFor(() => expect(summary("Class")).toBe("Mystic"));
+    expect(stepBtn("Class").querySelector(".step-num")!.textContent).toBe("✓");
+    // The panel closed, so nothing is open and Race is the first unfinished step.
+    expect(stepBtn("Race").textContent).toContain("Next");
+    expect(stepBtn("Race").getAttribute("aria-current")).toBeNull();
+  });
+
+  it("does not tick a race that still needs a subrace, and shows class and subclass together", async () => {
+    renderAt("/builder?class=zz_brawler&subclass=zz_stonefist&race=zz_rockfolk");
+    await screen.findByLabelText("Character name");
+    expect(summary("Class")).toBe("Brawler — Stonefist");
+    expect(stepBtn("Class").querySelector(".step-num")!.textContent).toBe("✓");
+    expect(summary("Race")).toBe("Rockfolk");
+    expect(stepBtn("Race").querySelector(".step-num")!.textContent).toBe("2");
+    expect(stepBtn("Race").getAttribute("aria-current")).toBe("step");
+    fireEvent.click(radio("Just Rockfolk"));
+    await waitFor(() => expect(stepBtn("Race").querySelector(".step-num")!.textContent).toBe("✓"));
+  });
+
+  it("opens any step at any time, inside the sheet, one at a time; clicking it again closes it", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Background"));
+    expect(stepBtn("Background").getAttribute("aria-current")).toBe("step");
+    expect(stepBtn("Class").getAttribute("aria-current")).toBeNull();
+    expect(sheet().getByRole("region", { name: "Choose a background" })).toBeTruthy();
+    expect(sheet().queryByRole("region", { name: "Choose a class" })).toBeNull();
+    expect(pickBtn("Background").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(stepBtn("Background"));
+    expect(sheet().queryByRole("region", { name: "Choose a background" })).toBeNull();
+    fireEvent.click(stepBtn("Race"));
+    expect(sheet().getByRole("region", { name: "Choose a race" })).toBeTruthy();
+  });
+
+  it("opens nothing on load when every step is done", async () => {
+    renderAt("/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8");
+    await screen.findByLabelText("Character name");
+    for (const l of ["Class", "Race", "Ability scores", "Background"]) expect(stepBtn(l).getAttribute("aria-current")).toBeNull();
+    expect(stepBtn("Class").textContent).not.toContain("Next");
+    expect(summary("Ability scores")).toBe("Scores set");
+  });
+
+  it("opens the first unfinished step on load", async () => {
+    renderAt("/builder?class=zz_mystic");
+    await screen.findByLabelText("Character name");
+    expect(stepBtn("Race").getAttribute("aria-current")).toBe("step");
+  });
+
+  it("the Next button at the foot of a panel opens the following step, and the last step has none", async () => {
+    renderAt("/builder");
+    fireEvent.click(await screen.findByRole("button", { name: "Next: Race →" }));
+    expect(stepBtn("Race").getAttribute("aria-current")).toBe("step");
+    fireEvent.click(screen.getByRole("button", { name: "Next: Ability scores →" }));
+    // The ability controls show only while the step is open, inside the ability area.
+    const area = within(sheet().getByRole("region", { name: "Ability scores" }));
+    expect(area.getByRole("button", { name: "Point buy" })).toBeTruthy();
+    expect(area.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
+    fireEvent.click(area.getByRole("button", { name: "Next: Background →" }));
+    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+    expect(sheet().queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    expect(sheet().queryByRole("button", { name: "Point buy" })).toBeNull();
+  });
+
+  it("an unfinished free-choice race bonus keeps Ability scores unticked until it is picked", async () => {
+    renderAt("/builder?race=zz_drifter&abp=15,14,13,12,10,8");
+    await screen.findByLabelText("Character name");
+    expect(summary("Ability scores")).toBe("Race bonus to choose");
+    fireEvent.click(stepBtn("Ability scores"));
+    fireEvent.click(sheet().getByRole("button", { name: /^Strength/ }));
+    fireEvent.click(sheet().getByRole("button", { name: /^Dexterity/ }));
+    await waitFor(() => expect(summary("Ability scores")).toBe("Scores set"));
+  });
+});
+
+describe("phone layout", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+  });
+
+  it("shows 'Step N of 4', and flips between the choices and the sheet", async () => {
+    renderAt("/builder");
+    await screen.findByRole("radio", { name: "Brawler" });
+    expect(screen.getByText("Step 1 of 4: Class")).toBeTruthy();
+    // Choices showing: no name box.
+    expect(screen.queryByLabelText("Character name")).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(screen.getByLabelText("Character name")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Brawler" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    expect(screen.getByRole("radio", { name: "Brawler" })).toBeTruthy();
+  });
+
+  it("a pick takes you to the sheet, and a step button takes you back to the choices", async () => {
+    renderAt("/builder");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    await screen.findByLabelText("Character name");
+    expect(screen.getByRole("button", { name: "Sheet" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(stepBtn("Race"));
+    expect(screen.getByRole("radio", { name: "Skyfolk" })).toBeTruthy();
+    expect(screen.getByText("Step 2 of 4: Race")).toBeTruthy();
+  });
+
+  it("shows the ability controls on the Choose view and only the scores on the Sheet view", async () => {
+    renderAt("/builder");
+    await screen.findByRole("radio", { name: "Brawler" });
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(screen.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
+    expect(screen.queryByLabelText("Character name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    expect(score("STR")).toBe("8");
   });
 });

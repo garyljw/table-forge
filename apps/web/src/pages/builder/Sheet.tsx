@@ -1,4 +1,5 @@
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import type { ReactNode, Ref } from "react";
 import { classFighting, classRanking, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
@@ -17,6 +18,10 @@ export function SheetBody({
   abilities,
   picks,
   onAbilities,
+  abilitiesOpen = false,
+  abilitiesFooter,
+  abilitiesRef,
+  part = "all",
 }: {
   background: BackgroundOption | null;
   race: SpeciesOption | null;
@@ -29,6 +34,12 @@ export function SheetBody({
   abilities: AbilityState;
   picks: ChoicePicks;
   onAbilities: (patch: ParamPatch) => void;
+  /** True while the Ability scores step is open: its controls show inside the ability area. */
+  abilitiesOpen?: boolean;
+  abilitiesFooter?: ReactNode;
+  abilitiesRef?: Ref<HTMLElement>;
+  /** On a phone's "Choose" view only the ability area is wanted; on the "Sheet" view everything. */
+  part?: "all" | "abilitiesOnly";
 }) {
   const ranking = cls ? classRanking(cls, subclass) : null;
   const fighting = cls ? classFighting(cls, subclass) : null;
@@ -50,6 +61,23 @@ export function SheetBody({
   const best = ranking ? ranking.filter((e) => e.weight > 0).slice(0, 3) : [];
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
 
+  const abilityArea = (
+    <AbilityScores
+      race={race}
+      subrace={subrace}
+      increases={increases}
+      subracePending={subracePending}
+      scores={abilities}
+      picks={picks}
+      ranking={ranking}
+      onChange={onAbilities}
+      editing={abilitiesOpen}
+      footer={abilitiesFooter}
+      sectionRef={abilitiesRef}
+    />
+  );
+  if (part === "abilitiesOnly") return <div className="sheet-body">{abilityArea}</div>;
+
   return (
     <>
       {taglines.length > 0 && (
@@ -62,7 +90,7 @@ export function SheetBody({
         </div>
       )}
       <div className="sheet-body">
-        <AbilityScores race={race} subrace={subrace} increases={increases} subracePending={subracePending} scores={abilities} picks={picks} ranking={ranking} onChange={onAbilities} />
+        {abilityArea}
         <div className="sheet-boxes">
           <Box title="Hit die" why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
             {cls ? cls.summary.hitDice ? cls.summary.hitDice.toLowerCase() : <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>}

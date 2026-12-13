@@ -180,7 +180,11 @@ function RollPanel({
           role="group"
           aria-label="Confirm roll again"
           className="b-reset-confirm"
-          onKeyDown={(e) => e.key === "Escape" && cancel()}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            cancel();
+          }}
         >
           <span>Throw away these rolls?</span>
           <button

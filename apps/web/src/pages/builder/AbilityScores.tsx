@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import {
   ABILITY_ORDER,
   abilityName,
@@ -32,6 +32,9 @@ export function AbilityScores({
   picks = [],
   ranking = null,
   onChange,
+  editing = onChange !== undefined,
+  footer,
+  sectionRef,
 }: {
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
@@ -43,6 +46,11 @@ export function AbilityScores({
   /** The picked class's ability ranking, used only to suggest picks. */
   ranking?: AbilityRankEntry[] | null;
   onChange?: (patch: ParamPatch) => void;
+  /** True while the Ability scores step is open: the method panel, the per-box controls and the pickers show. Closed, the boxes only show scores and their breakdown. */
+  editing?: boolean;
+  /** Shown at the foot of the open area (the "Next" button). */
+  footer?: ReactNode;
+  sectionRef?: Ref<HTMLElement>;
 }) {
   const headId = useId();
   const totals = abilityTotals(baseScores(scores), increases, picks);
@@ -54,6 +62,8 @@ export function AbilityScores({
   const choices = increases ? own.flatMap((o) => o.inc.choices.map((c) => ({ o, c }))).map((x, i) => ({ ...x, i })) : [];
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
   const chosenByOwner = increases ? choiceBonuses(increases.choices, picks) : [];
+  const edit = editing ? onChange : undefined;
+  const controls = edit !== undefined;
   const toggle = (i: number, ability: AbilityKey) => {
     const next = valid.map((g) => [...g]);
     const group = next[i] ?? [];
@@ -64,11 +74,11 @@ export function AbilityScores({
     onChange?.({ abc: encodeChoicePicks(next) });
   };
   return (
-    <section className="sheet-abilities" aria-labelledby={headId}>
+    <section ref={sectionRef} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
       <h2 id={headId} className="b-sr">
         Ability scores
       </h2>
-      {onChange && <AbilityMethodPanel state={scores} onChange={onChange} />}
+      {edit && <AbilityMethodPanel state={scores} onChange={edit} />}
       <ul className="ab-list">
         {totals.map((t, i) => (
           <li key={t.ability} className="ab-box">
@@ -78,7 +88,7 @@ export function AbilityScores({
             <span className="b-sr">{abilityName(t.ability)}</span>
             <span className="ab-mod">{t.modifier === null ? "\u2014" : formatModifier(t.modifier)}</span>
             <span className="ab-score">{t.total ?? "\u2014"}</span>
-            {onChange && <AbilityControl state={scores} index={i} onChange={onChange} />}
+            {edit && <AbilityControl state={scores} index={i} onChange={edit} />}
             {t.bonus !== 0 && t.base !== null && (
               <span className="ab-note">
                 {t.base}
@@ -96,7 +106,7 @@ export function AbilityScores({
         ))}
       </ul>
       {choices.map(({ o, c, i }) => (
-        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={onChange !== undefined} onToggle={(a) => toggle(i, a)} />
+        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={controls} onToggle={(a) => toggle(i, a)} />
       ))}
       {!race && <p className="b-quiet ab-choice">Pick a race to add its bonuses.</p>}
       {subracePending && <p className="b-quiet ab-choice">Subrace bonuses not included yet.</p>}
@@ -135,6 +145,7 @@ export function AbilityScores({
           </>
         )}
       </Why>
+      {controls && footer}
     </section>
   );
 }
