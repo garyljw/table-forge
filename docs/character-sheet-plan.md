@@ -111,7 +111,7 @@ Other character builders hide the sheet until the end and then show a page of un
 - Tapping a card opens a tray listing exactly what would change ("CON 8 → 10", "Hit points 9 → 10", "Athletics: trained"), with Choose and Back.
 
 **Seeing where everything comes from.** This applies to every later step (skills, HP, AC, spells and so on), not only the first four.
-- **Preview before choosing:** hovering a card, the + on a score or the standard-set button shows the result on the sheet first. Changed values get a dashed outline and a "was 8" note; new source tags are dashed. On the phone the tray does this job.
+- **Preview before choosing:** hovering a card, the + on a score or a free-choice ability button shows the result on the sheet first. Changed values get a dashed outline and a "was 8" note; new source tags are dashed. On the phone the tray does this job.
 - **Glow on change:** when a choice is made, everything it changed flashes briefly (a steady outline instead when the device asks for reduced motion).
 - **Source tags:** every part of a number carries a tag in the colour of the step it came from, such as "Base 8 · +7 points · +2 Hill Dwarf", or "Soldier" on a skill it trains.
 - **Click to explain:** clicking or tapping any number shows a plain-English line on the sheet, for example "Athletics +4: your Strength modifier +2, plus your proficiency bonus +2, because your Soldier background trained you in it."
