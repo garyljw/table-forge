@@ -151,14 +151,14 @@ const openAbilities = async () => {
 /** An ability on the sheet: a chip in the strip (wide screens), or a full box when AbilityScores is rendered on its own. */
 const box = (abbr: string) =>
   [...document.querySelectorAll(".ab-box, .ab-chip")].find((li) => li.querySelector(".ab-abbr, .ab-chip-abbr")?.textContent === abbr) as HTMLElement;
-/** The source tags of an ability: those on its box, or (for a chip, which stays compact) the parts of the explain line it fills in when clicked. */
+/** The source tags of an ability: those on its box, or (for a chip, which stays compact) those in the pop-up it opens when clicked. */
 const tagsOf = (abbr: string) => {
   const b = box(abbr);
   if (b.matches(".ab-box")) return [...b.querySelectorAll(".tag")].map((t) => t.textContent);
   fireEvent.click(b);
-  const text = document.querySelector(".explain-line")!.textContent!;
-  const parts = text.slice(text.indexOf(": ", text.indexOf("modifier")) + 2, text.indexOf(". The modifier")).split(", ");
-  return parts.map((p) => p.replace(/^base (\d+) from .*$/, "Base $1"));
+  const tags = [...document.querySelectorAll(".ab-pop .tag")].map((t) => t.textContent);
+  fireEvent.click(b);
+  return tags;
 };
 const mod = (abbr: string) => box(abbr).querySelector(".ab-mod, .ab-chip-mod")!.textContent;
 const score = (abbr: string) => box(abbr).querySelector(".ab-score, .ab-chip-score")!.textContent;
@@ -1295,16 +1295,95 @@ describe("ability strip on a wide screen", () => {
   const chip = (abbr: string) => box(abbr);
   const glowing = () => [...document.querySelectorAll(".ab-chip.glow-a, .ab-chip.glow-b")].map((c) => c.querySelector(".ab-chip-abbr")!.textContent);
 
-  it("marks the explained chip with aria-pressed and describes every chip", async () => {
+  it("makes every chip a disclosure button, with aria-controls only while its pop-up is open", async () => {
     renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
     await screen.findByLabelText("Character name");
     const strip = within(screen.getByRole("group", { name: "Ability scores" }));
-    expect(strip.getAllByRole("button").map((b) => b.getAttribute("aria-pressed"))).toEqual(Array(6).fill("false"));
+    expect(strip.getAllByRole("button").map((b) => b.getAttribute("aria-expanded"))).toEqual(Array(6).fill("false"));
+    expect(strip.getAllByRole("button").every((b) => !b.hasAttribute("aria-controls") && !b.hasAttribute("aria-pressed") && !b.hasAttribute("aria-describedby"))).toBe(true);
     fireEvent.click(chip("STR"));
-    expect(chip("STR").getAttribute("aria-pressed")).toBe("true");
-    expect(chip("DEX").getAttribute("aria-pressed")).toBe("false");
-    const d = document.getElementById(chip("STR").getAttribute("aria-describedby")!)!;
-    expect(d.textContent).toBe("Shows where this score comes from");
+    expect(chip("STR").getAttribute("aria-expanded")).toBe("true");
+    expect(chip("DEX").getAttribute("aria-expanded")).toBe("false");
+    const pop = document.getElementById(chip("STR").getAttribute("aria-controls")!)!;
+    expect(pop.getAttribute("role")).toBe("region");
+    expect(screen.getByRole("region", { name: "Strength" })).toBe(pop);
+    expect(chip("DEX").hasAttribute("aria-controls")).toBe(false);
+  });
+
+  it("opens a pop-up with the name, score, modifier, tags and explanation, and a second click closes it", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(chip("STR"));
+    const pop = screen.getByRole("region", { name: "Strength" });
+    expect(pop.closest(".ab-strip")).toBeTruthy();
+    expect(pop.textContent).toContain("Strength");
+    expect(pop.textContent).toContain("9 (");
+    expect([...pop.querySelectorAll(".tag")].map((t) => t.textContent)).toContain("+1 Hillfolk");
+    expect(pop.querySelector(".ab-pop-text")!.textContent).toContain("Strength 9");
+    fireEvent.click(chip("STR"));
+    expect(document.querySelector(".ab-pop")).toBeNull();
+    expect(chip("STR").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows one pop-up at a time: clicking another chip switches to it", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(chip("STR"));
+    fireEvent.click(chip("DEX"));
+    expect(document.querySelectorAll(".ab-pop")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Dexterity" })).toBeTruthy();
+    expect(chip("STR").getAttribute("aria-expanded")).toBe("false");
+    expect(chip("DEX").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes on Escape with focus on the chip, and on a click outside, but not on a click inside it", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    chip("STR").focus();
+    fireEvent.click(chip("STR"));
+    fireEvent.mouseDown(document.querySelector(".ab-pop")!);
+    expect(document.querySelector(".ab-pop")).not.toBeNull();
+    fireEvent.keyDown(document.querySelector(".ab-pop")!, { key: "Escape" });
+    expect(document.querySelector(".ab-pop")).toBeNull();
+    expect(document.activeElement).toBe(chip("STR"));
+    fireEvent.click(chip("STR"));
+    expect(document.querySelector(".ab-pop")).not.toBeNull();
+    fireEvent.mouseDown(screen.getByLabelText("Character name"));
+    expect(document.querySelector(".ab-pop")).toBeNull();
+  });
+
+  it("closes when the step changes", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(chip("STR"));
+    expect(document.querySelector(".ab-pop")).not.toBeNull();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(document.querySelector(".ab-pop")).toBeNull();
+  });
+
+  it("leaves the 'Where it comes from' line alone when a chip is clicked", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    const line = () => screen.getByText("Where it comes from:").parentElement!.textContent;
+    const before = line();
+    fireEvent.click(chip("STR"));
+    expect(line()).toBe(before);
+    expect(chip("STR").classList.contains("is-explained")).toBe(false);
+  });
+
+  it("shows the previewed breakdown, new tags dashed, in an open pop-up", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    fireEvent.click(chip("STR"));
+    const pop = () => document.querySelector(".ab-pop")!;
+    expect(pop().textContent).toContain("Strength 8");
+    const plus = screen.getByRole("button", { name: "Increase Strength" });
+    fireEvent.mouseEnter(plus);
+    expect(pop().textContent).toContain("Strength 9");
+    expect(pop().querySelector(".tag.tnew")).not.toBeNull();
+    fireEvent.mouseLeave(plus);
+    expect(pop().textContent).toContain("Strength 8");
+    expect(pop().querySelector(".tag.tnew")).toBeNull();
   });
 
   it("is one group of six real buttons, each with the full ability name, showing score and modifier", async () => {
@@ -1349,16 +1428,6 @@ describe("ability strip on a wide screen", () => {
     expect(glowing()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Increase Strength" }));
     expect(glowing()).toEqual(["STR"]);
-  });
-
-  it("clicking a chip fills the 'Where it comes from' line with that ability's breakdown", async () => {
-    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
-    await screen.findByLabelText("Character name");
-    fireEvent.click(chip("STR"));
-    const line = screen.getByText("Where it comes from:").parentElement!.textContent!;
-    expect(line).toContain("Strength 9");
-    expect(line).toContain("+1 Hillfolk");
-    expect(chip("STR").classList.contains("is-explained")).toBe(true);
   });
 });
 
@@ -1521,9 +1590,6 @@ describe("seeing where things come from", () => {
     await screen.findByLabelText("Character name");
     expect(explainLine()).toContain("Click any part of the sheet to see where it comes from.");
     expect(screen.getByText("Where it comes from:").closest("[role=status]")).toBeTruthy();
-    fireEvent.click(box("CON"));
-    expect(explainLine()).toContain("Constitution 10, modifier +0: base 8 from point buy, +2 Rockfolk. The modifier is the score minus 10, halved, rounded down.");
-    expect(box("CON").classList.contains("is-explained")).toBe(true);
     fireEvent.click(boxOf("Saving throws"));
     expect(explainLine()).toContain("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
     // The keyboard route: a real button in each box.

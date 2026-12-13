@@ -284,7 +284,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       >
         {narrow && <StepBar open={openId} done={done} summaries={summaries} next={next} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />}
         <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
-          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} />}
+          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} resetKey={openId} />}
           <div className="sheet-top">
             <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
             {hasPicks && (

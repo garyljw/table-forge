@@ -426,3 +426,7 @@ thead th { background: var(--tag-bg); }
 .ab-row .ab-ctl { margin-top: 0; }
 .ab-row .ab-steps { justify-content: center; }
 .ab-row .ab-select, .ab-row .ab-input { width: 100%; min-width: 0; }
+.ab-pop { position: absolute; top: 100%; z-index: 6; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; background: var(--surface); border: 2px solid var(--parchment-border); border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.ab-pop-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; }
+.ab-pop-score { font-weight: 700; }
+.ab-pop-text { margin: 6px 0 0; }
