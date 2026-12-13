@@ -59,7 +59,7 @@ const rollDie = dieRollerFromUint32(() => {
   return a[0]!;
 });
 
-/** The method chooser and the notes that go with it (points left, the rolled dice, what is still unassigned). */
+/** The method chooser row (with the roll action at its right) and the notes that go with it (points left, the rolled dice, what is still unassigned). */
 export function AbilityMethodPanel({
   state,
   onChange,
@@ -69,25 +69,31 @@ export function AbilityMethodPanel({
 }) {
   const hintId = useId();
   const method = METHODS.find((m) => m.id === state.method)!;
+  const roller = useRoller(onChange, state.method === "roll");
   return (
     <div className="ab-method">
-      <div
-        role="group"
-        aria-label="How to set base scores"
-        aria-describedby={hintId}
-        className="ab-methods"
-      >
-        {METHODS.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className="b-btn ab-method-btn"
-            aria-pressed={state.method === m.id}
-            onClick={() => onChange(methodPatch(m.id))}
-          >
-            {m.label}
-          </button>
-        ))}
+      <div className="ab-toolbar">
+        <div
+          role="group"
+          aria-label="How to set base scores"
+          aria-describedby={hintId}
+          className="ab-methods"
+        >
+          {METHODS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="b-btn ab-method-btn"
+              aria-pressed={state.method === m.id}
+              onClick={() => onChange(methodPatch(m.id))}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {state.method === "roll" && (
+          <RollAction hasRolls={!!state.rolls} roller={roller} />
+        )}
       </div>
       <p id={hintId} className="b-hint">
         {method.hint}
@@ -99,9 +105,7 @@ export function AbilityMethodPanel({
           items={unassignedStandardValues(state.standardArray).map(String)}
         />
       )}
-      {state.method === "roll" && (
-        <RollPanel state={state} onChange={onChange} />
-      )}
+      {state.method === "roll" && <RollPanel state={state} />}
     </div>
   );
 }
@@ -124,18 +128,20 @@ function Unassigned({ label, items }: { label: string; items: string[] }) {
   );
 }
 
-function RollPanel({
-  state,
-  onChange,
-}: {
-  state: AbilityState;
-  onChange: OnChange;
-}) {
+/** Rolling the dice, and the "roll again" confirm that guards rolls already made. */
+function useRoller(onChange: OnChange, active: boolean) {
   const [confirming, setConfirming] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const againRef = useRef<HTMLButtonElement>(null);
   /** The "Roll again" button is replaced by the confirm while asking, so focus goes back to it once it is back. */
   const refocus = useRef(false);
+  // The panel stays mounted across method switches, so drop an open confirm when the roll method is left.
+  useEffect(() => {
+    if (!active) {
+      refocus.current = false;
+      setConfirming(false);
+    }
+  }, [active]);
   useEffect(() => {
     if (confirming) yesRef.current?.focus();
     else if (refocus.current) {
@@ -152,14 +158,66 @@ function RollPanel({
     refocus.current = true;
     setConfirming(false);
   };
-  const rolls = state.rolls;
-  if (!rolls) {
+  return { confirming, setConfirming, yesRef, againRef, doRoll, cancel };
+}
+
+function RollAction({
+  hasRolls,
+  roller,
+}: {
+  hasRolls: boolean;
+  roller: ReturnType<typeof useRoller>;
+}) {
+  const { confirming, setConfirming, yesRef, againRef, doRoll, cancel } = roller;
+  if (!hasRolls) {
     return (
-      <button type="button" className="b-btn" onClick={doRoll}>
+      <button type="button" className="b-btn ab-action" onClick={doRoll}>
         Roll dice
       </button>
     );
   }
+  if (confirming) {
+    return (
+      <div
+        role="group"
+        aria-label="Confirm roll again"
+        className="b-reset-confirm ab-action"
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          cancel();
+        }}
+      >
+        <span>Throw away these rolls?</span>
+        <button
+          type="button"
+          ref={yesRef}
+          className="b-btn b-danger"
+          onClick={doRoll}
+        >
+          Yes, roll again
+        </button>
+        <button type="button" className="b-btn" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      ref={againRef}
+      className="b-btn ab-action"
+      onClick={() => setConfirming(true)}
+    >
+      Roll again
+    </button>
+  );
+}
+
+function RollPanel({ state }: { state: AbilityState }) {
+  const rolls = state.rolls;
+  if (!rolls) return null;
   const left = unassignedRollIndexes(state.rollAssign, rolls.length);
   return (
     <>
@@ -175,36 +233,6 @@ function RollPanel({
         label="Not assigned yet"
         items={left.map((i) => `roll ${i + 1} (${rolls[i]!.total})`)}
       />
-      {confirming ? (
-        <div
-          role="group"
-          aria-label="Confirm roll again"
-          className="b-reset-confirm"
-          onKeyDown={(e) => e.key === "Escape" && cancel()}
-        >
-          <span>Throw away these rolls?</span>
-          <button
-            type="button"
-            ref={yesRef}
-            className="b-btn b-danger"
-            onClick={doRoll}
-          >
-            Yes, roll again
-          </button>
-          <button type="button" className="b-btn" onClick={cancel}>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          ref={againRef}
-          className="b-btn"
-          onClick={() => setConfirming(true)}
-        >
-          Roll again
-        </button>
-      )}
     </>
   );
 }
@@ -230,22 +258,21 @@ export function AbilityControl({
   state,
   index,
   onChange,
+  onPreview,
 }: {
   state: AbilityState;
   index: number;
   onChange: OnChange;
+  /** Called with what the hovered or focused "+" would change, or null when it is left. */
+  onPreview?: (patch: ParamPatch | null) => void;
 }) {
   const name = abilityName(ABILITY_ORDER[index]!);
   switch (state.method) {
     case "pointBuy": {
-      const set = (delta: number) =>
-        onChange(
-          pointBuyPatch(
-            state.pointBuy.map((v, i) => (i === index ? v + delta : v)),
-          ),
-        );
+      const patchFor = (delta: number) => pointBuyPatch(state.pointBuy.map((v, i) => (i === index ? v + delta : v)));
+      const set = (delta: number) => onChange(patchFor(delta));
       return (
-        <span className="ab-ctl ab-steps">
+        <span className="ab-ctl ab-steps" role="group" aria-label={name}>
           <button
             type="button"
             className="b-btn ab-step"
@@ -261,6 +288,10 @@ export function AbilityControl({
             aria-label={`Increase ${name}`}
             disabled={!canRaisePointBuy(state.pointBuy, index)}
             onClick={() => set(1)}
+            onMouseEnter={() => onPreview?.(patchFor(1))}
+            onMouseLeave={() => onPreview?.(null)}
+            onFocus={() => onPreview?.(patchFor(1))}
+            onBlur={() => onPreview?.(null)}
           >
             +
           </button>
