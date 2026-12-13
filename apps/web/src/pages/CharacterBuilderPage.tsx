@@ -12,7 +12,9 @@ import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecie
 import { ABILITY_PARAMS } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
-import { PickBox } from "./builder/PickBox.js";
+import { AbilityScores } from "./builder/AbilityScores.js";
+import { AbilityStrip } from "./builder/AbilityStrip.js";
+import { PickBox, StepBox } from "./builder/PickBox.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
 import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, withPatch } from "./builderSheet.js";
@@ -244,6 +246,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
 
   const summaries = Object.fromEntries(STEPS.map((s) => [s.id, stepSummary(s.id, stepInputs, done[s.id])])) as Record<StepId, string>;
+  const next = nextStep(done, openId);
   const showSheet = !narrow || phoneView === "sheet";
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
@@ -264,8 +267,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           onExplain: setExplainKey,
         }}
       >
-        <StepBar open={openId} done={done} summaries={summaries} next={nextStep(done, openId)} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />
+        {narrow && <StepBar open={openId} done={done} summaries={summaries} next={next} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />}
         <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
+          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} />}
           <div className="sheet-top">
             <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
             {hasPicks && (
@@ -314,6 +318,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your character" />
                   <span className="sheet-label">Character name</span>
                 </label>
+                {narrow ? (
+                  <>
                 <PickBox
                   label="Class"
                   stepClass={STEP_CLASS.class}
@@ -344,6 +350,25 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   buttonRef={backgroundBtnRef}
                   extra={rulesLinks("backgrounds", [background])}
                 />
+                  </>
+                ) : (
+                  STEPS.map((st, i) => (
+                    <StepBox
+                      key={st.id}
+                      label={st.label}
+                      num={i + 1}
+                      done={done[st.id]}
+                      value={st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : summaries.abilities}
+                      isNext={next === st.id}
+                      open={openId === st.id}
+                      controls={st.id === "abilities" ? abilitiesId : panelId}
+                      onToggle={() => toggle(st.id)}
+                      buttonRef={btnFor(st.id)}
+                      stepClass={STEP_CLASS[st.id]}
+                      extra={st.id === "class" ? rulesLinks("classes", [cls, subclass]) : st.id === "race" ? rulesLinks("races", [race, subrace]) : st.id === "background" ? rulesLinks("backgrounds", [background]) : null}
+                    />
+                  ))
+                )}
               </div>
               {openId === null && !cls && !race && !background && <p className="b-hint sheet-invite">Click Class, Race or Background to choose.</p>}
             </>
@@ -432,6 +457,24 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               </div>
             </section>
           )}
+          {!narrow && (
+            <AbilityScores
+              layout="panel"
+              race={race}
+              subrace={subrace}
+              increases={increases}
+              subracePending={subracePending}
+              scores={abilities}
+              picks={picks}
+              ranking={ranking}
+              onChange={commit}
+              editing={openId === "abilities"}
+              footer={nextButton("abilities")}
+              sectionRef={openId === "abilities" ? panelRef : undefined}
+              id={abilitiesId}
+              onPreview={setPreview}
+            />
+          )}
           {narrow && phoneView === "choose" && openId === null && <p className="b-hint">Pick a step above to choose.</p>}
 
           {(showSheet || openId === "abilities") && (
@@ -449,11 +492,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               onAbilities={commit}
               display={previewModel ?? committedModel}
               onPreview={narrow ? undefined : setPreview}
-              abilitiesOpen={showChoose && openId === "abilities"}
+              abilitiesOpen={narrow && showChoose && openId === "abilities"}
               abilitiesFooter={nextButton("abilities")}
               abilitiesRef={openId === "abilities" ? panelRef : undefined}
               abilitiesId={abilitiesId}
-              part={showSheet ? "all" : "abilitiesOnly"}
+              part={!narrow ? "noAbilities" : showSheet ? "all" : "abilitiesOnly"}
             />
           )}
         </div>

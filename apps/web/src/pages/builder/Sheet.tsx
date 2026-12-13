@@ -49,8 +49,8 @@ export function SheetBody({
   abilitiesRef?: Ref<HTMLElement>;
   /** The id of the ability area, so the step button can point at it while it is open. */
   abilitiesId?: string;
-  /** On a phone's "Choose" view only the ability area is wanted; on the "Sheet" view everything. */
-  part?: "all" | "abilitiesOnly";
+  /** On a phone's "Choose" view only the ability area is wanted; on the "Sheet" view everything. On wide screens the ability scores live in the strip and the step panel, so "noAbilities". */
+  part?: "all" | "abilitiesOnly" | "noAbilities";
 }) {
   const ranking = cls ? classRanking(cls, subclass) : null;
   const fighting = cls ? classFighting(cls, subclass) : null;
@@ -105,7 +105,7 @@ export function SheetBody({
         </div>
       )}
       <div className="sheet-body">
-        {abilityArea}
+        {part === "all" && abilityArea}
         <div className="sheet-boxes">
           <Box title="Hit die" entry={display.hitDie} why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
             {shown("hitDie") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>)}

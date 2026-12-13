@@ -321,7 +321,7 @@ thead th { background: var(--tag-bg); }
 .sheet-value { font-size: 1.05rem; overflow-wrap: anywhere; }
 .sheet-value p { margin: 2px 0 0; }
 @media (min-width: 700px) {
-  .sheet-head { grid-template-columns: 2fr 1.2fr 1.2fr; align-items: start; }
+  .sheet-head { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); align-items: start; }
   .ab-list { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
 .ab-error { font-size: 0.8rem; color: var(--accent); }
@@ -391,3 +391,26 @@ thead th { background: var(--tag-bg); }
 .tray-buttons { display: flex; gap: 8px; }
 .tray-buttons .b-btn { flex: 1; margin: 0; min-height: 48px; }
 .builder:has(.tray) { padding-bottom: 45vh; }
+
+/* Wide screens: the ability strip, the step boxes in the sheet's header row, and the ability panel */
+.ab-strip { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: -12px -14px 10px; padding: 8px 14px; background: var(--parchment); border-bottom: 2px solid var(--parchment-border); border-radius: 12px 12px 0 0; }
+.ab-chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-width: 0; min-height: 54px; padding: 2px 4px; font: inherit; color: var(--text); background: var(--surface); border: 2px solid var(--parchment-border); border-radius: 10px; cursor: pointer; }
+.ab-chip:hover { border-color: var(--accent); }
+.ab-chip-abbr { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; color: var(--rule); line-height: 1.2; }
+.ab-chip-row { display: flex; align-items: baseline; justify-content: center; gap: 6px; line-height: 1.1; }
+.ab-chip-score { font-size: 1.35rem; font-weight: 700; }
+.ab-chip-mod { font-size: 0.85rem; font-weight: 700; padding: 0 6px; border: 1px solid var(--parchment-border); border-radius: 999px; background: var(--bg); }
+.ab-chip-was { position: absolute; top: 1px; right: 5px; font-size: 0.66rem; }
+.sheet-step { position: relative; }
+.sheet-step-btn { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "num label" "value value"; align-items: center; gap: 2px 8px; }
+.sheet-step-btn .step-num { grid-area: num; width: 24px; height: 24px; font-size: 0.8rem; }
+.sheet-step-btn .sheet-label { grid-area: label; }
+.sheet-step-btn .sheet-pick-value { grid-area: value; font-size: 1.05rem; }
+.sheet-step-btn .sheet-chevron { top: 10px; }
+.sheet-step { border-top: 5px solid var(--c); border-radius: 8px; }
+.sheet-step .step-next { top: -14px; z-index: 1; }
+.ab-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.ab-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ab-row-name { font-weight: 700; }
+.ab-row .ab-ctl { margin-top: 0; }
+.ab-row .ab-select, .ab-row .ab-input { width: auto; min-width: 130px; }

@@ -39,6 +39,7 @@ export function AbilityScores({
   id,
   shown,
   onPreview,
+  layout = "boxes",
 }: {
   race: SpeciesOption | null;
   subrace: SpeciesOption | null;
@@ -60,6 +61,8 @@ export function AbilityScores({
   shown?: SheetModel;
   /** Called with what a hovered or focused control would change, or null when it is left. */
   onPreview?: (patch: ParamPatch | null) => void;
+  /** "boxes": the six full boxes (phone). "panel": the wide-screen step panel with a compact row per ability (the scores themselves are in the strip); it only shows while editing. */
+  layout?: "boxes" | "panel";
 }) {
   const headId = useId();
   const entries: (SheetEntry | undefined)[] = shown ? ABILITY_ORDER.map((a) => shown[abilityKey(a)]) : abilityEntries({ race, subrace, increases, abilities: scores, picks });
@@ -81,19 +84,8 @@ export function AbilityScores({
     else next[i] = [...group, ability];
     return { abc: encodeChoicePicks(next) };
   };
-  return (
-    <section ref={sectionRef} id={id} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
-      <h2 id={headId} className="b-sr">
-        Ability scores
-      </h2>
-      {edit && <AbilityMethodPanel state={scores} onChange={edit} />}
-      <ul className="ab-list">
-        {entries.map((e, i) => (
-          <AbilityBox key={ABILITY_ORDER[i]} entry={e} ability={ABILITY_ORDER[i]!}>
-            {edit && <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />}
-          </AbilityBox>
-        ))}
-      </ul>
+  const rest = (
+    <>
       {choices.map(({ o, c, i }) => (
         <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} interactive={controls} onToggle={(a) => onChange?.(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
@@ -135,6 +127,41 @@ export function AbilityScores({
         )}
       </Why>
       {controls && footer}
+    </>
+  );
+  if (layout === "panel") {
+    if (!edit) return null;
+    return (
+      <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-labelledby={headId}>
+        <h2 id={headId}>Ability scores</h2>
+        <p className="b-hint">The scores themselves are in the strip above the sheet.</p>
+        <AbilityMethodPanel state={scores} onChange={edit} />
+        <ul className="ab-rows">
+          {ABILITY_ORDER.map((a, i) => (
+            <li key={a} className="ab-row">
+              <span className="ab-row-name">{abilityName(a)}</span>
+              <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />
+            </li>
+          ))}
+        </ul>
+        {rest}
+      </section>
+    );
+  }
+  return (
+    <section ref={sectionRef} id={id} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
+      <h2 id={headId} className="b-sr">
+        Ability scores
+      </h2>
+      {edit && <AbilityMethodPanel state={scores} onChange={edit} />}
+      <ul className="ab-list">
+        {entries.map((e, i) => (
+          <AbilityBox key={ABILITY_ORDER[i]} entry={e} ability={ABILITY_ORDER[i]!}>
+            {edit && <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />}
+          </AbilityBox>
+        ))}
+      </ul>
+      {rest}
     </section>
   );
 }
