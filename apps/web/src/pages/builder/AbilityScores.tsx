@@ -160,7 +160,7 @@ export function AbilityScores({
         <h2 id={headId}>Ability scores</h2>
         <p className="b-hint">The scores themselves are in the strip above the sheet.</p>
         <AbilityMethodPanel state={scores} onChange={edit} />
-        <ul className="ab-rows" aria-label="Base scores">
+        <ul className="ab-rows">
           {ABILITY_ORDER.map((a, i) => (
             <li key={a} className="ab-row">
               <span className="ab-row-name">

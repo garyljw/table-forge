@@ -913,6 +913,51 @@ describe("ability score methods", () => {
     expect(score("STR")).toBe("—");
   });
 
+  it("drops an open roll-again confirm when the method is switched away and back", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    method("Roll");
+    mockDice(Array(24).fill(6));
+    fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
+    expect(sheet().getByText("Throw away these rolls?")).toBeTruthy();
+    method("Point buy");
+    method("Roll");
+    expect(sheet().queryByText("Throw away these rolls?")).toBeNull();
+    expect(sheet().getByRole("button", { name: "Roll again" })).toBeTruthy();
+  });
+
+  it("Escape in the roll-again confirm cancels and returns focus to Roll again", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    method("Roll");
+    mockDice(Array(24).fill(6));
+    fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+    fireEvent.change(select("Strength"), { target: { value: "2" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
+    fireEvent.keyDown(sheet().getByRole("button", { name: "Yes, roll again" }), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(sheet().getByRole("button", { name: "Roll again" })));
+    expect(score("STR")).toBe("18");
+  });
+
+  it("gives every ability control an accessible name with the full ability name, for every method", async () => {
+    mockDice([6, 5, 4, 3]);
+    renderAt("/builder");
+    await openAbilities();
+    const names = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+    for (const m of ["Point buy", "Standard array", "Roll", "Manual"]) {
+      method(m);
+      if (m === "Roll") fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+      const rows = Array.from(document.querySelectorAll(".sheet-select .ab-rows > li"));
+      expect(rows).toHaveLength(6);
+      rows.forEach((row, i) => {
+        const ctls = Array.from(row.querySelectorAll("button, select, input, [role=group]"));
+        expect(ctls.length).toBeGreaterThan(0);
+        for (const c of ctls) expect(c.getAttribute("aria-label") ?? "").toContain(names[i]!);
+      });
+    }
+  });
+
   it("manual entry takes whole numbers 1 to 20 and shows a dash for anything else", async () => {
     renderAt("/builder");
     await openAbilities();

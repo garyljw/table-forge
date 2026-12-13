@@ -69,7 +69,7 @@ export function AbilityMethodPanel({
 }) {
   const hintId = useId();
   const method = METHODS.find((m) => m.id === state.method)!;
-  const roller = useRoller(onChange);
+  const roller = useRoller(onChange, state.method === "roll");
   return (
     <div className="ab-method">
       <div className="ab-toolbar">
@@ -129,12 +129,19 @@ function Unassigned({ label, items }: { label: string; items: string[] }) {
 }
 
 /** Rolling the dice, and the "roll again" confirm that guards rolls already made. */
-function useRoller(onChange: OnChange) {
+function useRoller(onChange: OnChange, active: boolean) {
   const [confirming, setConfirming] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const againRef = useRef<HTMLButtonElement>(null);
   /** The "Roll again" button is replaced by the confirm while asking, so focus goes back to it once it is back. */
   const refocus = useRef(false);
+  // The panel stays mounted across method switches, so drop an open confirm when the roll method is left.
+  useEffect(() => {
+    if (!active) {
+      refocus.current = false;
+      setConfirming(false);
+    }
+  }, [active]);
   useEffect(() => {
     if (confirming) yesRef.current?.focus();
     else if (refocus.current) {
@@ -265,7 +272,7 @@ export function AbilityControl({
       const patchFor = (delta: number) => pointBuyPatch(state.pointBuy.map((v, i) => (i === index ? v + delta : v)));
       const set = (delta: number) => onChange(patchFor(delta));
       return (
-        <span className="ab-ctl ab-steps">
+        <span className="ab-ctl ab-steps" role="group" aria-label={name}>
           <button
             type="button"
             className="b-btn ab-step"

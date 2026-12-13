@@ -307,10 +307,11 @@ thead th { background: var(--tag-bg); }
 .ab-points { margin: 0 0 6px; }
 .ab-unassigned { margin: 0 0 6px; }
 .ab-rolls { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
-@container (max-width: 560px) { .ab-rolls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 740px) { .ab-rolls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 300px) { .ab-rolls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ab-roll { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; min-width: 0; font-size: 0.92rem; border: 1px solid var(--parchment-border); border-radius: 8px; background: var(--surface); }
 .ab-roll-n { color: var(--muted); font-size: 0.8rem; }
-.ab-dice { display: inline-flex; gap: 2px; }
+.ab-dice { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .ab-die { display: inline-block; min-width: 1.3em; padding: 0 2px; text-align: center; border: 1px solid var(--parchment-border); border-radius: 4px; background: var(--bg); }
 .ab-dropped { text-decoration: line-through; color: var(--muted); border-style: dashed; opacity: 0.75; }
 .ab-roll-total { font-weight: 700; }
@@ -418,7 +419,8 @@ thead th { background: var(--tag-bg); }
 .sheet-step .step-next { top: -14px; z-index: 1; }
 .sheet-select { container-type: inline-size; }
 .ab-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@container (max-width: 560px) { .ab-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 740px) { .ab-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 300px) { .ab-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ab-row { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .ab-row-name { font-weight: 700; font-size: 0.85rem; letter-spacing: 0.08em; color: var(--rule); }
 .ab-row .ab-ctl { margin-top: 0; }
