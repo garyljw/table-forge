@@ -94,7 +94,7 @@ Other character builders hide the sheet until the end and then show a page of un
 
 **Ability strip.** The top of the sheet is one slim row of the six ability scores (name, score, modifier; about 70px tall) that **stays in view while the page scrolls**.
 - Anything that would change a score shows there on hover ("was 8"); anything that does change a score makes it pulse.
-- Clicking a score puts its breakdown ("Base 8, +7 points, +2 Hill Dwarf") in the "Where it comes from" line.
+- Clicking a score opens a small pop-up under it with its breakdown ("Base 8, +7 points, +2 Hill Dwarf") and a plain-English explanation; it moves with the strip, so it is always readable (owner, 2026-12-13). The "Where it comes from" line stays for the other sheet boxes.
 - The full-size ability boxes are gone; they took too much room on a laptop.
 
 **The sheet's boxes are the steps.** Under the strip: the Name box, then four numbered boxes, **Class → Race → Ability scores → Background**, the suggested order for a beginner.
