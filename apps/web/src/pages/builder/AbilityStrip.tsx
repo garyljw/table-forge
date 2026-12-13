@@ -21,17 +21,31 @@ export function AbilityStrip({ shown, resetKey }: { shown: SheetModel; resetKey?
 
   useEffect(() => setOpen(null), [resetKey]);
 
-  // Click outside the strip closes the pop-up (clicks inside are handled by the chips and the pop-up itself).
+  // While the pop-up is open: a press outside the strip closes it, and Escape anywhere closes it first
+  // (captured here so the same keypress does not also close the step panel). Focus goes back to the chip only if it was in the strip.
   useEffect(() => {
     if (open === null) return;
-    const onDown = (ev: MouseEvent) => {
+    const onDown = (ev: Event) => {
       if (!stripRef.current?.contains(ev.target as Node)) setOpen(null);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.stopPropagation();
+      const inStrip = stripRef.current?.contains(document.activeElement) ?? false;
+      const chip = chipRefs.current.get(open);
+      setOpen(null);
+      if (inStrip) chip?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, [open]);
 
   // Sit directly under the chip, shifted so it stays inside the strip's (the sheet's) edges.
+  // Re-placed when the window or the strip changes size, or the shown values (so chip widths) change.
   useLayoutEffect(() => {
     if (open === null) return;
     const place = () => {
@@ -44,19 +58,22 @@ export function AbilityStrip({ shown, resetKey }: { shown: SheetModel; resetKey?
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open]);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (ro && stripRef.current) ro.observe(stripRef.current);
+    return () => {
+      window.removeEventListener("resize", place);
+      ro?.disconnect();
+    };
+  }, [open, shown]);
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Escape" || open === null) return;
-    e.stopPropagation();
-    const chip = chipRefs.current.get(open);
-    setOpen(null);
-    chip?.focus();
+  // Tabbing (or focusing) out of the strip and its pop-up closes the pop-up.
+  const onBlur = (e: React.FocusEvent) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && !stripRef.current?.contains(to)) setOpen(null);
   };
 
   return (
-    <div ref={stripRef} className="ab-strip" role="group" aria-label="Ability scores" onKeyDown={onKeyDown}>
+    <div ref={stripRef} className="ab-strip" role="group" aria-label="Ability scores" onBlur={onBlur}>
       {ABILITY_ORDER.map((a) => (
         <Chip
           key={a}
@@ -95,11 +112,13 @@ function Chip({
 }) {
   const view = useEntryView(entry);
   const none = entry === undefined || entry.modifier === null || entry.modifier === undefined;
+  // Chips do not explain into the line, so they never take its outline; they show only their open state.
+  const chipClass = view.className.split(" ").filter((c) => c && c !== "is-explained").join(" ");
   return (
     <button
       type="button"
       ref={buttonRef}
-      className={`ab-chip${view.className ? ` ${view.className}` : ""}`}
+      className={`ab-chip${chipClass ? ` ${chipClass}` : ""}`}
       aria-expanded={expanded}
       aria-controls={expanded ? popupId : undefined}
       onClick={onToggle}

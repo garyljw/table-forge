@@ -1341,15 +1341,40 @@ describe("ability strip on a wide screen", () => {
     await screen.findByLabelText("Character name");
     chip("STR").focus();
     fireEvent.click(chip("STR"));
-    fireEvent.mouseDown(document.querySelector(".ab-pop")!);
+    fireEvent.pointerDown(document.querySelector(".ab-pop")!);
     expect(document.querySelector(".ab-pop")).not.toBeNull();
     fireEvent.keyDown(document.querySelector(".ab-pop")!, { key: "Escape" });
     expect(document.querySelector(".ab-pop")).toBeNull();
     expect(document.activeElement).toBe(chip("STR"));
     fireEvent.click(chip("STR"));
     expect(document.querySelector(".ab-pop")).not.toBeNull();
-    fireEvent.mouseDown(screen.getByLabelText("Character name"));
+    fireEvent.pointerDown(screen.getByLabelText("Character name"));
     expect(document.querySelector(".ab-pop")).toBeNull();
+  });
+
+  it("closes when focus Tabs out of the strip, but not when it moves inside it", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(chip("STR"));
+    fireEvent.blur(chip("STR"), { relatedTarget: chip("DEX") });
+    expect(document.querySelector(".ab-pop")).not.toBeNull();
+    fireEvent.blur(chip("STR"), { relatedTarget: screen.getByLabelText("Character name") });
+    expect(document.querySelector(".ab-pop")).toBeNull();
+  });
+
+  it("Escape from elsewhere closes the pop-up first and leaves the step panel open; a second Escape closes the panel", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(chip("STR"));
+    const radioEl = screen.getByRole("radio", { name: "Brawler" });
+    radioEl.focus();
+    fireEvent.keyDown(radioEl, { key: "Escape" });
+    expect(document.querySelector(".ab-pop")).toBeNull();
+    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(radioEl);
+    fireEvent.keyDown(radioEl, { key: "Escape" });
+    expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("closes when the step changes", async () => {
@@ -1484,6 +1509,21 @@ describe("phone layout", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
     expect(score("STR")).toBe("8");
+  });
+});
+
+describe("explaining a full-size ability box (phone layout)", () => {
+  it("clicking a box fills the 'Where it comes from' line and marks it is-explained", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    renderAt("/builder?race=zz_rockfolk&class=zz_brawler");
+    await screen.findByText(/Step \d of 4/);
+    if (!screen.queryByLabelText("Character name")) fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    fireEvent.click(box("CON"));
+    expect(screen.getByText("Where it comes from:").parentElement!.textContent).toContain("Constitution 10, modifier +0: base 8 from point buy, +2 Rockfolk.");
+    expect(box("CON").classList.contains("is-explained")).toBe(true);
   });
 });
 
