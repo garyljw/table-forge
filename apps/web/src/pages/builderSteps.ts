@@ -82,6 +82,7 @@ export function stepSummary(id: StepId, i: StepInputs, done: boolean): string {
       return i.backgroundName ?? "Not chosen";
     case "abilities": {
       if (done) return "Scores set";
+      if (i.abilities.method === "pointBuy" && pointBuyLeft(i.abilities.pointBuy) === null) return "Check your point buy scores";
       if (!methodComplete(i.abilities)) {
         const n = methodRemaining(i.abilities);
         return i.abilities.method === "pointBuy" ? `${n} point${n === 1 ? "" : "s"} left` : `${n} to set`;

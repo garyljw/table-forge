@@ -14,7 +14,8 @@ export function PickBox({
   label: string;
   value: string | null;
   open: boolean;
-  controls: string;
+  /** The id of the panel this opens, or undefined while that panel is not on screen. */
+  controls?: string;
   onToggle: () => void;
   buttonRef: Ref<HTMLButtonElement>;
   extra?: ReactNode;

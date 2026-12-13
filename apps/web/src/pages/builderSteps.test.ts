@@ -104,6 +104,9 @@ describe("step summaries", () => {
     expect(stepSummary("abilities", { ...none, abilities: state("abp=15,15,14,9,8,8") }, false)).toBe("1 point left");
     expect(stepSummary("abilities", { ...none, abilities: state(SPENT) }, true)).toBe("Scores set");
   });
+  it("asks to check the scores when point buy is over budget, instead of '0 points left'", () => {
+    expect(stepSummary("abilities", { ...none, abilities: { ...state(""), pointBuy: [15, 15, 15, 15, 15, 15] } }, false)).toBe("Check your point buy scores");
+  });
   it("counts what is left to set for the other methods, and notes an unpicked race bonus", () => {
     expect(stepSummary("abilities", { ...none, abilities: state("abm=array&abs=15,14,13,12,10,_") }, false)).toBe("1 to set");
     expect(stepSummary("abilities", { ...none, abilities: state(SPENT), increases: choice(1) }, false)).toBe("Race bonus to choose");

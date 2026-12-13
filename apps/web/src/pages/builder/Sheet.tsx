@@ -25,6 +25,7 @@ export function SheetBody({
   abilitiesOpen = false,
   abilitiesFooter,
   abilitiesRef,
+  abilitiesId,
   part = "all",
 }: {
   /** What to show: the committed sheet, or a preview of a choice. */
@@ -46,6 +47,8 @@ export function SheetBody({
   abilitiesOpen?: boolean;
   abilitiesFooter?: ReactNode;
   abilitiesRef?: Ref<HTMLElement>;
+  /** The id of the ability area, so the step button can point at it while it is open. */
+  abilitiesId?: string;
   /** On a phone's "Choose" view only the ability area is wanted; on the "Sheet" view everything. */
   part?: "all" | "abilitiesOnly";
 }) {
@@ -85,6 +88,7 @@ export function SheetBody({
       editing={abilitiesOpen}
       footer={abilitiesFooter}
       sectionRef={abilitiesRef}
+      id={abilitiesId}
     />
   );
   if (part === "abilitiesOnly") return <div className="sheet-body">{abilityArea}</div>;

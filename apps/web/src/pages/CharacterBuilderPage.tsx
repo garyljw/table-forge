@@ -56,6 +56,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const abilitiesBtnRef = useRef<HTMLButtonElement>(null);
   const focusPanel = useRef(false);
   const panelId = useId();
+  const abilitiesId = useId();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const startAgainRef = useRef<HTMLButtonElement>(null);
@@ -117,6 +118,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   useEffect(() => {
     if (tray) trayRef.current?.focus();
   }, [tray]);
+  // The tray is phone-only: leaving the phone layout closes it.
+  useEffect(() => {
+    if (!narrow) setTray(null);
+  }, [narrow]);
   useEffect(() => setPreview(null), [openId]);
   /** Commits a change to the draft: the preview is over. */
   const commit = (patch: ParamPatch) => {
@@ -150,18 +155,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchOf(c) : null),
     repick: narrow,
   });
-  const classPatch = (c: Card): ParamPatch => ({
-    class: c.primary,
-    subclass: undefined,
-  });
+  // Re-choosing what is already picked must not clear its sub-pick (subclass, subrace, free-choice picks).
+  const classPatch = (c: Card): ParamPatch => (c.primary === cls?.summary.id ? { class: c.primary } : { class: c.primary, subclass: undefined });
   const subclassPatch = (c: Card): ParamPatch => ({
     subclass: c.secondary ?? undefined,
   });
-  const racePatch = (c: Card): ParamPatch => ({
-    race: c.primary,
-    subrace: undefined,
-    abc: undefined,
-  });
+  const racePatch = (c: Card): ParamPatch => (c.primary === race?.summary.id ? { race: c.primary } : { race: c.primary, subrace: undefined, abc: undefined });
   const subracePatch = (c: Card): ParamPatch => ({
     subrace: c.secondary ?? "none",
     abc: undefined,
@@ -265,7 +264,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           onExplain: setExplainKey,
         }}
       >
-        <StepBar open={openId} done={done} summaries={summaries} next={nextStep(done, openId)} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />
+        <StepBar open={openId} done={done} summaries={summaries} next={nextStep(done, openId)} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />
         <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
           <div className="sheet-top">
             <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
@@ -320,7 +319,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   stepClass={STEP_CLASS.class}
                   value={classSummary}
                   open={openId === "class"}
-                  controls={panelId}
+                  controls={showChoose ? panelId : undefined}
                   onToggle={() => toggle("class")}
                   buttonRef={classBtnRef}
                   extra={rulesLinks("classes", [cls, subclass])}
@@ -330,7 +329,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   stepClass={STEP_CLASS.race}
                   value={raceSummary}
                   open={openId === "race"}
-                  controls={panelId}
+                  controls={showChoose ? panelId : undefined}
                   onToggle={() => toggle("race")}
                   buttonRef={raceBtnRef}
                   extra={rulesLinks("races", [race, subrace])}
@@ -340,7 +339,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   stepClass={STEP_CLASS.background}
                   value={background?.summary.name ?? null}
                   open={openId === "background"}
-                  controls={panelId}
+                  controls={showChoose ? panelId : undefined}
                   onToggle={() => toggle("background")}
                   buttonRef={backgroundBtnRef}
                   extra={rulesLinks("backgrounds", [background])}
@@ -453,6 +452,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               abilitiesOpen={showChoose && openId === "abilities"}
               abilitiesFooter={nextButton("abilities")}
               abilitiesRef={openId === "abilities" ? panelRef : undefined}
+              abilitiesId={abilitiesId}
               part={showSheet ? "all" : "abilitiesOnly"}
             />
           )}

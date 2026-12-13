@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1323,6 +1323,108 @@ describe("seeing where things come from", () => {
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit die/ }));
     expect(sheet().getByText(/The die you roll for hit points when you gain a level/)).toBeTruthy();
     expect(explainLine()).toContain("Click any part of the sheet");
+  });
+});
+
+describe("re-choosing what is already picked", () => {
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const cardOf = (name: string) => radio(name).closest(".b-card")!;
+  it("hovering the picked class card does not preview clearing its subclass", async () => {
+    renderAt("/builder?class=zz_brawler&subclass=zz_stonefist");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Class"));
+    fireEvent.mouseEnter(cardOf("Brawler"));
+    expect(boxOf("Subclass").textContent).toContain("Stonefist");
+    expect(boxOf("Subclass").textContent).not.toContain("was");
+    fireEvent.click(radio("Brawler"));
+    expect(draftUrl()).toContain("subclass=zz_stonefist");
+  });
+  it("hovering the picked race card keeps its subrace and free-choice picks", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Race"));
+    fireEvent.mouseEnter(cardOf("Rockfolk"));
+    expect(box("STR").textContent).not.toContain("was");
+    fireEvent.click(radio("Rockfolk"));
+    expect(draftUrl()).toContain("subrace=zz_hillfolk");
+  });
+  it("re-choosing the picked race keeps free-choice picks", async () => {
+    renderAt("/builder?race=zz_drifter&abc=dexterity,constitution");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Race"));
+    fireEvent.mouseEnter(cardOf("Drifter"));
+    expect(document.querySelector(".is-preview")).toBeNull();
+    fireEvent.click(radio("Drifter"));
+    expect(draftUrl()).toContain("abc=dexterity%2Cconstitution");
+  });
+});
+
+describe("phone: re-choosing the picked class", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+  });
+  it("says nothing changes, and Choose keeps the subclass", async () => {
+    renderAt("/builder?class=zz_brawler&subclass=zz_stonefist");
+    await screen.findByRole("radio", { name: "Skyfolk" });
+    fireEvent.click(stepBtn("Class"));
+    fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
+    const t = within(screen.getByRole("region", { name: /^If you choose/ }));
+    expect(t.getByText("Nothing new: this is your current choice.")).toBeTruthy();
+    fireEvent.click(t.getByRole("button", { name: "Choose Brawler" }));
+    expect(draftUrl()).toContain("subclass=zz_stonefist");
+  });
+});
+
+describe("tray and layout changes", () => {
+  it("closes the phone tray when the screen becomes wide", async () => {
+    let narrowNow = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        get matches() {
+          return narrowNow && query.includes("max-width");
+        },
+        media: query,
+        addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+      })),
+    );
+    renderAt("/builder");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    expect(screen.getByRole("region", { name: /^If you choose/ })).toBeTruthy();
+    narrowNow = false;
+    act(() => listeners.forEach((fn) => fn()));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull());
+  });
+});
+
+describe("aria-controls", () => {
+  it("points at the open panel on the laptop, and at the ability area when that step is open", async () => {
+    renderAt("/builder");
+    await screen.findByRole("radio", { name: "Brawler" });
+    const panel = screen.getByRole("region", { name: "Choose a class" });
+    expect(pickBtn("Class").getAttribute("aria-controls")).toBe(panel.id);
+    expect(stepBtn("Class").getAttribute("aria-controls")).toBe(panel.id);
+    fireEvent.click(stepBtn("Ability scores"));
+    const id = stepBtn("Ability scores").getAttribute("aria-controls")!;
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id)).toBeTruthy();
+  });
+  it("is left off on the phone Sheet view, where the panel is not rendered", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    renderAt("/builder");
+    await screen.findByRole("radio", { name: "Brawler" });
+    expect(stepBtn("Class").getAttribute("aria-controls")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(stepBtn("Class").getAttribute("aria-controls")).toBeNull();
+    expect(pickBtn("Class").getAttribute("aria-controls")).toBeNull();
   });
 });
 

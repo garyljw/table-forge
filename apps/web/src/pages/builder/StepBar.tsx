@@ -12,6 +12,7 @@ export function StepBar({
   done,
   summaries,
   next,
+  controls,
   onSelect,
   abilitiesRef,
 }: {
@@ -19,6 +20,8 @@ export function StepBar({
   done: Record<StepId, boolean>;
   summaries: Record<StepId, string>;
   next: StepId | null;
+  /** The id of the open step's panel, or undefined when no panel is on screen. */
+  controls?: string;
   onSelect: (id: StepId) => void;
   abilitiesRef: Ref<HTMLButtonElement>;
 }) {
@@ -33,6 +36,7 @@ export function StepBar({
               ref={s.id === "abilities" ? abilitiesRef : undefined}
               className={`step${open === s.id ? " is-current" : ""}${done[s.id] ? " is-done" : ""}`}
               aria-current={open === s.id ? "step" : undefined}
+              aria-controls={open === s.id ? controls : undefined}
               onClick={() => onSelect(s.id)}
             >
               <span className="step-num" aria-hidden="true">

@@ -36,6 +36,7 @@ export function AbilityScores({
   editing = onChange !== undefined,
   footer,
   sectionRef,
+  id,
   shown,
   onPreview,
 }: {
@@ -54,6 +55,7 @@ export function AbilityScores({
   /** Shown at the foot of the open area (the "Next" button). */
   footer?: ReactNode;
   sectionRef?: Ref<HTMLElement>;
+  id?: string;
   /** The sheet to show (the committed one, or a preview of a choice). When absent, the boxes show what `scores` and `picks` give. */
   shown?: SheetModel;
   /** Called with what a hovered or focused control would change, or null when it is left. */
@@ -80,7 +82,7 @@ export function AbilityScores({
     return { abc: encodeChoicePicks(next) };
   };
   return (
-    <section ref={sectionRef} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
+    <section ref={sectionRef} id={id} tabIndex={-1} className={`sheet-abilities st-abil${controls ? " is-open" : ""}`} aria-labelledby={headId}>
       <h2 id={headId} className="b-sr">
         Ability scores
       </h2>
