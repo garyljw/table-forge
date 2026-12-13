@@ -90,18 +90,24 @@ Three pieces, each shown to the owner before the next one starts:
 
 Other character builders hide the sheet until the end and then show a page of unexplained numbers. Ours shows every choice landing on the sheet as it is made. Agreed from a clickable mockup (laptop and phone screens).
 
-**Step bar.** A bar across the top: **Class → Race → Ability scores → Background**, the suggested order for a beginner.
-- Each step has its own colour, a tick once done, and a short summary ("Fighter", "12 points left").
-- The first unfinished step carries a "Next" badge.
-- Any step can be clicked at any time, so the order is a guide, never forced.
-- The character's name is a box on the sheet, not a step.
+**Revised 2026-12-13 (owner), after trying the first build on a laptop:** there was not enough room to see the ability scores beside the choices, so the separate progression bar is dropped.
 
-**Laptop: the choices live inside the sheet.** No separate builder panel.
-- Class, Race and Background: the sheet's box for the current step is shaded in the step's colour, and its cards open in a panel directly below it, inside the sheet, with a "Next" button.
-- Ability scores: the six score boxes themselves get − / + buttons and the points cost; a bar above them holds the points left, "Use the standard set" for the chosen class, and "Next". The ability area is outlined in the step's colour.
+**Ability strip.** The top of the sheet is one slim row of the six ability scores (name, score, modifier; about 70px tall) that **stays in view while the page scrolls**.
+- Anything that would change a score shows there on hover ("was 8"); anything that does change a score makes it pulse.
+- Clicking a score puts its breakdown ("Base 8, +7 points, +2 Hill Dwarf") in the "Where it comes from" line.
+- The full-size ability boxes are gone; they took too much room on a laptop.
 
-**Phone.** Limited space, so the sheet and the choices take turns.
-- The step bar shrinks to four numbered dots; a "Choose | Sheet" switch flips between the cards and the sheet.
+**The sheet's boxes are the steps.** Under the strip: the Name box, then four numbered boxes, **Class → Race → Ability scores → Background**, the suggested order for a beginner.
+- Each box has its step colour, its number (a ✓ once done) and its current value or "Choose…" (Ability scores shows "12 points left" until done).
+- The first unfinished step that is not open carries a "Next" badge.
+- Any box can be opened at any time, so the order is a guide, never forced. The name is not a step.
+
+**Laptop: the choices open inside the sheet,** directly under the step boxes, framed in the open step's colour, with a "Next" button.
+- Class, Race and Background: their cards (with recommendations, subclass and subrace).
+- Ability scores: the method controls and the free-choice bonuses; the strip above shows the results as they change.
+
+**Phone. Provisional: the phone layout is redesigned only AFTER the laptop layout is finalised (owner, 2026-12-13).** Until then the phone keeps the first build: limited space, so the sheet and the choices take turns.
+- A row of four numbered step dots; a "Choose | Sheet" switch flips between the cards and the sheet.
 - Tapping a card opens a tray listing exactly what would change ("CON 8 → 10", "Hit points 9 → 10", "Athletics: trained"), with Choose and Back.
 
 **Seeing where everything comes from.** This applies to every later step (skills, HP, AC, spells and so on), not only the first four.
