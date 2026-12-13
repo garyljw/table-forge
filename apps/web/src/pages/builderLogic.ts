@@ -108,13 +108,10 @@ export const plainChoices = (items: { id: string; name: string }[]): Choice[] =>
 export const TIER_LABEL: Record<RaceFit["tier"], string | null> = { strong: "★ Great match", good: "Good match", flexible: "Flexible", none: null };
 export { abilityName };
 
-const ABBR: Record<AbilityKey, string> = { strength: "Str", dexterity: "Dex", constitution: "Con", intelligence: "Int", wisdom: "Wis", charisma: "Cha" };
-export const abilityAbbr = (a: AbilityKey): string => ABBR[a];
-
 /** Short chips for a race, from its recorded increases only. Empty when nothing is recorded. */
 export function raceChips(inc: SpeciesIncreases | null): string[] {
   if (!inc) return [];
-  return [...inc.fixed.map((f) => `+${f.amount} ${ABBR[f.ability]}`), ...inc.choices.map((c) => `Flexible: +${c.amount} ×${c.count}`)];
+  return [...inc.fixed.map((f) => `+${f.amount} ${abilityName(f.ability)}`), ...inc.choices.map((c) => `Flexible: +${c.amount} ×${c.count}`)];
 }
 
 /** Short chips for a class (or a subclass when `base` is false), from recorded facts only. */
@@ -126,8 +123,8 @@ export function classChips(cls: ClassOption, fighting: HowClassFights | null, ba
     if (style !== "spells") chips.push(style.charAt(0).toUpperCase() + style.slice(1));
     chips.push(fighting.spellcasting.role === "none" ? "No spells" : "Spells");
   }
-  if (base && cls.savingThrows.length > 0) {
-    chips.push(`Saves: ${cls.savingThrows.map((s) => ABBR[s.toLowerCase() as AbilityKey] ?? s).join(", ")}`);
+  if (base && cls.primaryAbilities.length > 0) {
+    chips.push(`Main: ${cls.primaryAbilities.map((s) => { const k = s.toLowerCase() as AbilityKey; return ABILITY_ORDER.includes(k) ? abilityName(k) : s; }).join(", ")}`);
   }
   return chips;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ABILITY_ORDER, abilityName } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
-import { abilityAbbr, formatModifier } from "../builderLogic.js";
+import { formatModifier } from "../builderLogic.js";
 import { abilityKey, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { Tags, useEntryView } from "./sheetView.js";
 
@@ -123,10 +123,7 @@ function Chip({
       aria-controls={expanded ? popupId : undefined}
       onClick={onToggle}
     >
-      <span className="ab-chip-abbr" aria-hidden="true">
-        {abilityAbbr(ability).toUpperCase()}
-      </span>
-      <span className="b-sr">{abilityName(ability)}</span>
+      <span className="ab-chip-name">{abilityName(ability)}</span>
       <span className="ab-chip-row">
         <span className="ab-chip-score">{entry?.text ?? "—"}</span>
         <span className="ab-chip-mod">{none ? "—" : formatModifier(entry.modifier!)}</span>

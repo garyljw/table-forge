@@ -10,13 +10,14 @@ const OPTIONS = {
     {
       summary: cls("zz_brawler", "Brawler"),
       savingThrows: ["Strength", "Constitution"],
+      primaryAbilities: ["Strength"],
       facts: [
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
       ],
     },
-    { summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }), savingThrows: ["Wisdom"], facts: null },
+    { summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }), savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], facts: null },
   ],
   species: [
     { summary: { id: "zz_rockfolk", documentKey: "phb-2014", name: "Rockfolk", parentSpecies: null }, facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Increase") }] },

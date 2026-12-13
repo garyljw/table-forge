@@ -11,7 +11,7 @@ import { BackgroundFact, ClassFact, SpeciesFact } from "./facts.js";
  * for the record (or the stored row is malformed); it is never present for a record the caller cannot see.
  */
 export const BuilderOptionsResponse = z.object({
-  classes: z.array(z.object({ summary: ClassSummary, savingThrows: z.array(z.string()), facts: z.array(ClassFact).nullable() })),
+  classes: z.array(z.object({ summary: ClassSummary, savingThrows: z.array(z.string()), primaryAbilities: z.array(z.string()), facts: z.array(ClassFact).nullable() })),
   species: z.array(z.object({ summary: SpeciesSummary, facts: z.array(SpeciesFact).nullable() })),
   backgrounds: z.array(z.object({ summary: BackgroundSummary, facts: z.array(BackgroundFact).nullable() })),
 });

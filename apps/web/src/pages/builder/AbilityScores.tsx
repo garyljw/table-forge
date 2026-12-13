@@ -11,7 +11,7 @@ import {
   type SpeciesIncreases,
 } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
-import { abilityAbbr, formatModifier, type SpeciesOption } from "../builderLogic.js";
+import { formatModifier, type SpeciesOption } from "../builderLogic.js";
 import { abilityEntries, abilityKey, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import { DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
@@ -164,8 +164,7 @@ export function AbilityScores({
           {ABILITY_ORDER.map((a, i) => (
             <li key={a} className="ab-row">
               <span className="ab-row-name">
-                <span aria-hidden="true">{abilityAbbr(a).toUpperCase()}</span>
-                <span className="b-sr">{abilityName(a)}</span>
+                {abilityName(a)}
               </span>
               <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />
             </li>
@@ -252,7 +251,7 @@ function ChoicePicker({
                   onFocus={() => onPreview?.(patchFor(a))}
                   onBlur={() => onPreview?.(null)}
                 >
-                  {abilityAbbr(a).toUpperCase()}
+                  {abilityName(a)}
                   {isSuggested && (
                     <span className="ab-suggest" aria-hidden="true">
                       {" "}
@@ -278,10 +277,7 @@ function AbilityBox({ entry, ability, children }: { entry: SheetEntry | undefine
   const none = entry === undefined || entry.modifier === null || entry.modifier === undefined;
   return (
     <li className={`ab-box${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
-      <span className="ab-abbr" aria-hidden="true">
-        {abilityAbbr(ability).toUpperCase()}
-      </span>
-      <span className="b-sr">{abilityName(ability)}</span>
+      <span className="ab-name">{abilityName(ability)}</span>
       <span className="ab-mod">{none ? "\u2014" : formatModifier(entry.modifier!)}</span>
       <span className="ab-score">{entry?.text ?? "\u2014"}</span>
       {view.was !== null && <span className="was">was {view.was}</span>}

@@ -9,12 +9,16 @@ const fit = (tier: "strong" | "none") => ({ score: 1, tier, flexible: false, rea
 describe("builder chips and grouping", () => {
   it("makes race chips from increases only", () => {
     expect(raceChips(null)).toEqual([]);
-    expect(raceChips({ fixed: [{ ability: "constitution", amount: 2, sources: [] }], choices: [{ count: 2, amount: 1, excludes: [], source: { featureId: null, name: "x" } }] })).toEqual(["+2 Con", "Flexible: +1 ×2"]);
+    expect(raceChips({ fixed: [{ ability: "constitution", amount: 2, sources: [] }], choices: [{ count: 2, amount: 1, excludes: [], source: { featureId: null, name: "x" } }] })).toEqual(["+2 Constitution", "Flexible: +1 ×2"]);
   });
 
   it("makes class chips, and none when nothing is recorded", () => {
-    const cls = { summary: { hitDice: "D8" }, savingThrows: ["Strength", "Wisdom"] } as unknown as ClassOption;
-    expect(classChips(cls, null)).toEqual(["d8", "Saves: Str, Wis"]);
+    const cls = { summary: { hitDice: "D8" }, primaryAbilities: ["Strength", "Dexterity"] } as unknown as ClassOption;
+    expect(classChips(cls, null)).toEqual(["d8", "Main: Strength, Dexterity"]);
+    const one = { summary: { hitDice: "D6" }, primaryAbilities: ["Intelligence"] } as unknown as ClassOption;
+    expect(classChips(one, null)).toEqual(["d6", "Main: Intelligence"]);
+    const none = { summary: { hitDice: "D6" }, primaryAbilities: [] } as unknown as ClassOption;
+    expect(classChips(none, null)).toEqual(["d6"]);
     const fighting = { mainAttack: { style: "melee weapons" }, spellcasting: { role: "none" } } as never;
     expect(classChips(cls, fighting, false)).toEqual(["Melee weapons", "No spells"]);
   });

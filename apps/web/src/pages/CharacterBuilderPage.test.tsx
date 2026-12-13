@@ -22,6 +22,7 @@ const OPTIONS = {
     {
       summary: cls("zz_brawler", "Brawler"),
       savingThrows: ["Strength", "Constitution"],
+      primaryAbilities: ["Strength"],
       facts: [
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
@@ -31,20 +32,20 @@ const OPTIONS = {
     },
     {
       summary: cls("zz_stonefist", "Stonefist", { parentClass: { id: "zz_brawler", name: "Brawler" }, hitDice: null }),
-      savingThrows: [],
+      savingThrows: [], primaryAbilities: [],
       facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 3, source: src("Stone Skin") }, { kind: "tagline", text: "A zz skin of stone." }],
     },
     {
       summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }),
-      savingThrows: ["Wisdom"],
+      savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"],
       facts: [
         { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") },
         { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src("Spellcasting") },
         { kind: "cantripsKnown", count: 3, level: 1, source: src("Spellcasting") },
       ],
     },
-    { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], facts: null },
-    { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], facts: null },
+    { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], facts: null },
+    { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], primaryAbilities: [], facts: null },
   ],
   species: [
     { summary: sp("zz_rockfolk", "Rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Ability Score Increase") }, { kind: "tagline", text: "A zz hardy mountain people." }] },
@@ -149,8 +150,9 @@ const openAbilities = async () => {
   if (stepBtn("Ability scores").getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn("Ability scores"));
 };
 /** An ability on the sheet: a chip in the strip (wide screens), or a full box when AbilityScores is rendered on its own. */
+const FULL: Record<string, string> = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
 const box = (abbr: string) =>
-  [...document.querySelectorAll(".ab-box, .ab-chip")].find((li) => li.querySelector(".ab-abbr, .ab-chip-abbr")?.textContent === abbr) as HTMLElement;
+  [...document.querySelectorAll(".ab-box, .ab-chip")].find((li) => li.querySelector(".ab-name, .ab-chip-name")?.textContent === FULL[abbr]) as HTMLElement;
 /** The source tags of an ability: those on its box, or (for a chip, which stays compact) those in the pop-up it opens when clicked. */
 const tagsOf = (abbr: string) => {
   const b = box(abbr);
@@ -268,7 +270,7 @@ describe("character builder", () => {
     const rec = cards("Race: recommended");
     expect(rec[0]).toContain("Rockfolk");
     expect(rec[0]).toContain("★ Great match");
-    expect(rec[0]).toContain("+2 Con");
+    expect(rec[0]).toContain("+2 Constitution");
     expect(cards("Race: recommended").some((t) => t.includes("Drifter") && t.includes("Flexible: +1 ×2"))).toBe(true);
     expect(screen.queryByText(/Strength is this class's top ability/)).toBeNull();
     const why = screen.getAllByRole("button", { name: /Why\? for Rockfolk/ })[0]!;
@@ -370,9 +372,9 @@ describe("ability scores on the sheet", () => {
   it("shows all six at 8 with a -1 modifier when nothing is picked", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
-    const abbrs = [...document.querySelectorAll(".ab-chip-abbr")].map((e) => e.textContent);
-    expect(abbrs).toEqual(["STR", "DEX", "CON", "INT", "WIS", "CHA"]);
-    for (const a of abbrs) {
+    const names = [...document.querySelectorAll(".ab-chip-name")].map((e) => e.textContent);
+    expect(names).toEqual(["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]);
+    for (const a of Object.keys(FULL)) {
       expect(score(a!)).toBe("8");
       expect(mod(a!)).toBe("\u22121");
     }
@@ -1293,7 +1295,7 @@ describe("step boxes on a wide screen", () => {
 
 describe("ability strip on a wide screen", () => {
   const chip = (abbr: string) => box(abbr);
-  const glowing = () => [...document.querySelectorAll(".ab-chip.glow-a, .ab-chip.glow-b")].map((c) => c.querySelector(".ab-chip-abbr")!.textContent);
+  const glowing = () => [...document.querySelectorAll(".ab-chip.glow-a, .ab-chip.glow-b")].map((c) => c.querySelector(".ab-chip-name")!.textContent);
 
   it("makes every chip a disclosure button, with aria-controls only while its pop-up is open", async () => {
     renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
@@ -1417,7 +1419,7 @@ describe("ability strip on a wide screen", () => {
     const strip = within(screen.getByRole("group", { name: "Ability scores" }));
     const buttons = strip.getAllByRole("button");
     expect(buttons).toHaveLength(6);
-    expect(buttons.map((b) => b.textContent)).toEqual(["STRStrength8\u22121", "DEXDexterity8\u22121", "CONConstitution8\u22121", "INTIntelligence8\u22121", "WISWisdom10+0", "CHACharisma8\u22121"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Strength8\u22121", "Dexterity8\u22121", "Constitution8\u22121", "Intelligence8\u22121", "Wisdom10+0", "Charisma8\u22121"]);
     expect(score("WIS")).toBe("10");
     expect(mod("WIS")).toBe("+0");
   });
@@ -1452,7 +1454,7 @@ describe("ability strip on a wide screen", () => {
     await openAbilities();
     expect(glowing()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Increase Strength" }));
-    expect(glowing()).toEqual(["STR"]);
+    expect(glowing()).toEqual(["Strength"]);
   });
 });
 

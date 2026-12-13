@@ -105,14 +105,14 @@ describe("BuilderOptionsResponse", () => {
   const speciesSummary = { id: "zz_gnorf", documentKey: "zz-book", name: "Gnorf", parentSpecies: null };
   it("accepts facts or null", () => {
     const ok = BuilderOptionsResponse.safeParse({
-      classes: [{ summary: classSummary, savingThrows: ["Wisdom"], facts: classFacts }],
+      classes: [{ summary: classSummary, savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], facts: classFacts }],
       species: [{ summary: speciesSummary, facts: null }],
       backgrounds: [{ summary: { id: "zz_wanderer", documentKey: "zz-book", name: "Wanderer" }, facts: null }],
     });
     expect(ok.success).toBe(true);
   });
   it("rejects a missing facts key and mismatched facts", () => {
-    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [] }], species: [], backgrounds: [] }).success).toBe(false);
+    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [], primaryAbilities: [] }], species: [], backgrounds: [] }).success).toBe(false);
     expect(BuilderOptionsResponse.safeParse({ classes: [], species: [{ summary: speciesSummary, facts: classFacts }], backgrounds: [] }).success).toBe(false);
   });
 });
