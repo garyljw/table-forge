@@ -12,7 +12,7 @@ The character sheet is how the rules data gets built up. Each step adds one smal
 2. **No guessing at runtime.** The app never reads rules prose to work out what a class or race gives. The sheet uses only **facts**: small, structured statements recorded once in the data, checked against the book text, and each linked to the feature or trait it came from. Anything not yet recorded as a fact is shown as text or typed in by the player.
 3. **Judgements come from analysis, not copied tables.** Things such as "which abilities this class relies on" are computed in `packages/core` from the recorded facts, with a reason for every part of the result. Book tables that already state the answer (the PHB's Quick Build advice, and the Primary Ability column) are **the check, not the source**: a test compares the analysis against them, and any disagreement goes to the owner. **The analysis is allowed to differ from the book** (owner, 2026-12-05): the check shows where and why; it isn't a target to hit.
 4. **Weights are per kind of fact, never per class.** For example, "spellcasting ability" carries the same weight for every class. Weights are never tuned class by class to match the book, because that would be copying the table in disguise.
-5. **The sheet explains itself.** A builder on the left walks through the choices. The sheet on the right fills in as they are made, and every entry shows where it came from and what it means.
+5. **The sheet explains itself.** The choices are made inside the sheet, which fills in as they are made, and every entry shows where it came from and what it means. See "Guided layout" below.
 6. **Books only for now.** Facts are recorded for the PHB records (in `table-forge-data`). SRD records don't have them yet, so a viewer who sees SRD races and classes gets the plain lists, with no recommendations. The SRD comes later.
 7. **Slow and small.** One feature per step. Passives (darkvision, speed, resistances and so on) are a later step, and so are levels above 3.
 
@@ -83,6 +83,33 @@ Three pieces, each shown to the owner before the next one starts:
 1. **Facts and analysis.** The PHB facts (as separate data), the analysis and the Quick Build check.
 2. **Builder and sheet.** The builder page described above, reading the facts through a new route that applies the same book-ownership rules as the rules pages. No saving yet.
 3. **Storage.** The characters table, the API and the ownership tests, so the builder can save. *(Postponed: see "Order of work".)*
+
+---
+
+## Guided layout (owner, 2026-12-13)
+
+Other character builders hide the sheet until the end and then show a page of unexplained numbers. Ours shows every choice landing on the sheet as it is made. Agreed from a clickable mockup (laptop and phone screens).
+
+**Step bar.** A bar across the top: **Class → Race → Ability scores → Background**, the suggested order for a beginner.
+- Each step has its own colour, a tick once done, and a short summary ("Fighter", "12 points left").
+- The first unfinished step carries a "Next" badge.
+- Any step can be clicked at any time, so the order is a guide, never forced.
+- The character's name is a box on the sheet, not a step.
+
+**Laptop: the choices live inside the sheet.** No separate builder panel.
+- Class, Race and Background: the sheet's box for the current step is shaded in the step's colour, and its cards open in a panel directly below it, inside the sheet, with a "Next" button.
+- Ability scores: the six score boxes themselves get − / + buttons and the points cost; a bar above them holds the points left, "Use the standard set" for the chosen class, and "Next". The ability area is outlined in the step's colour.
+
+**Phone.** Limited space, so the sheet and the choices take turns.
+- The step bar shrinks to four numbered dots; a "Choose | Sheet" switch flips between the cards and the sheet.
+- Tapping a card opens a tray listing exactly what would change ("CON 8 → 10", "Hit points 9 → 10", "Athletics: trained"), with Choose and Back.
+
+**Seeing where everything comes from.** This applies to every later step (skills, HP, AC, spells and so on), not only the first four.
+- **Preview before choosing:** hovering a card, the + on a score or the standard-set button shows the result on the sheet first. Changed values get a dashed outline and a "was 8" note; new source tags are dashed. On the phone the tray does this job.
+- **Glow on change:** when a choice is made, everything it changed flashes briefly (a steady outline instead when the device asks for reduced motion).
+- **Source tags:** every part of a number carries a tag in the colour of the step it came from, such as "Base 8 · +7 points · +2 Hill Dwarf", or "Soldier" on a skill it trains.
+- **Click to explain:** clicking or tapping any number shows a plain-English line on the sheet, for example "Athletics +4: your Strength modifier +2, plus your proficiency bonus +2, because your Soldier background trained you in it."
+- Explanations are built from the facts and the rules maths, never from rules prose (principle 2).
 
 ---
 
