@@ -97,7 +97,7 @@ describe("backgrounds", () => {
     species: [],
     backgrounds: [
       bg("zz_b", "Beta", null),
-      bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }]),
+      bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }, { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] }]),
       bg("zz_a", "Alpha", [{ kind: "languageChoice", count: 1, source: src }]),
       bg("zz_x", "Outside", null, "zz-other"),
     ],
@@ -115,6 +115,9 @@ describe("backgrounds", () => {
     expect(cards.map((c) => c.name)).toEqual(["Alpha", "Gamma", "Beta"]);
     expect(cards.map((c) => c.noFacts)).toEqual([false, false, true]);
     expect(cards[1]!.tagline).toBe("A zz gamma.");
+    expect(cards[1]!.goodFor).toEqual(["Zz sneaking", "Zz finding shelter"]);
+    expect(cards[0]!.goodFor).toBeUndefined();
+    expect(cards[2]!.goodFor).toBeUndefined();
     expect(cards.every((c) => c.fit === null)).toBe(true);
   });
 

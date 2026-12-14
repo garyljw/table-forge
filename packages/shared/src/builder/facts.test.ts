@@ -80,6 +80,29 @@ describe("tagline fact", () => {
   });
 });
 
+describe("goodFor fact", () => {
+  const ok = { kind: "goodFor", items: ["Sneaking past zz guards", "Finding zz shelter"] };
+  it("is accepted on background facts only", () => {
+    expect(BackgroundFact.safeParse(ok).success).toBe(true);
+    expect(ClassFact.safeParse(ok).success).toBe(false);
+    expect(SpeciesFact.safeParse(ok).success).toBe(false);
+  });
+  it("trims items and accepts 1 to 4 of up to 60 characters", () => {
+    expect(BackgroundFact.parse({ kind: "goodFor", items: ["  Hi  "] })).toEqual({ kind: "goodFor", items: ["Hi"] });
+    expect(BackgroundFact.safeParse({ kind: "goodFor", items: ["a", "b", "c", "d"] }).success).toBe(true);
+    expect(BackgroundFact.safeParse({ kind: "goodFor", items: ["x".repeat(60)] }).success).toBe(true);
+  });
+  it.each([
+    { kind: "goodFor", items: [] },
+    { kind: "goodFor", items: ["a", "b", "c", "d", "e"] },
+    { kind: "goodFor", items: ["x".repeat(61)] },
+    { kind: "goodFor", items: ["  "] },
+    { kind: "goodFor" },
+  ])("rejects %j", (fact) => {
+    expect(BackgroundFact.safeParse(fact).success).toBe(false);
+  });
+});
+
 const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
 
 describe("RecordFacts", () => {

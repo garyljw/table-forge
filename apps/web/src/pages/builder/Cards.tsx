@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { TIER_LABEL, splitRecommended, type Card } from "../builderLogic.js";
+import { joinList } from "../../format.js";
 import { Why } from "./Why.js";
 
 function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: Card; name: string; selected: boolean; onPick: () => void; onPreview?: (c: Card | null) => void; repick?: boolean }) {
@@ -25,6 +26,7 @@ function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: C
             {/* Reading order is name, badge, tagline; the tagline is moved up under the name by CSS `order`. */}
             {badge && <span className={`b-badge tier-${card.fit!.tier}`}>{badge}</span>}
             {card.tagline && <span className="b-tagline">{card.tagline}</span>}
+            {card.goodFor && <span className="b-goodfor">Good for: {joinList(card.goodFor, "and")}</span>}
             {card.noFacts ? (
               <span className="b-quiet">Details not recorded yet</span>
             ) : (

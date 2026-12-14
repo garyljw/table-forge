@@ -20,3 +20,9 @@ export function taglineOf(facts: readonly (ClassFact | SpeciesFact | BackgroundF
   for (const f of facts ?? []) if (f.kind === "tagline") return f.text;
   return null;
 }
+
+/** The background's "Good for" tips (its first `goodFor` fact), or null when it has none. */
+export function goodForOf(facts: readonly BackgroundFact[] | null | undefined): string[] | null {
+  for (const f of facts ?? []) if (f.kind === "goodFor") return f.items;
+  return null;
+}

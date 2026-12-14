@@ -42,7 +42,7 @@ Branch: `character-sheet`. Step 0 and pieces 1 and 2 merged to `main` on 2026-12
 - [ ] **Phone layout: only AFTER the laptop layout is finalised (owner, 2026-12-13).** The phone keeps the first build (dots, Choose/Sheet switch, tray) until then.
 - [ ] **1b. After 1a (owner, 2026-12-06): flesh out backgrounds before step 2.**
   - [x] **A) Fit (done 2026-12-14, see Decisions: background fit):** rank or mark backgrounds by how they mesh with the chosen class and race. To design at the start of the session. Likely inputs, from facts only: each skill's ability (a fixed rules mapping in `core`), the class's ranked abilities from the existing analysis, and overlap with skills the class or race already gives or offers (a duplicate is wasted). Weights per kind of fact, never per background, with reasons behind "Why?", as for classes and races.
-  - **B) Beginner tips:** a short, friendly "useful if you want to…" line or two per background (for example sneaking, talking your way out, knowing lore), in our own words. Recorded as data (a new fact kind, like `tagline`), never hard-coded in the UI; shown on the card and the sheet.
+  - [x] **B) Beginner tips (done 2026-12-14 as the `goodFor` background fact, "Good for: …" on cards and the sheet):** a short, friendly "useful if you want to…" line or two per background (for example sneaking, talking your way out, knowing lore), in our own words. Recorded as data (a new fact kind, like `tagline`), never hard-coded in the UI; shown on the card and the sheet.
 - [ ] 2. Proficiency bonus, saving throws and skills.
 - [ ] 3. Hit points, hit dice, speed, size and senses.
 - [ ] 4. Proficiencies and languages.

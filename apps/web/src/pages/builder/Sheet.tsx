@@ -1,4 +1,4 @@
-import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, goodForOf, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { ReactNode, Ref } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { classFighting, classRanking, subclassAtLevel1, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
@@ -6,6 +6,7 @@ import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
+import { joinList } from "../../format.js";
 import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
 
 export function SheetBody({
@@ -53,7 +54,7 @@ export function SheetBody({
   const ranking = cls ? classRanking(cls, subclass) : null;
   const fighting = cls ? classFighting(cls, subclass) : null;
   const subclassRules = classRuleFacts(subclass?.facts);
-  const taglines = [
+  const taglines: { role: string; text: string | null; goodFor?: string[] | null }[] = [
     {
       role: "race",
       text: (subrace ? taglineOf(subrace.facts) : null) ?? (race ? taglineOf(race.facts) : null),
@@ -61,12 +62,13 @@ export function SheetBody({
     {
       role: "background",
       text: background ? taglineOf(background.facts) : null,
+      goodFor: background ? goodForOf(background.facts) : null,
     },
     {
       role: "class",
       text: (subclass ? taglineOf(subclass.facts) : null) ?? (cls ? taglineOf(cls.facts) : null),
     },
-  ].filter((t): t is { role: string; text: string } => t.text !== null);
+  ].filter((t) => t.text !== null || t.goodFor != null);
   /** The displayed value of an entry, or null when it has none (the box then shows its prompt). */
   const shown = (key: string) => (display[key] && display[key].text !== NONE ? display[key].text : null);
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
@@ -96,9 +98,10 @@ export function SheetBody({
       {taglines.length > 0 && (
         <div className="sheet-taglines">
           {taglines.map((t) => (
-            <p key={t.role} className="sheet-tagline">
-              {t.text}
-            </p>
+            <div key={t.role} className="sheet-tagline-group">
+              {t.text !== null && <p className="sheet-tagline">{t.text}</p>}
+              {t.goodFor && <p className="sheet-tagline sheet-goodfor">Good for: {joinList(t.goodFor, "and")}</p>}
+            </div>
           ))}
         </div>
       )}

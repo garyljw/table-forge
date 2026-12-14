@@ -11,6 +11,7 @@ import {
   rankRacesForClass,
   speciesAbilityIncreases,
   subclassChoiceLevel,
+  goodForOf,
   taglineOf,
   type AbilityRankEntry,
   type ChoicePicks,
@@ -147,6 +148,8 @@ export interface Card {
   fitFrom?: string;
   noFacts: boolean;
   tagline?: string;
+  /** A background's recorded "Good for" tips, when it has them. */
+  goodFor?: string[];
   /** True when the fit's score means nothing to a player (backgrounds), so the Why? shows the tier only. */
   plainFit?: boolean;
   primary: string;
@@ -182,7 +185,7 @@ export function backgroundMatchState(hasClass: boolean, modifiers: FinalModifier
  */
 export function backgroundCards(o: BuilderOptionsResponse, modifiers: FinalModifiers | null = null): Card[] {
   const bgs = allowedBackgrounds(o).sort((a, b) => byName(a.summary, b.summary));
-  const toCard = (b: BackgroundOption, fit: CardFit | null): Card => ({ key: b.summary.id, name: b.summary.name, chips: backgroundChips(b), fit, noFacts: b.facts === null, primary: b.summary.id, secondary: null, tagline: tagOf(b), plainFit: true });
+  const toCard = (b: BackgroundOption, fit: CardFit | null): Card => ({ key: b.summary.id, name: b.summary.name, chips: backgroundChips(b), fit, noFacts: b.facts === null, primary: b.summary.id, secondary: null, tagline: tagOf(b), goodFor: goodForOf(b.facts) ?? undefined, plainFit: true });
   if (!modifiers) return plainOrdered(bgs.map((b) => toCard(b, null)));
   const withFacts = bgs.filter((b) => b.facts !== null);
   const ranked = rankBackgroundsForScores(withFacts.map((b) => ({ name: b.summary.name, b })), (x) => x.b.facts, modifiers);

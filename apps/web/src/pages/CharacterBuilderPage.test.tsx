@@ -79,6 +79,7 @@ const OPTIONS = {
         { kind: "toolChoice", count: 1, category: "gamingSet", source: src("Tool Proficiencies") },
         { kind: "languageChoice", count: 2, source: src("Languages") },
         { kind: "tagline", text: "A zz road wanderer." },
+        { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] },
       ],
     },
     { summary: bgSummary("zz_hermit", "Hermit"), facts: [{ kind: "languageChoice", count: 1, source: src("Languages") }] },
@@ -1128,6 +1129,8 @@ describe("background", () => {
     expect(all[2]).toContain("A zz road wanderer.");
     expect(all[2]).toContain("Sleight of Hand");
     expect(all[2]).toContain("Insight");
+    expect(all[2]).toContain("Good for: Zz sneaking and Zz finding shelter");
+    expect(all[1]).not.toContain("Good for");
     expect(all[3]).toContain("Plainfolk");
     expect(all[3]).toContain("Details not recorded yet");
     expect(screen.queryByRole("radio", { name: "Outsider Background" })).toBeNull();
@@ -1165,6 +1168,26 @@ describe("background", () => {
     renderAt("/builder?background=zz_plain");
     await screen.findByRole("button", { name: /Plainfolk.*Background$/ });
     expect(bgBox().getByText("No facts recorded yet.")).toBeTruthy();
+  });
+
+  it("shows the Good for tips on the sheet, and nothing when absent", async () => {
+    renderAt("/builder?background=zz_wayfarer");
+    await screen.findByRole("button", { name: /Wayfarer.*Background$/ });
+    const g = document.querySelector(".sheet-goodfor")!;
+    expect(g.textContent).toBe("Good for: Zz sneaking and Zz finding shelter");
+    expect(g.tagName).toBe("P");
+    const tag = screen.getAllByText("A zz road wanderer.").find((e) => e.classList.contains("sheet-tagline"))!;
+    expect(tag.tagName).toBe("P");
+    expect(tag.textContent).toBe("A zz road wanderer.");
+    expect(tag).not.toBe(g);
+    expect(tag.contains(g)).toBe(false);
+    expect(bgBox().queryByText(/Good for/)).toBeNull();
+  });
+
+  it("shows no Good for line on the sheet when the fact is absent", async () => {
+    renderAt("/builder?background=zz_tagonly");
+    await screen.findByRole("button", { name: /Tagonly.*Background$/ });
+    expect(document.querySelector(".sheet-goodfor")).toBeNull();
   });
 
   it("says nothing is recorded, not that facts are missing, when facts hold only a tagline", async () => {
