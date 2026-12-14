@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedBackgrounds, backgroundCards, backgroundChips, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import { allowedBackgrounds, backgroundCards, backgroundChips, backgroundMatchState, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
 import type { SpeciesIncreases } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
@@ -116,5 +116,49 @@ describe("backgrounds", () => {
     expect(cards.map((c) => c.noFacts)).toEqual([false, false, true]);
     expect(cards[1]!.tagline).toBe("A zz gamma.");
     expect(cards.every((c) => c.fit === null)).toBe(true);
+  });
+
+  describe("matching", () => {
+    const mods = (o: Partial<Record<AbilityKey, number>> = {}) => ({ strength: 0, dexterity: 0, constitution: 0, intelligence: 0, wisdom: 0, charisma: 0, ...o });
+    const skill = (k: string) => ({ kind: "skillProficiency", skill: k, source: src });
+    const ranked = {
+      classes: [],
+      species: [],
+      backgrounds: [
+        bg("zz_none", "Nofacts", null),
+        bg("zz_lang", "Linguist", [{ kind: "languageChoice", count: 1, source: src }]),
+        bg("zz_str", "Brawny", [skill("athletics")]),
+        bg("zz_dex", "Nimble", [skill("stealth")]),
+        bg("zz_mix", "Mixed", [skill("athletics"), skill("stealth")]),
+        bg("zz_x", "Outside", [skill("stealth")], "zz-other"),
+      ],
+    } as BuilderOptionsResponse;
+
+    it("keeps the plain order when there are no modifiers", () => {
+      expect(backgroundCards(ranked, null).map((c) => c.name)).toEqual(["Brawny", "Linguist", "Mixed", "Nimble", "Nofacts"]);
+      expect(backgroundCards(ranked).every((c) => c.fit === null)).toBe(true);
+    });
+    it("ranks by tier then score then name, with records without facts last and no fit", () => {
+      const cards = backgroundCards(ranked, mods({ dexterity: 3, strength: 2 }));
+      expect(cards.map((c) => c.name)).toEqual(["Mixed", "Nimble", "Brawny", "Linguist", "Nofacts"]);
+      expect(cards.map((c) => c.fit?.tier ?? null)).toEqual(["strong", "strong", "strong", "none", null]);
+      expect(cards[0]!.fit!.reasons).toEqual(["Athletics uses Strength, where you have +2.", "Stealth uses Dexterity, where you have +3."]);
+      expect(cards[4]!.noFacts).toBe(true);
+      expect(cards.every((c) => c.plainFit === true)).toBe(true);
+    });
+    it("splits into recommended and others", () => {
+      const { recommended, others } = splitRecommended(backgroundCards(ranked, mods({ dexterity: 2, strength: -1 })));
+      expect(recommended.map((c) => c.name)).toEqual(["Nimble", "Mixed"]);
+      expect(others.map((c) => c.name)).toEqual(["Linguist", "Brawny", "Nofacts"]);
+    });
+    it("decides when to rank", () => {
+      expect(backgroundMatchState(false, mods({ dexterity: 3 }))).toEqual({ modifiers: null, hint: "Pick a class to see which backgrounds suit it." });
+      const level = mods({ strength: -1, dexterity: -1, constitution: -1, intelligence: -1, wisdom: -1, charisma: -1 });
+      expect(backgroundMatchState(true, level, true)).toEqual({ modifiers: null, hint: "Set your ability scores to see which backgrounds suit them." });
+      expect(backgroundMatchState(true, level, false)).toEqual({ modifiers: null, hint: "Your ability scores are all level, so every background suits them equally." });
+      expect(backgroundMatchState(true, null).modifiers).toBeNull();
+      const m = mods({ dexterity: 1 });
+      expect(backgroundMatchState(true, m)).toEqual({ modifiers: m, hint: null });
+    });
   });
 });

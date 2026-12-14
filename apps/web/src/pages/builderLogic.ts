@@ -5,6 +5,7 @@ import {
   backgroundRuleFacts,
   skillName,
   analyseHowClassFights,
+  rankBackgroundsForScores,
   choiceBonuses,
   rankClassesForRace,
   rankRacesForClass,
@@ -133,16 +134,21 @@ export function classChips(cls: ClassOption, fighting: HowClassFights | null, ba
   return chips;
 }
 
+/** What a card needs of a fit: a race fit, or a background fit (which has no `flexible`). */
+export type CardFit = Pick<RaceFit, "score" | "tier" | "reasons">;
+
 /** A card in a choice grid. `tagline` is the record's recorded one-line description, when it has one. */
 export interface Card {
   key: string;
   name: string;
   chips: string[];
-  fit: RaceFit | null;
+  fit: CardFit | null;
   /** When the fit comes from a race with a subrace: the subrace's name. */
   fitFrom?: string;
   noFacts: boolean;
   tagline?: string;
+  /** True when the fit's score means nothing to a player (backgrounds), so the Why? shows the tier only. */
+  plainFit?: boolean;
   primary: string;
   secondary: string | null;
 }
@@ -155,12 +161,32 @@ export function backgroundChips(bg: BackgroundOption): string[] {
   return backgroundRuleFacts(bg.facts).flatMap((f) => (f.kind === "skillProficiency" ? [skillName(f.skill)] : []));
 }
 
-/** The background cards: records with facts first, then those without ("Details not recorded yet"), each group by name. No ranking. */
-export function backgroundCards(o: BuilderOptionsResponse): Card[] {
-  const cards = allowedBackgrounds(o)
-    .sort((a, b) => byName(a.summary, b.summary))
-    .map((b): Card => ({ key: b.summary.id, name: b.summary.name, chips: backgroundChips(b), fit: null, noFacts: b.facts === null, primary: b.summary.id, secondary: null, tagline: tagOf(b) }));
-  return plainOrdered(cards);
+/** The six final ability modifiers, or null when no ranking is possible. */
+export type FinalModifiers = Record<AbilityKey, number>;
+
+/**
+ * Whether to rank backgrounds, and the hint to show when not. Ranking needs a class and final modifiers that are not all the same
+ * (all equal says nothing about which skills suit). `untouched` is true while the scores are still the starting ones.
+ */
+export function backgroundMatchState(hasClass: boolean, modifiers: FinalModifiers | null, untouched = false): { modifiers: FinalModifiers | null; hint: string | null } {
+  if (!hasClass) return { modifiers: null, hint: "Pick a class to see which backgrounds suit it." };
+  const values = modifiers ? ABILITY_ORDER.map((a) => modifiers[a]) : [];
+  if (!modifiers || untouched) return { modifiers: null, hint: "Set your ability scores to see which backgrounds suit them." };
+  if (values.every((v) => v === values[0])) return { modifiers: null, hint: "Your ability scores are all level, so every background suits them equally." };
+  return { modifiers, hint: null };
+}
+
+/**
+ * The background cards. Without `modifiers`: records with facts first, then those without ("Details not recorded yet"), each group by name.
+ * With them: best fit for the final ability modifiers first (see `rankBackgroundsForScores`), records without facts last.
+ */
+export function backgroundCards(o: BuilderOptionsResponse, modifiers: FinalModifiers | null = null): Card[] {
+  const bgs = allowedBackgrounds(o).sort((a, b) => byName(a.summary, b.summary));
+  const toCard = (b: BackgroundOption, fit: CardFit | null): Card => ({ key: b.summary.id, name: b.summary.name, chips: backgroundChips(b), fit, noFacts: b.facts === null, primary: b.summary.id, secondary: null, tagline: tagOf(b), plainFit: true });
+  if (!modifiers) return plainOrdered(bgs.map((b) => toCard(b, null)));
+  const withFacts = bgs.filter((b) => b.facts !== null);
+  const ranked = rankBackgroundsForScores(withFacts.map((b) => ({ name: b.summary.name, b })), (x) => x.b.facts, modifiers);
+  return [...ranked.map((r) => toCard(r.item.b, r.fit)), ...bgs.filter((b) => b.facts === null).map((b) => toCard(b, null))];
 }
 
 export function splitRecommended(cards: Card[]): { recommended: Card[]; others: Card[] } {

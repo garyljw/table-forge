@@ -1,5 +1,5 @@
-import { abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
-import type { BuilderOptionsResponse } from "@table-forge/shared";
+import { ABILITY_ORDER, abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -144,6 +144,17 @@ export function abilityEntries(i: {
         : `${name} ${t.total}, modifier ${formatModifier(t.modifier)}: ${parts.join(", ")}. The modifier is the score minus 10, halved, rounded down.`;
     return { key: abilityKey(t.ability), label: name, kind: "number", text: t.total === null ? NONE : String(t.total), tags, explain, modifier: t.modifier };
   });
+}
+
+/** The six final modifiers as the sheet shows them, or null when any ability has no score yet. */
+export function finalModifiers(model: SheetModel): Record<AbilityKey, number> | null {
+  const out = {} as Record<AbilityKey, number>;
+  for (const a of ABILITY_ORDER) {
+    const m = model[abilityKey(a)]?.modifier;
+    if (m === null || m === undefined) return null;
+    out[a] = m;
+  }
+  return out;
 }
 
 const entry = (key: string, label: string, text: string | null, tags: SourceTag[], explain: string, items?: string[]): SheetEntry => ({

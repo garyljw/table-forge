@@ -7,8 +7,8 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
-import { ABILITY_PARAMS } from "./abilityScoreState.js";
+import { allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
@@ -16,7 +16,7 @@ import { AbilityStrip } from "./builder/AbilityStrip.js";
 import { PickBox, StepBox } from "./builder/PickBox.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, withPatch } from "./builderSheet.js";
+import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, type StepId } from "./builderSteps.js";
 import { SheetBody } from "./builder/Sheet.js";
 
@@ -119,6 +119,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const get = (k: string) => params.get(k);
   const committedModel = buildSheetModel(sel);
   const glow = useGlow(committedModel);
+  const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
+  const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview))) : null;
   const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch))) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
@@ -231,7 +233,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
 
   const raceSummary = race ? `${race.summary.name}${subrace ? ` — ${subrace.summary.name}` : ""}` : null;
-  const backgroundCardList = backgroundCards(options);
   const classSummary = cls ? `${cls.summary.name}${subclass ? ` — ${subclass.summary.name}` : ""}` : null;
 
   const rulesLinks = (base: string, items: ({ summary: { id: string; name: string } } | null)[]) => {
@@ -415,6 +416,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           {showChoose && openId === "background" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
               <h2>Choose a background</h2>
+              {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
               <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, () => after("background", false))} />
               <div className="b-foot">
                 {background && (

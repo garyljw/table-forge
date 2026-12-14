@@ -41,7 +41,8 @@ function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: C
         {card.fit && card.fit.reasons.length > 0 && (
           <Why about={`for ${card.name}`}>
             <p>
-              {TIER_LABEL[card.fit.tier] ?? "Match"} (score {card.fit.score}){card.fitFrom ? `. Best with ${card.fitFrom}.` : ""}
+              {card.plainFit ? (TIER_LABEL[card.fit.tier] ?? "Not a strong match") : `${TIER_LABEL[card.fit.tier] ?? "Match"} (score ${card.fit.score})`}
+              {card.fitFrom ? `. Best with ${card.fitFrom}.` : ""}
             </p>
             <ul>
               {card.fit.reasons.map((r) => (

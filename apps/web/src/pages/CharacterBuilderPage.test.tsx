@@ -1174,6 +1174,54 @@ describe("background", () => {
     expect(bgBox().queryByText("No facts recorded yet.")).toBeNull();
   });
 
+  describe("matching", () => {
+    it("shows a plain list and asks for a class when none is picked", async () => {
+      renderAt("/builder?abp=8,15,8,8,14,8");
+      await openPick("Background");
+      await screen.findByRole("radio", { name: "Wayfarer" });
+      expect(screen.getByText("Pick a class to see which backgrounds suit it.")).toBeTruthy();
+      expect(screen.queryByText("\u2605 Great match")).toBeNull();
+      expect(cards("Background")[0]).toContain("Hermit");
+    });
+
+    it("asks for ability scores when a class is picked but every modifier is the same", async () => {
+      renderAt("/builder?class=zz_mystic");
+      await openPick("Background");
+      await screen.findByRole("radio", { name: "Wayfarer" });
+      expect(screen.getByText("Set your ability scores to see which backgrounds suit them.")).toBeTruthy();
+      expect(screen.queryByText("\u2605 Great match")).toBeNull();
+      expect(cards("Background")[0]).toContain("Hermit");
+    });
+
+    it("says the scores are level when they were set that way on purpose", async () => {
+      renderAt("/builder?class=zz_mystic&abp=10,10,10,10,10,10");
+      await openPick("Background");
+      await screen.findByRole("radio", { name: "Wayfarer" });
+      expect(screen.getByText("Your ability scores are all level, so every background suits them equally.")).toBeTruthy();
+      expect(screen.queryByText("Set your ability scores to see which backgrounds suit them.")).toBeNull();
+      expect(cards("Background")[0]).toContain("Hermit");
+    });
+
+    it("ranks by the final modifiers, with a badge and the reasons behind Why?", async () => {
+      renderAt("/builder?class=zz_mystic&abp=8,15,8,8,14,8");
+      await openPick("Background");
+      await screen.findByRole("radio", { name: "Wayfarer" });
+      expect(screen.queryByText(/to see which backgrounds suit/)).toBeNull();
+      const rec = cards("Background: recommended");
+      expect(rec).toHaveLength(1);
+      expect(rec[0]).toContain("Wayfarer");
+      expect(rec[0]).toContain("\u2605 Great match");
+      const others = cards("Background: other options");
+      expect(others[others.length - 1]).toContain("Plainfolk");
+      expect(screen.queryByText(/Sleight of Hand uses Dexterity/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Why\? for Wayfarer/ }));
+      expect(screen.getByText("Sleight of Hand uses Dexterity, where you have +2.")).toBeTruthy();
+      expect(screen.getByText("Insight uses Wisdom, where you have +2.")).toBeTruthy();
+      expect(screen.getByText("\u2605 Great match", { selector: "p" })).toBeTruthy();
+      expect(screen.queryByText(/score \d/)).toBeNull();
+    });
+  });
+
   it("shows a prompt before one is picked", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
