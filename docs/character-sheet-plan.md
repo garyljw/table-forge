@@ -122,21 +122,56 @@ Other character builders hide the sheet until the end and then show a page of un
 ## Order of work (owner, 2026-12-06)
 1. **A complete character sheet**, levels 1–3 first. These are separate steps, in this order, and each is shown working before the next:
    1. **Background**: pick one, and its skills, tools and languages fill in.
-   2. **Proficiency bonus, saving throws and skills**: modifiers and proficiency ticks, plus the class's skill choices.
+   2. **Proficiency bonus, saving throws and skills**: modifiers and proficiency ticks, plus the builder's new **Skills and languages** step (see "Builder flow" below).
    3. **Hit points, hit dice, speed, size and senses**: these come from the race and class.
-   4. **Proficiencies and languages**: armour, weapons, tools and languages, with any free choices.
+   4. **Proficiencies and languages**: armour, weapons, tools and languages on the sheet, with the tool picks inside the step that gives them (see "Builder flow" below).
    5. **Starting equipment**: the class and background packages, or gold instead.
    6. **Armour Class and attacks**: these come from the equipment.
    7. **Features and traits**: class and race features listed with their descriptions.
    8. **Spellcasting**: spell slots, spell save DC, attack bonus, and choosing cantrips and spells.
    9. **Feats**: for Variant Human now, and for ability score increases later.
-   10. **Personality and description**: traits, ideals, bonds, flaws, appearance and backstory, all typed in by the player.
+   10. **Personality and description**: traits, ideals, bonds, flaws, appearance and backstory. The last step of the builder (see "Builder flow" below).
 2. **Levelling up**: levels 1–20, hit points by roll or average, ability score increase or feat, subclass, new features and spells.
    - **Multiclassing**: the ability score requirements, the reduced proficiencies a new class gives, and the combined spell slot table.
 3. **User accounts**: what this means is designed when we get there. Sign-in itself is already handled by Cloudflare Access.
 4. **Saving**: the storage design above.
 
 **Until saving exists, the character lives in the browser** (owner, 2026-12-06): it is kept on that device and survives a refresh, but it does not move to another device. The page address can no longer hold a full sheet.
+
+
+## Builder flow (owner, 2026-12-14)
+The builder moves from the big decisions to the detail. Each step only asks what it can answer well with what is already chosen.
+
+1. **Class**: subclass too, but only for classes that choose one at level 1 (PHB: Cleric, Sorcerer, Warlock).
+2. **Race**: subrace too.
+3. **Ability scores**.
+4. **Background**.
+5. **Skills and languages (new step)**: every skill and language pick, from any source, in one place.
+6. Later steps follow the "Order of work" above: hit points, equipment, Armour Class, features, spellcasting, feats.
+7. **Personality and description**: always last.
+
+**Where each kind of choice is made:**
+- **Tool picks stay inside the step that gives them.** They can't clash with anything, and they belong to what was just picked. Examples:
+  - background: Soldier or Noble (gaming set), Entertainer or Outlander (musical instrument), Guild Artisan or Folk Hero (artisan's tools)
+  - race: the Dwarf's tool set
+  - class: the Bard's instruments and the Monk's tool or instrument
+
+  Picking Soldier then choosing a gaming set right there finishes the Background step.
+- **Skill and language picks go in step 5.** These can overlap between race, class and background, so they are chosen together once all three are known. Examples:
+  - the class's skill choices (for example Fighter: choose 2)
+  - Half-Elf: two skills and a language
+  - Human and High Elf: an extra language
+  - Acolyte and Sage: two languages
+- **Why skills come after the background:** backgrounds give fixed skills, and classes give a choice from a list. Picking after means the builder can mark what is already known as taken, so there are no duplicates for a new player to untangle. It can also rank the remaining skills by the character's ability scores, which are set by then.
+- **How step 5 looks:**
+  - each pick shows the colour tag of where it comes from (for example "Soldier: choose a gaming set" in the background colour, "Fighter: choose 2 skills" in the class colour)
+  - skills and languages the character already has are shown as taken
+  - a pick made invalid by a later change (for example a new background now giving that skill) is marked for the player to fix, never silently dropped
+- **What stays out of step 5:**
+  - subclass and subrace stay in their own steps
+  - fighting styles, cantrips and spells are separate decisions, made in Features and traits and in Spellcasting
+- **Personality comes last.** Each background's personality tables (two traits, an ideal, a bond, a flaw) are in step 10, with a "roll for me" button and the option to write your own. They change no numbers, a new player can skip them, and they are easier to choose once the character is built. They come from the chosen background.
+- **Proficiency bonus, saving throws and skill totals** are built with step 5 (Order of work, item 2) and appear on the sheet as ordinary sheet entries, with preview, glow, tags and "Where from?".
 
 ---
 
