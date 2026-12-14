@@ -17,6 +17,12 @@ describe("builder chips and grouping", () => {
     expect(classChips(cls, null)).toEqual(["d8", "Main: Strength, Dexterity"]);
     const one = { summary: { hitDice: "D6" }, primaryAbilities: ["Intelligence"] } as unknown as ClassOption;
     expect(classChips(one, null)).toEqual(["d6", "Main: Intelligence"]);
+    const or = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Dexterity"], primaryAbilitiesJoin: "or" } as unknown as ClassOption;
+    expect(classChips(or, null)).toEqual(["d10", "Main: Strength or Dexterity"]);
+    const and = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Charisma"], primaryAbilitiesJoin: "and" } as unknown as ClassOption;
+    expect(classChips(and, null)).toEqual(["d10", "Main: Strength and Charisma"]);
+    const three = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Dexterity", "Charisma"], primaryAbilitiesJoin: "or" } as unknown as ClassOption;
+    expect(classChips(three, null)).toEqual(["d10", "Main: Strength, Dexterity or Charisma"]);
     const none = { summary: { hitDice: "D6" }, primaryAbilities: [] } as unknown as ClassOption;
     expect(classChips(none, null)).toEqual(["d6"]);
     const fighting = { mainAttack: { style: "melee weapons" }, spellcasting: { role: "none" } } as never;

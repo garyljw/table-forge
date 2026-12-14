@@ -48,7 +48,7 @@ function parseFacts<F extends ClassFact | SpeciesFact | BackgroundFact>(raw: str
 
 builderRoutes.get("/options", async (c) => {
   const scope = documentScopeFor(c.get("identity"));
-  const classRows = await selectVisible<ClassRow & { data_saving_throws: string | null; data_primary_abilities: string | null }>(c.env.DB, scope, "classes", CLASS_COLUMNS, "json_extract(t.data, '$.savingThrows') AS data_saving_throws, json_extract(t.data, '$.primaryAbilities') AS data_primary_abilities,");
+  const classRows = await selectVisible<ClassRow & { data_saving_throws: string | null; data_primary_abilities: string | null; data_primary_abilities_join: string | null }>(c.env.DB, scope, "classes", CLASS_COLUMNS, "json_extract(t.data, '$.savingThrows') AS data_saving_throws, json_extract(t.data, '$.primaryAbilities') AS data_primary_abilities, json_extract(t.data, '$.primaryAbilitiesJoin') AS data_primary_abilities_join,");
   const speciesRows = await selectVisible<SpeciesRow>(c.env.DB, scope, "species", SPECIES_COLUMNS, "");
   const backgroundRows = await selectVisible<{ id: string; document_key: string; name: string }>(c.env.DB, scope, "backgrounds", "t.id, t.document_key, t.name", "");
   const classSummaryList = await classSummaries(c.env.DB, scope, classRows);
@@ -58,6 +58,7 @@ builderRoutes.get("/options", async (c) => {
       summary: classSummaryList[i],
       savingThrows: parseStringArray(r.data_saving_throws),
       primaryAbilities: parseStringArray(r.data_primary_abilities),
+      primaryAbilitiesJoin: r.data_primary_abilities_join === "and" || r.data_primary_abilities_join === "or" ? r.data_primary_abilities_join : null,
       facts: parseFacts<ClassFact>(r.facts_data, "classes", r.id),
     })),
     species: speciesRows.map((r, i) => ({ summary: speciesSummaryList[i], facts: parseFacts<SpeciesFact>(r.facts_data, "species", r.id) })),

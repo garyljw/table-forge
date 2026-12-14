@@ -23,6 +23,7 @@ const OPTIONS = {
       summary: cls("zz_brawler", "Brawler"),
       savingThrows: ["Strength", "Constitution"],
       primaryAbilities: ["Strength"],
+      primaryAbilitiesJoin: null,
       facts: [
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
@@ -32,20 +33,20 @@ const OPTIONS = {
     },
     {
       summary: cls("zz_stonefist", "Stonefist", { parentClass: { id: "zz_brawler", name: "Brawler" }, hitDice: null }),
-      savingThrows: [], primaryAbilities: [],
+      savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null,
       facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 3, source: src("Stone Skin") }, { kind: "tagline", text: "A zz skin of stone." }],
     },
     {
       summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }),
-      savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"],
+      savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], primaryAbilitiesJoin: null,
       facts: [
         { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") },
         { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src("Spellcasting") },
         { kind: "cantripsKnown", count: 3, level: 1, source: src("Spellcasting") },
       ],
     },
-    { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], facts: null },
-    { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], primaryAbilities: [], facts: null },
+    { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
+    { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
   ],
   species: [
     { summary: sp("zz_rockfolk", "Rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Ability Score Increase") }, { kind: "tagline", text: "A zz hardy mountain people." }] },

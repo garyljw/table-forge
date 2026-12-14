@@ -16,6 +16,7 @@ import {
   type RaceFit,
   type SpeciesIncreases,
 } from "@table-forge/core";
+import { joinList } from "../format.js";
 import type { AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
@@ -124,7 +125,7 @@ export function classChips(cls: ClassOption, fighting: HowClassFights | null, ba
     chips.push(fighting.spellcasting.role === "none" ? "No spells" : "Spells");
   }
   if (base && cls.primaryAbilities.length > 0) {
-    chips.push(`Main: ${cls.primaryAbilities.map((s) => { const k = s.toLowerCase() as AbilityKey; return ABILITY_ORDER.includes(k) ? abilityName(k) : s; }).join(", ")}`);
+    chips.push(`Main: ${joinList(cls.primaryAbilities.map((s) => { const k = s.toLowerCase() as AbilityKey; return ABILITY_ORDER.includes(k) ? abilityName(k) : s; }), cls.primaryAbilitiesJoin)}`);
   }
   return chips;
 }
