@@ -280,6 +280,3 @@ export function describeChange(c: Change): string {
   if (c.from === c.to) return `${c.label}: now also from ${joinAnd(c.newTags.map((t) => t.text))}`;
   return c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`;
 }
-
-/** The explanation shown when nothing has been clicked. */
-export const DEFAULT_EXPLAIN = "Click any part of the sheet to see where it comes from.";

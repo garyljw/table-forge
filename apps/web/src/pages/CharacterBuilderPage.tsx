@@ -14,9 +14,10 @@ import { CardGroup } from "./builder/Cards.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { AbilityStrip } from "./builder/AbilityStrip.js";
 import { PickBox, StepBox } from "./builder/PickBox.js";
+import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
+import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, type StepId } from "./builderSteps.js";
 import { SheetBody } from "./builder/Sheet.js";
 
@@ -98,6 +99,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
   const [openId, setOpenId] = useState<StepId | null>(() => firstUnfinished(done));
+  // Opening or closing a step closes any open pop-up.
+  useEffect(() => closeAllPopups(), [openId]);
   useEffect(() => {
     if (focusPanel.current && openId !== null) {
       focusPanel.current = false;
@@ -105,14 +108,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     }
   }, [openId]);
 
-  // What hovering or focusing a choice would change (laptop), the pending choice shown in the tray (phone), and the box explained at the top.
+  // What hovering or focusing a choice would change (laptop), the pending choice shown in the tray (phone).
   const [preview, setPreview] = useState<ParamPatch | null>(null);
   const [tray, setTray] = useState<{
     name: string;
     patch: ParamPatch;
     then: () => void;
   } | null>(null);
-  const [explainKey, setExplainKey] = useState<string | null>(null);
   const trayRef = useRef<HTMLElement>(null);
   const trayOpener = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -180,7 +182,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const startAgain = () => {
     commit(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
-    setExplainKey(null);
     // Back to the start: the first step is open again.
     setOpenId("class");
     setConfirmingReset(false);
@@ -284,13 +285,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           committed: committedModel,
           previewing: previewModel !== null,
           glow,
-          explainKey,
-          onExplain: setExplainKey,
         }}
       >
         {narrow && <StepBar open={openId} done={done} summaries={summaries} next={next} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />}
         <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
-          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} resetKey={openId} />}
+          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} />}
           <div className="sheet-top">
             <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
             {hasPicks && (
@@ -326,10 +325,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
 
           {showSheet && (
-            <div role="status" className="explain-line">
-              <b>Where it comes from: </b>
-              {explainKey !== null ? (committedModel[explainKey]?.explain ?? DEFAULT_EXPLAIN) : DEFAULT_EXPLAIN}
-            </div>
+            <p className="b-quiet explain-hint">Click any box on the sheet to see where it comes from.</p>
           )}
 
           {showSheet && (

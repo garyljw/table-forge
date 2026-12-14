@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
+import { closeAllPopups } from "./builder/Popup.js";
 
 const src = (name: string) => ({ featureId: null, name });
 const cls = (id: string, name: string, extra: object = {}) => ({ id, documentKey: "phb-2014", name, parentClass: null, hitDice: "D10", casterType: null, ...extra });
@@ -110,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  closeAllPopups();
   vi.unstubAllGlobals();
 });
 
@@ -307,8 +309,8 @@ describe("character builder", () => {
     expect(sheet().getByRole("link", { name: "Hillfolk" }).getAttribute("href")).toBe("/races/zz_hillfolk");
     await openAbilities();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
-    expect(sheet().getByText(/Rockfolk: Ability Score Increase/)).toBeTruthy();
-    expect(sheet().getByText(/Hillfolk: Hill Ability Score Increase/)).toBeTruthy();
+    expect(screen.getByText(/Rockfolk: Ability Score Increase/)).toBeTruthy();
+    expect(screen.getByText(/Hillfolk: Hill Ability Score Increase/)).toBeTruthy();
   });
 
   it("a level 1 subclass class: the picker explains it, the step stays open, and picking one changes the sheet", async () => {
@@ -326,7 +328,7 @@ describe("character builder", () => {
     expect(stepBtn("Class").querySelector(".sheet-pick-value")!.textContent).toMatch(/^Done/);
     expect(sheet().getByRole("link", { name: "Flameheart" }).getAttribute("href")).toBe("/classes/zz_flameheart");
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about subclass/ }));
-    expect(sheet().getByText(/Armour class uses Dexterity/)).toBeTruthy();
+    expect(screen.getByText(/Armour class uses Dexterity/)).toBeTruthy();
   });
 
   it("a level 3 subclass class shows no Subclass picker and no Subclass box", async () => {
@@ -370,19 +372,19 @@ describe("character builder", () => {
     expect(sheet().queryByText(/weight/)).toBeNull();
     expect(sheet().queryByText(/The die you roll for hit points/)).toBeNull();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit die/ }));
-    expect(sheet().getByText(/The die you roll for hit points when you gain a level/)).toBeTruthy();
+    expect(screen.getByText(/The die you roll for hit points when you gain a level/)).toBeTruthy();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about best abilities/ }));
-    expect(sheet().getAllByText(/weight/).length).toBe(6);
+    expect(screen.getAllByText(/weight/).length).toBe(6);
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about fights with/ }));
-    expect(sheet().getByText("Spellcasting: none")).toBeTruthy();
-    expect(sheet().getAllByText(/Built around melee weapon attacks/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Spellcasting: none")).toBeTruthy();
+    expect(screen.getAllByText(/Built around melee weapon attacks/).length).toBeGreaterThan(0);
   });
 
   it("shows spellcasting numbers for a caster, behind Why?", async () => {
     renderAt("/builder?name=Ada&class=zz_mystic");
     await screen.findByRole("button", { name: /Mystic.*Class$/ });
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about fights with/ }));
-    expect(sheet().getByText("Spellcasting: main — 5 slots, 3 cantrips at level 3")).toBeTruthy();
+    expect(screen.getByText("Spellcasting: main — 5 slots, 3 cantrips at level 3")).toBeTruthy();
     expect(sheet().getByText("d6")).toBeTruthy();
   });
 
@@ -478,7 +480,7 @@ describe("ability scores on the sheet", () => {
     expect(screen.queryByText(/choose 2 different abilities/)).toBeNull();
     expect(sheet().getByText("Drifter: +1 Dexterity, +1 Constitution (your choice)")).toBeTruthy();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
-    expect(sheet().getByText(/You chose Dexterity and Constitution/)).toBeTruthy();
+    expect(screen.getByText(/You chose Dexterity and Constitution/)).toBeTruthy();
   });
 
   it("says when a free choice has not been made, once the step is closed", async () => {
@@ -659,8 +661,8 @@ describe("main nav", () => {
       renderAt("/builder?name=Ada&class=zz_zealot&subclass=zz_flameheart");
       await waitFor(() => expect(sheet().getByText("A zz skin of embers.")).toBeTruthy());
       fireEvent.click(sheet().getByRole("button", { name: "Why? about subclass" }));
-      expect(sheet().getAllByRole("listitem").length).toBeGreaterThan(0);
-      expect(sheet().getAllByRole("listitem").some((li) => li.textContent?.includes("A zz skin of stone"))).toBe(false);
+      expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("A zz skin of stone"))).toBe(false);
     });
   });
 
@@ -1038,7 +1040,7 @@ describe("ability score methods", () => {
     expect(mod("CON")).toBe("+2");
     expect(tagsOf("CON")).toEqual(["Base 12", "+2 Rockfolk"]);
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about ability bonuses/ }));
-    expect(sheet().getByText(/Each score starts from the method you chose/)).toBeTruthy();
+    expect(screen.getByText(/Each score starts from the method you chose/)).toBeTruthy();
   });
 
   it("Start again clears every ability parameter", async () => {
@@ -1432,7 +1434,7 @@ describe("ability strip on a wide screen", () => {
     await screen.findByLabelText("Character name");
     fireEvent.click(chip("STR"));
     const pop = screen.getByRole("region", { name: "Strength" });
-    expect(pop.closest(".ab-strip")).toBeTruthy();
+    expect(pop.parentElement).toBe(document.body);
     expect(pop.textContent).toContain("Strength");
     expect(pop.textContent).toContain("9 (");
     expect([...pop.querySelectorAll(".tag")].map((t) => t.textContent)).toContain("+1 Hillfolk");
@@ -1469,13 +1471,13 @@ describe("ability strip on a wide screen", () => {
     expect(document.querySelector(".ab-pop")).toBeNull();
   });
 
-  it("closes when focus Tabs out of the strip, but not when it moves inside it", async () => {
+  it("closes when focus moves out to somewhere else, but not when it stays on the chip", async () => {
     renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
     await screen.findByLabelText("Character name");
     fireEvent.click(chip("STR"));
-    fireEvent.blur(chip("STR"), { relatedTarget: chip("DEX") });
+    fireEvent.focusIn(chip("STR"));
     expect(document.querySelector(".ab-pop")).not.toBeNull();
-    fireEvent.blur(chip("STR"), { relatedTarget: screen.getByLabelText("Character name") });
+    fireEvent.focusIn(screen.getByLabelText("Character name"));
     expect(document.querySelector(".ab-pop")).toBeNull();
   });
 
@@ -1483,9 +1485,11 @@ describe("ability strip on a wide screen", () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
     expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(chip("STR"));
+    // Focus is on a card when the chip is clicked (a click does not always move focus, as in Safari).
     const radioEl = screen.getByRole("radio", { name: "Brawler" });
     radioEl.focus();
+    fireEvent.click(chip("STR"));
+    expect(document.querySelector(".ab-pop")).not.toBeNull();
     fireEvent.keyDown(radioEl, { key: "Escape" });
     expect(document.querySelector(".ab-pop")).toBeNull();
     expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
@@ -1503,13 +1507,10 @@ describe("ability strip on a wide screen", () => {
     expect(document.querySelector(".ab-pop")).toBeNull();
   });
 
-  it("leaves the 'Where it comes from' line alone when a chip is clicked", async () => {
+  it("a chip never takes the sheet's explained outline", async () => {
     renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
     await screen.findByLabelText("Character name");
-    const line = () => screen.getByText("Where it comes from:").parentElement!.textContent;
-    const before = line();
     fireEvent.click(chip("STR"));
-    expect(line()).toBe(before);
     expect(chip("STR").classList.contains("is-explained")).toBe(false);
   });
 
@@ -1630,7 +1631,7 @@ describe("phone layout", () => {
 });
 
 describe("explaining a full-size ability box (phone layout)", () => {
-  it("clicking a box fills the 'Where it comes from' line and marks it is-explained", async () => {
+  it("clicking a box opens a pop-up with where it comes from and marks it is-explained; the pop-up stays inside the window", async () => {
     vi.stubGlobal(
       "matchMedia",
       vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
@@ -1639,15 +1640,21 @@ describe("explaining a full-size ability box (phone layout)", () => {
     await screen.findByText(/Step \d of 4/);
     if (!screen.queryByLabelText("Character name")) fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     fireEvent.click(box("CON"));
-    expect(screen.getByText("Where it comes from:").parentElement!.textContent).toContain("Constitution 10, modifier +0: base 8 from point buy, +2 Rockfolk.");
+    const pop = screen.getByRole("region", { name: "Where constitution comes from" });
+    expect(pop.textContent).toContain("Constitution 10, modifier +0: base 8 from point buy, +2 Rockfolk.");
     expect(box("CON").classList.contains("is-explained")).toBe(true);
+    // jsdom has a 1024px window; the width is the window less the margins, or 320 at most, and the left edge is inside the window.
+    expect(parseFloat(pop.style.width)).toBeLessThanOrEqual(320);
+    expect(parseFloat(pop.style.left)).toBeGreaterThanOrEqual(8);
+    fireEvent.click(box("CON"));
+    expect(screen.queryByRole("region", { name: "Where constitution comes from" })).toBeNull();
+    expect(box("CON").classList.contains("is-explained")).toBe(false);
   });
 });
 
 describe("seeing where things come from", () => {
   const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
   const cardOf = (name: string) => radio(name).closest(".b-card")!;
-  const explainLine = () => screen.getByText("Where it comes from:").parentElement!.textContent;
 
   it("hovering a card previews its effect with a dashed outline and a 'was' note, and leaving clears it", async () => {
     renderAt("/builder");
@@ -1742,24 +1749,90 @@ describe("seeing where things come from", () => {
     expect(boxOf("Hit die").querySelector(".tag")!.classList.contains("st-class")).toBe(true);
   });
 
-  it("says what to do until something is clicked, then explains the box that was clicked", async () => {
+  const popups = () => document.querySelectorAll(".ab-pop");
+
+  it("shows a short hint instead of an explain line, and clicking a box explains it in a pop-up", async () => {
     renderAt("/builder?race=zz_rockfolk&class=zz_brawler");
     await screen.findByLabelText("Character name");
-    expect(explainLine()).toContain("Click any part of the sheet to see where it comes from.");
-    expect(screen.getByText("Where it comes from:").closest("[role=status]")).toBeTruthy();
+    expect(screen.getByText("Click any box on the sheet to see where it comes from.")).toBeTruthy();
+    expect(screen.queryByText("Where it comes from:")).toBeNull();
+    expect(document.querySelector(".explain-line")).toBeNull();
     fireEvent.click(boxOf("Saving throws"));
-    expect(explainLine()).toContain("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
-    // The keyboard route: a real button in each box.
-    fireEvent.click(screen.getByRole("button", { name: "Where hit die comes from" }));
-    expect(explainLine()).toContain("Hit die d10, from Brawler.");
+    const pop = screen.getByRole("region", { name: "Where saving throws comes from" });
+    expect(pop.textContent).toContain("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
+    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(true);
+    // The keyboard route: a real button in each box, with the disclosure attributes.
+    const btn = screen.getByRole("button", { name: "Where hit die comes from" });
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(btn.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: "Where hit die comes from" }).id);
+    expect(screen.getByRole("region", { name: "Where hit die comes from" }).textContent).toContain("Hit die d10, from Brawler.");
+    // Only one at a time.
+    expect(popups()).toHaveLength(1);
+    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(false);
+    fireEvent.click(btn);
+    expect(popups()).toHaveLength(0);
   });
 
-  it("keeps the Why? buttons, and clicking one does not also change the explanation", async () => {
+  it("a Why? opens a pop-up and a second Why? replaces it", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await screen.findByLabelText("Character name");
+    const hit = sheet().getByRole("button", { name: /Why\? about hit die/ });
+    expect(hit.getAttribute("aria-controls")).toBeNull();
+    fireEvent.click(hit);
+    expect(screen.getByRole("region", { name: /Why\? about hit die/ }).textContent).toMatch(/The die you roll for hit points/);
+    expect(hit.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: /Why\? about hit die/ }).id);
+    // Not inline: the pop-up is not inside the sheet box.
+    expect(boxOf("Hit die").querySelector(".ab-pop")).toBeNull();
+    fireEvent.click(sheet().getByRole("button", { name: /Why\? about best abilities/ }));
+    expect(popups()).toHaveLength(1);
+    expect(hit.getAttribute("aria-expanded")).toBe("false");
+    // A Why? and a box explanation also exclude each other.
+    fireEvent.click(boxOf("Saving throws"));
+    expect(popups()).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Where saving throws comes from" })).toBeTruthy();
+  });
+
+  it("Escape closes a Why? pop-up and returns focus to its button; a click outside closes it too", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await screen.findByLabelText("Character name");
+    const hit = sheet().getByRole("button", { name: /Why\? about hit die/ });
+    hit.focus();
+    fireEvent.click(hit);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(popups()).toHaveLength(0);
+    expect(document.activeElement).toBe(hit);
+    fireEvent.click(hit);
+    fireEvent.pointerDown(popups()[0]!);
+    expect(popups()).toHaveLength(1);
+    fireEvent.pointerDown(screen.getByLabelText("Character name"));
+    expect(popups()).toHaveLength(0);
+    fireEvent.click(sheet().getByRole("button", { name: "Where hit die comes from" }));
+    fireEvent.pointerDown(screen.getByLabelText("Character name"));
+    expect(popups()).toHaveLength(0);
+  });
+
+  it("closes a Why? pop-up when the step changes", async () => {
     renderAt("/builder?class=zz_brawler");
     await screen.findByLabelText("Character name");
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit die/ }));
-    expect(sheet().getByText(/The die you roll for hit points when you gain a level/)).toBeTruthy();
-    expect(explainLine()).toContain("Click any part of the sheet");
+    expect(popups()).toHaveLength(1);
+    fireEvent.click(pickBtn("Race"));
+    expect(popups()).toHaveLength(0);
+  });
+
+  it("a card's Why? opens a pop-up with the reasons and does not select the card", async () => {
+    renderAt("/builder?name=Ada&class=zz_brawler");
+    await openPick("Race");
+    await screen.findByRole("radio", { name: "Rockfolk" });
+    const why = screen.getAllByRole("button", { name: /Why\? for Rockfolk/ })[0]!;
+    fireEvent.click(why);
+    const pop = screen.getByRole("region", { name: /Why\? for Rockfolk/ });
+    expect(pop.textContent).toMatch(/Strength is this class's top ability/);
+    expect(pop.closest(".b-card")).toBeNull();
+    expect((radio("Rockfolk") as HTMLInputElement).checked).toBe(false);
+    expect(draftUrl()).not.toContain("race=");
   });
 });
 

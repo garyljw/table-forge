@@ -1,19 +1,18 @@
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Popup, usePopup } from "./Popup.js";
 
-/** A small "Why?" disclosure: the detail opens in place. `about` names what it explains, for screen readers. */
+/** A small "Why?" button: the detail opens in a pop-up under it. `about` names what it explains, for screen readers. */
 export function Why({ about, children }: { about: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
+  const popup = usePopup<HTMLButtonElement>();
+  const label = `Why? ${about}`;
   return (
     <div className="b-why">
-      <button type="button" className="b-why-btn" aria-label={`Why? ${about}`} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+      <button type="button" ref={popup.anchorRef} className="b-why-btn" aria-label={label} aria-expanded={popup.open} aria-controls={popup.open ? popup.id : undefined} onClick={(e) => popup.toggle(e.currentTarget)}>
         Why?
       </button>
-      {open && (
-        <div id={id} className="b-why-panel">
-          {children}
-        </div>
-      )}
+      <Popup popup={popup} label={label} className="b-why-panel">
+        {children}
+      </Popup>
     </div>
   );
 }

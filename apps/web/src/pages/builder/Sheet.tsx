@@ -7,7 +7,7 @@ import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 import { joinList } from "../../format.js";
-import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
+import { Tags, useExplain } from "./sheetView.js";
 
 export function SheetBody({
   display,
@@ -248,9 +248,9 @@ function BackgroundBox({ background, display }: { background: BackgroundOption |
 }
 
 function BackgroundGroup({ entry }: { entry: SheetEntry }) {
-  const view = useEntryView(entry);
+  const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   return (
-    <div className={`sheet-bg-group${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
+    <div className={`sheet-bg-group${className ? ` ${className}` : ""}`} {...boxProps}>
       <h3 className="b-step-title">{entry.label}</h3>
       <ul>
         {(entry.items ?? []).map((t, i) => (
@@ -259,9 +259,10 @@ function BackgroundGroup({ entry }: { entry: SheetEntry }) {
       </ul>
       {view.was !== null && <span className="was">was {view.was}</span>}
       <Tags entry={entry} isNew={view.isNewTag} />
-      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} come from`} onClick={view.explain}>
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} come from`} {...buttonProps}>
         Where from?
       </button>
+      {pop}
     </div>
   );
 }
