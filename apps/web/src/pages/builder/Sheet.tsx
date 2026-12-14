@@ -1,7 +1,7 @@
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { ReactNode, Ref } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { classFighting, classRanking, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
+import { classFighting, classRanking, subclassAtLevel1, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
@@ -16,7 +16,6 @@ export function SheetBody({
   subrace,
   cls,
   subclass,
-  choiceLevel,
   increases,
   subracePending,
   abilities,
@@ -37,7 +36,6 @@ export function SheetBody({
   subrace: SpeciesOption | null;
   cls: ClassOption | null;
   subclass: ClassOption | null;
-  choiceLevel: number | null;
   increases: SpeciesIncreases | null;
   subracePending: boolean;
   abilities: AbilityState;
@@ -165,37 +163,32 @@ export function SheetBody({
             {shown("best") ?? (!cls ? <Prompt>Pick a class to see this.</Prompt> : !ranking ? <Prompt>Not recorded yet for this class.</Prompt> : <Prompt>None stand out.</Prompt>)}
           </Box>
 
-          <Box
-            title="Subclass"
-            entry={display.subclass}
-            why={
-              cls && subclass && subclassRules.length > 0 ? (
-                <>
-                  <Meaning meaning="A specialisation inside your class. It adds features from the level you choose it." from={subclass.summary.name} />
-                  <ul>
-                    {subclassRules.map((f, i) => (
-                      <li key={i}>
-                        {describeClassFact(f)}{" "}
-                        <span className="b-quiet">
-                          (level {f.level}, {f.source.name})
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : undefined
-            }
-          >
-            {!cls ? (
-              <Prompt>Pick a class first.</Prompt>
-            ) : (
-              <>
-                {shown("subclass") ?? <Prompt>None picked. Optional for now.</Prompt>}
-                <p className="b-quiet">{choiceLevel !== null ? `Chosen at level ${choiceLevel}.` : "The level it is chosen at is not recorded."}</p>
-                {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
-              </>
-            )}
-          </Box>
+          {cls && subclassAtLevel1(cls) && (
+            <Box
+              title="Subclass"
+              entry={display.subclass}
+              why={
+                subclass && subclassRules.length > 0 ? (
+                  <>
+                    <Meaning meaning="A specialisation inside your class. It adds features from the level you choose it." from={subclass.summary.name} />
+                    <ul>
+                      {subclassRules.map((f, i) => (
+                        <li key={i}>
+                          {describeClassFact(f)}{" "}
+                          <span className="b-quiet">
+                            (level {f.level}, {f.source.name})
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : undefined
+              }
+            >
+              {shown("subclass") ?? <Prompt>Not picked yet. {cls.summary.name} chooses one at level 1.</Prompt>}
+              {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
+            </Box>
+          )}
           <BackgroundBox background={background} display={display} />
         </div>
       </div>

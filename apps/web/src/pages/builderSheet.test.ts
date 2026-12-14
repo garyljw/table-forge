@@ -18,6 +18,27 @@ const OPTIONS = {
         { kind: "subclassChoice", level: 3, source: src("Path") },
       ],
     },
+    {
+      summary: cls("zz_zealot", "Zealot", { hitDice: "D8" }),
+      savingThrows: ["Wisdom"],
+      primaryAbilities: ["Wisdom"],
+      primaryAbilitiesJoin: null,
+      facts: [{ kind: "subclassChoice", level: 1, source: src("Calling") }],
+    },
+    {
+      summary: cls("zz_flameheart", "Flameheart", { parentClass: { id: "zz_zealot", name: "Zealot" }, hitDice: null }),
+      savingThrows: [],
+      primaryAbilities: [],
+      primaryAbilitiesJoin: null,
+      facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 1, source: src("Ember Skin") }],
+    },
+    {
+      summary: cls("zz_stonefist", "Stonefist", { parentClass: { id: "zz_brawler", name: "Brawler" }, hitDice: null }),
+      savingThrows: [],
+      primaryAbilities: [],
+      primaryAbilitiesJoin: null,
+      facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 3, source: src("Stone Skin") }],
+    },
     { summary: cls("zz_mystic", "Mystic", { hitDice: "D6" }), savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], primaryAbilitiesJoin: null, facts: null },
   ],
   species: [
@@ -90,6 +111,31 @@ describe("the sheet model", () => {
     expect(joinAnd(["a"])).toBe("a");
     expect(joinAnd(["a", "b"])).toBe("a and b");
     expect(joinAnd(["a", "b", "c"])).toBe("a, b and c");
+  });
+});
+
+describe("subclasses only at level 1", () => {
+  it("ignores a stored subclass for a class that chooses it later", () => {
+    const sel = deriveSelection(OPTIONS, draft("class=zz_brawler&subclass=zz_stonefist"));
+    expect(sel.cls?.summary.id).toBe("zz_brawler");
+    expect(sel.subclass).toBeNull();
+    const m = buildSheetModel(sel);
+    expect(m.subclass!.text).toBe("—");
+    expect(m.fights!.tags).toEqual([{ text: "Brawler", step: "class" }]);
+    expect(m.best!.tags).toEqual([{ text: "Brawler", step: "class" }]);
+    expect(buildSheetModel(deriveSelection(OPTIONS, draft("class=zz_brawler"))).best).toEqual(m.best);
+  });
+
+  it("keeps the subclass of a class that chooses it at level 1, with its tags", () => {
+    const sel = deriveSelection(OPTIONS, draft("class=zz_zealot&subclass=zz_flameheart"));
+    expect(sel.subclass?.summary.id).toBe("zz_flameheart");
+    const m = buildSheetModel(sel);
+    expect(m.subclass).toMatchObject({ text: "Flameheart", tags: [{ text: "Flameheart", step: "class" }] });
+  });
+
+  it("ignores a subclass that belongs to another class, and 'none'", () => {
+    expect(deriveSelection(OPTIONS, draft("class=zz_zealot&subclass=zz_stonefist")).subclass).toBeNull();
+    expect(deriveSelection(OPTIONS, draft("class=zz_zealot&subclass=none")).subclass).toBeNull();
   });
 });
 

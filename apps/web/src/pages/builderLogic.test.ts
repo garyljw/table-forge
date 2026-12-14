@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedBackgrounds, backgroundCards, backgroundChips, classChips, raceChips, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import { allowedBackgrounds, backgroundCards, backgroundChips, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
 import type { SpeciesIncreases } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
@@ -33,6 +33,20 @@ describe("builder chips and grouping", () => {
     const { recommended, others } = splitRecommended([card("a", { noFacts: true }), card("b", { fit: fit("none") }), card("c", { fit: fit("strong") })]);
     expect(recommended.map((c) => c.name)).toEqual(["c"]);
     expect(others.map((c) => c.name)).toEqual(["b", "a"]);
+  });
+});
+
+describe("subclassAtLevel1", () => {
+  const withLevel = (level: number | null) =>
+    ({ facts: level === null ? [] : [{ kind: "subclassChoice", level, source: { featureId: null, name: "x" } }] }) as unknown as ClassOption;
+  it("is true only when the recorded subclass choice is at level 1", () => {
+    expect(subclassAtLevel1(withLevel(1))).toBe(true);
+    expect(subclassAtLevel1(withLevel(2))).toBe(false);
+    expect(subclassAtLevel1(withLevel(3))).toBe(false);
+  });
+  it("is false when nothing is recorded", () => {
+    expect(subclassAtLevel1(withLevel(null))).toBe(false);
+    expect(subclassAtLevel1({ facts: null } as unknown as ClassOption)).toBe(false);
   });
 });
 

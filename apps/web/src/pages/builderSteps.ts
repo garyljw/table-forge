@@ -19,6 +19,8 @@ export interface StepInputs {
   subraceName: string | null;
   /** True when the picked race has subraces, and none (or "just the race") has been chosen yet. */
   subracePending: boolean;
+  /** True when the picked class chooses its subclass at level 1 and none has been chosen yet. */
+  subclassPending: boolean;
   backgroundName: string | null;
   abilities: AbilityState;
   /** The picked race's recorded increases, if any. */
@@ -45,10 +47,10 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked (subclass is optional). Race: picked, and a subrace (or "just the race") when it has subraces. */
+/** Which steps are done. Class: picked, and a subclass when the class chooses one at level 1. Race: picked, and a subrace (or "just the race") when it has subraces. */
 export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return {
-    class: i.className !== null,
+    class: i.className !== null && !i.subclassPending,
     race: i.raceName !== null && !i.subracePending,
     abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
     background: i.backgroundName !== null,

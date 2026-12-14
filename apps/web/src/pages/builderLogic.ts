@@ -9,6 +9,7 @@ import {
   rankClassesForRace,
   rankRacesForClass,
   speciesAbilityIncreases,
+  subclassChoiceLevel,
   taglineOf,
   type AbilityRankEntry,
   type ChoicePicks,
@@ -45,6 +46,8 @@ const allowed = (r: { summary: { documentKey: string } }) => BUILDER_DOCUMENTS.i
 export const allowedBackgrounds = (o: BuilderOptionsResponse) => o.backgrounds.filter(allowed);
 export const baseClasses = (o: BuilderOptionsResponse) => o.classes.filter((c) => c.summary.parentClass === null && allowed(c));
 export const subclassesOf = (o: BuilderOptionsResponse, classId: string) => o.classes.filter((c) => c.summary.parentClass?.id === classId && allowed(c));
+/** True when the class chooses its subclass at level 1, so a level 1 character of it already has one. Read from the recorded facts only. */
+export const subclassAtLevel1 = (cls: ClassOption): boolean => subclassChoiceLevel(cls.facts ?? undefined) === 1;
 export const baseSpecies = (o: BuilderOptionsResponse) => o.species.filter((s) => s.summary.parentSpecies === null && allowed(s));
 export const subspeciesOf = (o: BuilderOptionsResponse, id: string) => o.species.filter((s) => s.summary.parentSpecies?.id === id && allowed(s));
 

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
-import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
@@ -8,7 +7,7 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
@@ -72,19 +71,25 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
 
   const ranking = cls ? classRanking(cls, subclass) : null;
   const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
-  const clsSubs = cls ? subclassesOf(options, cls.summary.id) : [];
-  const choiceLevel = cls ? subclassChoiceLevel(cls.facts ?? undefined) : null;
+  // Only a class that chooses its subclass at level 1 offers one (and needs one).
+  const clsSubs = cls && subclassAtLevel1(cls) ? subclassesOf(options, cls.summary.id) : [];
 
   const races = raceCards(options, ranking, race);
   const classes = classCards(options, increases, cls);
 
   const subracePending = race !== null && raceSubs.length > 0 && subrace === null && !subraceNone;
+  const classNeedsSubclass = (id: string) => {
+    const k = baseClasses(options).find((x) => x.summary.id === id);
+    return k !== undefined && subclassAtLevel1(k) && subclassesOf(options, id).length > 0;
+  };
+  const subclassPending = clsSubs.length > 0 && subclass === null;
   const stepInputs = {
     className: cls?.summary.name ?? null,
     subclassName: subclass?.summary.name ?? null,
     raceName: race?.summary.name ?? null,
     subraceName: subrace?.summary.name ?? null,
     subracePending,
+    subclassPending,
     backgroundName: background?.summary.name ?? null,
     abilities,
     increases,
@@ -351,21 +356,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <h2>Choose a class</h2>
               {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", subclassesOf(options, c.primary).length > 0))} />
+              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary)))} />
               {cls && clsSubs.length > 0 && (
                 <>
                   <h3 className="b-step-title">Subclass</h3>
-                  <p className="b-hint">{choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.</p>
+                  <p className="b-hint">{cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.</p>
                   <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, () => after("class", false))} />
-                  <button
-                    type="button"
-                    className="b-btn"
-                    onClick={() => {
-                      pick("no subclass", { subclass: "none" }, () => after("class", false));
-                    }}
-                  >
-                    Skip subclass for now
-                  </button>
                 </>
               )}
               <div className="b-foot">
@@ -457,7 +453,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               background={background}
               cls={cls}
               subclass={subclass}
-              choiceLevel={choiceLevel}
               increases={increases}
               subracePending={subracePending}
               abilities={abilities}
