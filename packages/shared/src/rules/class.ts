@@ -50,6 +50,8 @@ export const ClassDetail = ClassSummary.extend({
     .nullable(),
   savingThrows: z.array(z.string()),
   primaryAbilities: z.array(z.string()),
+  /** Whether the primary abilities are both needed ("and") or alternatives ("or"), as the book's class table prints them. Missing means not recorded. */
+  primaryAbilitiesJoin: z.enum(["and", "or"]).optional(),
   /** The "Proficiencies" block, as written. */
   proficiencies: z.string().nullable(),
   /** The "Equipment" block, as written. */

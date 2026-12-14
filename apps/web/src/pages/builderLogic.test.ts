@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedBackgrounds, backgroundCards, backgroundChips, classChips, raceChips, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import { allowedBackgrounds, backgroundCards, backgroundChips, backgroundMatchState, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
 import type { SpeciesIncreases } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
@@ -9,12 +9,22 @@ const fit = (tier: "strong" | "none") => ({ score: 1, tier, flexible: false, rea
 describe("builder chips and grouping", () => {
   it("makes race chips from increases only", () => {
     expect(raceChips(null)).toEqual([]);
-    expect(raceChips({ fixed: [{ ability: "constitution", amount: 2, sources: [] }], choices: [{ count: 2, amount: 1, excludes: [], source: { featureId: null, name: "x" } }] })).toEqual(["+2 Con", "Flexible: +1 ×2"]);
+    expect(raceChips({ fixed: [{ ability: "constitution", amount: 2, sources: [] }], choices: [{ count: 2, amount: 1, excludes: [], source: { featureId: null, name: "x" } }] })).toEqual(["+2 Constitution", "Flexible: +1 ×2"]);
   });
 
   it("makes class chips, and none when nothing is recorded", () => {
-    const cls = { summary: { hitDice: "D8" }, savingThrows: ["Strength", "Wisdom"] } as unknown as ClassOption;
-    expect(classChips(cls, null)).toEqual(["d8", "Saves: Str, Wis"]);
+    const cls = { summary: { hitDice: "D8" }, primaryAbilities: ["Strength", "Dexterity"] } as unknown as ClassOption;
+    expect(classChips(cls, null)).toEqual(["d8", "Main: Strength, Dexterity"]);
+    const one = { summary: { hitDice: "D6" }, primaryAbilities: ["Intelligence"] } as unknown as ClassOption;
+    expect(classChips(one, null)).toEqual(["d6", "Main: Intelligence"]);
+    const or = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Dexterity"], primaryAbilitiesJoin: "or" } as unknown as ClassOption;
+    expect(classChips(or, null)).toEqual(["d10", "Main: Strength or Dexterity"]);
+    const and = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Charisma"], primaryAbilitiesJoin: "and" } as unknown as ClassOption;
+    expect(classChips(and, null)).toEqual(["d10", "Main: Strength and Charisma"]);
+    const three = { summary: { hitDice: "D10" }, primaryAbilities: ["Strength", "Dexterity", "Charisma"], primaryAbilitiesJoin: "or" } as unknown as ClassOption;
+    expect(classChips(three, null)).toEqual(["d10", "Main: Strength, Dexterity or Charisma"]);
+    const none = { summary: { hitDice: "D6" }, primaryAbilities: [] } as unknown as ClassOption;
+    expect(classChips(none, null)).toEqual(["d6"]);
     const fighting = { mainAttack: { style: "melee weapons" }, spellcasting: { role: "none" } } as never;
     expect(classChips(cls, fighting, false)).toEqual(["Melee weapons", "No spells"]);
   });
@@ -23,6 +33,20 @@ describe("builder chips and grouping", () => {
     const { recommended, others } = splitRecommended([card("a", { noFacts: true }), card("b", { fit: fit("none") }), card("c", { fit: fit("strong") })]);
     expect(recommended.map((c) => c.name)).toEqual(["c"]);
     expect(others.map((c) => c.name)).toEqual(["b", "a"]);
+  });
+});
+
+describe("subclassAtLevel1", () => {
+  const withLevel = (level: number | null) =>
+    ({ facts: level === null ? [] : [{ kind: "subclassChoice", level, source: { featureId: null, name: "x" } }] }) as unknown as ClassOption;
+  it("is true only when the recorded subclass choice is at level 1", () => {
+    expect(subclassAtLevel1(withLevel(1))).toBe(true);
+    expect(subclassAtLevel1(withLevel(2))).toBe(false);
+    expect(subclassAtLevel1(withLevel(3))).toBe(false);
+  });
+  it("is false when nothing is recorded", () => {
+    expect(subclassAtLevel1(withLevel(null))).toBe(false);
+    expect(subclassAtLevel1({ facts: null } as unknown as ClassOption)).toBe(false);
   });
 });
 
@@ -73,7 +97,7 @@ describe("backgrounds", () => {
     species: [],
     backgrounds: [
       bg("zz_b", "Beta", null),
-      bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }]),
+      bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }, { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] }]),
       bg("zz_a", "Alpha", [{ kind: "languageChoice", count: 1, source: src }]),
       bg("zz_x", "Outside", null, "zz-other"),
     ],
@@ -91,6 +115,53 @@ describe("backgrounds", () => {
     expect(cards.map((c) => c.name)).toEqual(["Alpha", "Gamma", "Beta"]);
     expect(cards.map((c) => c.noFacts)).toEqual([false, false, true]);
     expect(cards[1]!.tagline).toBe("A zz gamma.");
+    expect(cards[1]!.goodFor).toEqual(["Zz sneaking", "Zz finding shelter"]);
+    expect(cards[0]!.goodFor).toBeUndefined();
+    expect(cards[2]!.goodFor).toBeUndefined();
     expect(cards.every((c) => c.fit === null)).toBe(true);
+  });
+
+  describe("matching", () => {
+    const mods = (o: Partial<Record<AbilityKey, number>> = {}) => ({ strength: 0, dexterity: 0, constitution: 0, intelligence: 0, wisdom: 0, charisma: 0, ...o });
+    const skill = (k: string) => ({ kind: "skillProficiency", skill: k, source: src });
+    const ranked = {
+      classes: [],
+      species: [],
+      backgrounds: [
+        bg("zz_none", "Nofacts", null),
+        bg("zz_lang", "Linguist", [{ kind: "languageChoice", count: 1, source: src }]),
+        bg("zz_str", "Brawny", [skill("athletics")]),
+        bg("zz_dex", "Nimble", [skill("stealth")]),
+        bg("zz_mix", "Mixed", [skill("athletics"), skill("stealth")]),
+        bg("zz_x", "Outside", [skill("stealth")], "zz-other"),
+      ],
+    } as BuilderOptionsResponse;
+
+    it("keeps the plain order when there are no modifiers", () => {
+      expect(backgroundCards(ranked, null).map((c) => c.name)).toEqual(["Brawny", "Linguist", "Mixed", "Nimble", "Nofacts"]);
+      expect(backgroundCards(ranked).every((c) => c.fit === null)).toBe(true);
+    });
+    it("ranks by tier then score then name, with records without facts last and no fit", () => {
+      const cards = backgroundCards(ranked, mods({ dexterity: 3, strength: 2 }));
+      expect(cards.map((c) => c.name)).toEqual(["Mixed", "Nimble", "Brawny", "Linguist", "Nofacts"]);
+      expect(cards.map((c) => c.fit?.tier ?? null)).toEqual(["strong", "strong", "strong", "none", null]);
+      expect(cards[0]!.fit!.reasons).toEqual(["Athletics uses Strength, where you have +2.", "Stealth uses Dexterity, where you have +3."]);
+      expect(cards[4]!.noFacts).toBe(true);
+      expect(cards.every((c) => c.plainFit === true)).toBe(true);
+    });
+    it("splits into recommended and others", () => {
+      const { recommended, others } = splitRecommended(backgroundCards(ranked, mods({ dexterity: 2, strength: -1 })));
+      expect(recommended.map((c) => c.name)).toEqual(["Nimble", "Mixed"]);
+      expect(others.map((c) => c.name)).toEqual(["Linguist", "Brawny", "Nofacts"]);
+    });
+    it("decides when to rank", () => {
+      expect(backgroundMatchState(false, mods({ dexterity: 3 }))).toEqual({ modifiers: null, hint: "Pick a class to see which backgrounds suit it." });
+      const level = mods({ strength: -1, dexterity: -1, constitution: -1, intelligence: -1, wisdom: -1, charisma: -1 });
+      expect(backgroundMatchState(true, level, true)).toEqual({ modifiers: null, hint: "Set your ability scores to see which backgrounds suit them." });
+      expect(backgroundMatchState(true, level, false)).toEqual({ modifiers: null, hint: "Your ability scores are all level, so every background suits them equally." });
+      expect(backgroundMatchState(true, null).modifiers).toBeNull();
+      const m = mods({ dexterity: 1 });
+      expect(backgroundMatchState(true, m)).toEqual({ modifiers: m, hint: null });
+    });
   });
 });

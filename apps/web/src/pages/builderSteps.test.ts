@@ -14,6 +14,7 @@ const none: StepInputs = {
   raceName: null,
   subraceName: null,
   subracePending: false,
+  subclassPending: false,
   backgroundName: null,
   abilities: state(""),
   increases: null,
@@ -29,8 +30,10 @@ describe("step completeness", () => {
     expect(stepsDone(none)).toEqual({ class: false, race: false, abilities: false, background: false });
   });
 
-  it("class is done once picked; the subclass is optional", () => {
+  it("class is done once picked, unless it needs a subclass that is not chosen yet", () => {
     expect(stepsDone({ ...none, className: "Zed" }).class).toBe(true);
+    expect(stepsDone({ ...none, className: "Zed", subclassPending: true }).class).toBe(false);
+    expect(stepsDone({ ...none, className: "Zed", subclassName: "Path" }).class).toBe(true);
   });
 
   it("race needs a subrace (or 'just the race') when it has subraces", () => {

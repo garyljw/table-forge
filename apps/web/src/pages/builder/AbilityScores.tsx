@@ -11,13 +11,13 @@ import {
   type SpeciesIncreases,
 } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
-import { abilityAbbr, formatModifier, type SpeciesOption } from "../builderLogic.js";
+import { formatModifier, type SpeciesOption } from "../builderLogic.js";
 import { abilityEntries, abilityKey, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import { DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
 import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
 import { Meaning, Prompt } from "./parts.js";
-import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
+import { Tags, useExplain } from "./sheetView.js";
 import { Why } from "./Why.js";
 
 /**
@@ -164,8 +164,7 @@ export function AbilityScores({
           {ABILITY_ORDER.map((a, i) => (
             <li key={a} className="ab-row">
               <span className="ab-row-name">
-                <span aria-hidden="true">{abilityAbbr(a).toUpperCase()}</span>
-                <span className="b-sr">{abilityName(a)}</span>
+                {abilityName(a)}
               </span>
               <AbilityControl state={scores} index={i} onChange={edit} onPreview={onPreview} />
             </li>
@@ -252,7 +251,7 @@ function ChoicePicker({
                   onFocus={() => onPreview?.(patchFor(a))}
                   onBlur={() => onPreview?.(null)}
                 >
-                  {abilityAbbr(a).toUpperCase()}
+                  {abilityName(a)}
                   {isSuggested && (
                     <span className="ab-suggest" aria-hidden="true">
                       {" "}
@@ -274,22 +273,20 @@ function ChoicePicker({
 
 /** One ability box: the score and modifier, its source tags, and what the step's controls add (children). A click anywhere in it explains it. */
 function AbilityBox({ entry, ability, children }: { entry: SheetEntry | undefined; ability: AbilityKey; children?: ReactNode }) {
-  const view = useEntryView(entry);
+  const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   const none = entry === undefined || entry.modifier === null || entry.modifier === undefined;
   return (
-    <li className={`ab-box${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
-      <span className="ab-abbr" aria-hidden="true">
-        {abilityAbbr(ability).toUpperCase()}
-      </span>
-      <span className="b-sr">{abilityName(ability)}</span>
+    <li className={`ab-box${className ? ` ${className}` : ""}`} {...boxProps}>
+      <span className="ab-name">{abilityName(ability)}</span>
       <span className="ab-mod">{none ? "\u2014" : formatModifier(entry.modifier!)}</span>
       <span className="ab-score">{entry?.text ?? "\u2014"}</span>
       {view.was !== null && <span className="was">was {view.was}</span>}
       {children}
       <Tags entry={entry} isNew={view.isNewTag} />
-      <button type="button" className="b-why-btn ab-explain" aria-label={`Where ${abilityName(ability)} comes from`} onClick={view.explain}>
+      <button type="button" className="b-why-btn ab-explain" aria-label={`Where ${abilityName(ability)} comes from`} {...buttonProps}>
         Where from?
       </button>
+      {pop}
     </li>
   );
 }

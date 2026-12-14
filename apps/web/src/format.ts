@@ -10,6 +10,12 @@ export function titleKey(key: string): string {
   return capitalise(key.replace(/[-_]/g, " "));
 }
 
+/** A list joined for reading: "A", "A or B", "A, B or C". With no join word (not recorded), plain ", ". */
+export function joinList(items: string[], join: "and" | "or" | null | undefined): string {
+  if (!join || items.length < 2) return items.join(", ");
+  return `${items.slice(0, -1).join(", ")} ${join} ${items[items.length - 1]}`;
+}
+
 export function ordinal(n: number): string {
   const v = n % 100;
   if (v >= 11 && v <= 13) return `${n}th`;

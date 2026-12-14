@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { BackgroundFact, SkillKey } from "@table-forge/shared";
 import { SkillKey as SkillKeySchema } from "@table-forge/shared";
-import { backgroundRuleFacts, backgroundSheetLines, skillName, taglineOf } from "./index.js";
+import { backgroundRuleFacts, backgroundSheetLines, goodForOf, skillName, taglineOf } from "./index.js";
 
 const s = (name: string) => ({ featureId: null, name });
 const facts: BackgroundFact[] = [
   { kind: "tagline", text: "A zz road wanderer." },
+  { kind: "goodFor", items: ["Sneaking past zz guards", "Finding zz shelter"] },
   { kind: "skillProficiency", skill: "sleightOfHand", source: s("Skill Proficiencies") },
   { kind: "skillProficiency", skill: "insight", source: s("Skill Proficiencies") },
   { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: s("Tool Proficiencies") },
@@ -25,6 +26,15 @@ describe("background facts", () => {
     expect(backgroundRuleFacts(facts)).toHaveLength(7);
     expect(backgroundRuleFacts(null)).toEqual([]);
     expect(taglineOf(facts)).toBe("A zz road wanderer.");
+  });
+  it("finds the good-for tips, or null", () => {
+    expect(goodForOf(facts)).toEqual(["Sneaking past zz guards", "Finding zz shelter"]);
+    expect(goodForOf([{ kind: "tagline", text: "x" }])).toBeNull();
+    expect(goodForOf(null)).toBeNull();
+  });
+  it("ignores goodFor in sheet lines", () => {
+    const lines = backgroundSheetLines([{ kind: "goodFor", items: ["Zz things"] }]);
+    expect(lines).toEqual({ skills: [], tools: [], languages: [] });
   });
   it("turns facts into sheet lines with their source", () => {
     const lines = backgroundSheetLines(facts);

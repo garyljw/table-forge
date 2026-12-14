@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { diffSheets, NONE, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
+import { Popup, usePopup } from "./Popup.js";
 import { STEP_CLASS } from "./StepBar.js";
 
 /** What the sheet needs to show a preview, a glow and an explanation: the committed sheet to compare against, and the interaction state. */
@@ -9,36 +10,66 @@ export interface SheetView {
   previewing: boolean;
   /** Entries that just changed, each with the glow variant to use (it alternates so a repeat change replays the animation). */
   glow: ReadonlyMap<string, "a" | "b">;
-  explainKey: string | null;
-  onExplain: (key: string) => void;
 }
 
-const NO_VIEW: SheetView = { committed: null, previewing: false, glow: new Map(), explainKey: null, onExplain: () => {} };
+const NO_VIEW: SheetView = { committed: null, previewing: false, glow: new Map() };
 export const SheetViewContext = createContext<SheetView>(NO_VIEW);
 
-/** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change, outlined when explained. */
+/** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change. */
 export function useEntryView(e: SheetEntry | undefined) {
   const v = useContext(SheetViewContext);
-  if (!e) return { className: "", explained: false, was: null as string | null, isNewTag: () => false, explain: () => {} };
+  if (!e) return { className: "", was: null as string | null, isNewTag: () => false };
   const before = v.committed?.[e.key];
   const changed = v.previewing && v.committed !== null && (before?.text ?? NONE) !== e.text;
   const glow = v.glow.get(e.key);
-  const className = [changed ? "is-preview" : "", glow ? `glow-${glow}` : "", v.explainKey === e.key ? "is-explained" : ""].filter(Boolean).join(" ");
+  const className = [changed ? "is-preview" : "", glow ? `glow-${glow}` : ""].filter(Boolean).join(" ");
   const had = new Set((before?.tags ?? []).map((t) => `${t.step}:${t.text}`));
   return {
     className,
-    explained: v.explainKey === e.key,
     was: changed ? (before?.text ?? NONE) : null,
     isNewTag: (t: SourceTag) => v.previewing && v.committed !== null && !had.has(`${t.step}:${t.text}`),
-    explain: () => v.onExplain(e.key),
   };
 }
 
 /** Clicking anywhere on a sheet box explains it, unless the click was on something interactive in it. */
-export function explainOnClick(explain: () => void) {
+function explainOnClick(explain: () => void) {
   return (ev: React.MouseEvent) => {
     if ((ev.target as HTMLElement).closest("button, a, input, select, summary, label")) return;
+    // Someone selecting text to copy it is not asking for the pop-up.
+    if (window.getSelection()?.toString()) return;
     explain();
+  };
+}
+
+/**
+ * Everything a sheet box needs to explain itself in the shared pop-up: `view` (see useEntryView), the box's class (with `is-explained`
+ * while the pop-up is open), `boxProps` for the box element (a click anywhere in it opens or closes the pop-up), `buttonProps` for its
+ * "Where from?" button (the keyboard route), and `pop`, the pop-up to render inside the box. The text is from the committed sheet.
+ */
+export function useExplain(entry: SheetEntry | undefined) {
+  const view = useEntryView(entry);
+  const v = useContext(SheetViewContext);
+  const popup = usePopup<HTMLButtonElement>();
+  const className = [view.className, popup.open ? "is-explained" : ""].filter(Boolean).join(" ");
+  const text = entry ? (v.committed?.[entry.key]?.explain ?? entry.explain) : "";
+  const pop: ReactNode = entry ? (
+    <Popup popup={popup} label={`Where ${entry.label.toLowerCase()} comes from`} className="explain-pop">
+      <p className="ab-pop-text">{text}</p>
+    </Popup>
+  ) : null;
+  return {
+    view,
+    className,
+    popup,
+    pop,
+    // The pop-up sits under the "Where from?" button (a tall box would put it below the fold); a click on the box opens it there too.
+    boxProps: { ref: popup.hostRef as React.RefObject<never>, onClick: entry ? explainOnClick(() => popup.toggle(null)) : undefined },
+    buttonProps: {
+      ref: popup.anchorRef as React.RefObject<never>,
+      "aria-expanded": popup.open,
+      "aria-controls": popup.open ? popup.id : undefined,
+      onClick: (e: React.MouseEvent<HTMLButtonElement>) => popup.toggle(e.currentTarget),
+    },
   };
 }
 

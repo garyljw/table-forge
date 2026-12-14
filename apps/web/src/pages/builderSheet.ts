@@ -1,5 +1,5 @@
-import { abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
-import type { BuilderOptionsResponse } from "@table-forge/shared";
+import { ABILITY_ORDER, abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -10,6 +10,7 @@ import {
   classRanking,
   formatModifier,
   increasesFor,
+  subclassAtLevel1,
   subclassesOf,
   subspeciesOf,
   type BackgroundOption,
@@ -38,7 +39,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const subraceNone = race !== null && get("subrace") === "none" && subspeciesOf(options, race.summary.id).length > 0;
   const subrace = race ? (subspeciesOf(options, race.summary.id).find((s) => s.summary.id === get("subrace")) ?? null) : null;
   const cls = baseClasses(options).find((c) => c.summary.id === get("class")) ?? null;
-  const subclass = cls ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === get("subclass")) ?? null) : null;
+  // A subclass only counts for a class that has one at level 1; a stored value for any other class is ignored here, so it cannot leak anywhere.
+  const subclass = cls && subclassAtLevel1(cls) ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === get("subclass")) ?? null) : null;
   const background = allowedBackgrounds(options).find((b) => b.summary.id === get("background")) ?? null;
   return {
     cls,
@@ -144,6 +146,17 @@ export function abilityEntries(i: {
   });
 }
 
+/** The six final modifiers as the sheet shows them, or null when any ability has no score yet. */
+export function finalModifiers(model: SheetModel): Record<AbilityKey, number> | null {
+  const out = {} as Record<AbilityKey, number>;
+  for (const a of ABILITY_ORDER) {
+    const m = model[abilityKey(a)]?.modifier;
+    if (m === null || m === undefined) return null;
+    out[a] = m;
+  }
+  return out;
+}
+
 const entry = (key: string, label: string, text: string | null, tags: SourceTag[], explain: string, items?: string[]): SheetEntry => ({
   key,
   label,
@@ -210,7 +223,7 @@ export function buildSheetModel(s: Selection): SheetModel {
   );
 
   const subName = s.subclass?.summary.name ?? null;
-  add(entry("subclass", "Subclass", subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `Subclass: ${subName}, a specialisation inside ${clsName}.` : c ? `No subclass picked. It is optional for now.` : `Pick a class first, then a subclass if you like.`));
+  add(entry("subclass", "Subclass", subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `Subclass: ${subName}, a specialisation inside ${clsName}.` : c ? `No subclass picked yet. ${clsName} chooses one at level 1.` : `Pick a class first.`));
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
@@ -267,6 +280,3 @@ export function describeChange(c: Change): string {
   if (c.from === c.to) return `${c.label}: now also from ${joinAnd(c.newTags.map((t) => t.text))}`;
   return c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`;
 }
-
-/** The explanation shown when nothing has been clicked. */
-export const DEFAULT_EXPLAIN = "Click any part of the sheet to see where it comes from.";

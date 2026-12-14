@@ -1,12 +1,13 @@
-import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, goodForOf, taglineOf, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { ReactNode, Ref } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { classFighting, classRanking, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
+import { classFighting, classRanking, subclassAtLevel1, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import type { AbilityState } from "../abilityScoreState.js";
 import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
-import { Tags, explainOnClick, useEntryView } from "./sheetView.js";
+import { joinList } from "../../format.js";
+import { Tags, useExplain } from "./sheetView.js";
 
 export function SheetBody({
   display,
@@ -16,7 +17,6 @@ export function SheetBody({
   subrace,
   cls,
   subclass,
-  choiceLevel,
   increases,
   subracePending,
   abilities,
@@ -37,7 +37,6 @@ export function SheetBody({
   subrace: SpeciesOption | null;
   cls: ClassOption | null;
   subclass: ClassOption | null;
-  choiceLevel: number | null;
   increases: SpeciesIncreases | null;
   subracePending: boolean;
   abilities: AbilityState;
@@ -55,7 +54,7 @@ export function SheetBody({
   const ranking = cls ? classRanking(cls, subclass) : null;
   const fighting = cls ? classFighting(cls, subclass) : null;
   const subclassRules = classRuleFacts(subclass?.facts);
-  const taglines = [
+  const taglines: { role: string; text: string | null; goodFor?: string[] | null }[] = [
     {
       role: "race",
       text: (subrace ? taglineOf(subrace.facts) : null) ?? (race ? taglineOf(race.facts) : null),
@@ -63,12 +62,13 @@ export function SheetBody({
     {
       role: "background",
       text: background ? taglineOf(background.facts) : null,
+      goodFor: background ? goodForOf(background.facts) : null,
     },
     {
       role: "class",
       text: (subclass ? taglineOf(subclass.facts) : null) ?? (cls ? taglineOf(cls.facts) : null),
     },
-  ].filter((t): t is { role: string; text: string } => t.text !== null);
+  ].filter((t) => t.text !== null || t.goodFor != null);
   /** The displayed value of an entry, or null when it has none (the box then shows its prompt). */
   const shown = (key: string) => (display[key] && display[key].text !== NONE ? display[key].text : null);
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
@@ -98,9 +98,10 @@ export function SheetBody({
       {taglines.length > 0 && (
         <div className="sheet-taglines">
           {taglines.map((t) => (
-            <p key={t.role} className="sheet-tagline">
-              {t.text}
-            </p>
+            <div key={t.role} className="sheet-tagline-group">
+              {t.text !== null && <p className="sheet-tagline">{t.text}</p>}
+              {t.goodFor && <p className="sheet-tagline sheet-goodfor">Good for: {joinList(t.goodFor, "and")}</p>}
+            </div>
           ))}
         </div>
       )}
@@ -165,37 +166,32 @@ export function SheetBody({
             {shown("best") ?? (!cls ? <Prompt>Pick a class to see this.</Prompt> : !ranking ? <Prompt>Not recorded yet for this class.</Prompt> : <Prompt>None stand out.</Prompt>)}
           </Box>
 
-          <Box
-            title="Subclass"
-            entry={display.subclass}
-            why={
-              cls && subclass && subclassRules.length > 0 ? (
-                <>
-                  <Meaning meaning="A specialisation inside your class. It adds features from the level you choose it." from={subclass.summary.name} />
-                  <ul>
-                    {subclassRules.map((f, i) => (
-                      <li key={i}>
-                        {describeClassFact(f)}{" "}
-                        <span className="b-quiet">
-                          (level {f.level}, {f.source.name})
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : undefined
-            }
-          >
-            {!cls ? (
-              <Prompt>Pick a class first.</Prompt>
-            ) : (
-              <>
-                {shown("subclass") ?? <Prompt>None picked. Optional for now.</Prompt>}
-                <p className="b-quiet">{choiceLevel !== null ? `Chosen at level ${choiceLevel}.` : "The level it is chosen at is not recorded."}</p>
-                {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
-              </>
-            )}
-          </Box>
+          {cls && subclassAtLevel1(cls) && (
+            <Box
+              title="Subclass"
+              entry={display.subclass}
+              why={
+                subclass && subclassRules.length > 0 ? (
+                  <>
+                    <Meaning meaning="A specialisation inside your class. It adds features from the level you choose it." from={subclass.summary.name} />
+                    <ul>
+                      {subclassRules.map((f, i) => (
+                        <li key={i}>
+                          {describeClassFact(f)}{" "}
+                          <span className="b-quiet">
+                            (level {f.level}, {f.source.name})
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : undefined
+              }
+            >
+              {shown("subclass") ?? <Prompt>Not picked yet. {cls.summary.name} chooses one at level 1.</Prompt>}
+              {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
+            </Box>
+          )}
           <BackgroundBox background={background} display={display} />
         </div>
       </div>
@@ -252,9 +248,9 @@ function BackgroundBox({ background, display }: { background: BackgroundOption |
 }
 
 function BackgroundGroup({ entry }: { entry: SheetEntry }) {
-  const view = useEntryView(entry);
+  const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   return (
-    <div className={`sheet-bg-group${view.className ? ` ${view.className}` : ""}`} onClick={explainOnClick(view.explain)}>
+    <div className={`sheet-bg-group${className ? ` ${className}` : ""}`} {...boxProps}>
       <h3 className="b-step-title">{entry.label}</h3>
       <ul>
         {(entry.items ?? []).map((t, i) => (
@@ -263,9 +259,10 @@ function BackgroundGroup({ entry }: { entry: SheetEntry }) {
       </ul>
       {view.was !== null && <span className="was">was {view.was}</span>}
       <Tags entry={entry} isNew={view.isNewTag} />
-      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} come from`} onClick={view.explain}>
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} come from`} {...buttonProps}>
         Where from?
       </button>
+      {pop}
     </div>
   );
 }

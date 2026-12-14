@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
-import { subclassChoiceLevel } from "@table-forge/core";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
@@ -8,16 +7,17 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { allowedBackgrounds, aloneCard, backgroundCards, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
-import { ABILITY_PARAMS } from "./abilityScoreState.js";
+import { allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { AbilityStrip } from "./builder/AbilityStrip.js";
 import { PickBox, StepBox } from "./builder/PickBox.js";
+import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { DEFAULT_EXPLAIN, buildSheetModel, deriveSelection, describeChange, diffSheets, withPatch } from "./builderSheet.js";
+import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, type StepId } from "./builderSteps.js";
 import { SheetBody } from "./builder/Sheet.js";
 
@@ -72,19 +72,25 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
 
   const ranking = cls ? classRanking(cls, subclass) : null;
   const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
-  const clsSubs = cls ? subclassesOf(options, cls.summary.id) : [];
-  const choiceLevel = cls ? subclassChoiceLevel(cls.facts ?? undefined) : null;
+  // Only a class that chooses its subclass at level 1 offers one (and needs one).
+  const clsSubs = cls && subclassAtLevel1(cls) ? subclassesOf(options, cls.summary.id) : [];
 
   const races = raceCards(options, ranking, race);
   const classes = classCards(options, increases, cls);
 
   const subracePending = race !== null && raceSubs.length > 0 && subrace === null && !subraceNone;
+  const classNeedsSubclass = (id: string) => {
+    const k = baseClasses(options).find((x) => x.summary.id === id);
+    return k !== undefined && subclassAtLevel1(k) && subclassesOf(options, id).length > 0;
+  };
+  const subclassPending = clsSubs.length > 0 && subclass === null;
   const stepInputs = {
     className: cls?.summary.name ?? null,
     subclassName: subclass?.summary.name ?? null,
     raceName: race?.summary.name ?? null,
     subraceName: subrace?.summary.name ?? null,
     subracePending,
+    subclassPending,
     backgroundName: background?.summary.name ?? null,
     abilities,
     increases,
@@ -93,6 +99,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
   const [openId, setOpenId] = useState<StepId | null>(() => firstUnfinished(done));
+  // Opening or closing a step closes any open pop-up.
+  useEffect(() => closeAllPopups(), [openId]);
   useEffect(() => {
     if (focusPanel.current && openId !== null) {
       focusPanel.current = false;
@@ -100,20 +108,21 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     }
   }, [openId]);
 
-  // What hovering or focusing a choice would change (laptop), the pending choice shown in the tray (phone), and the box explained at the top.
+  // What hovering or focusing a choice would change (laptop), the pending choice shown in the tray (phone).
   const [preview, setPreview] = useState<ParamPatch | null>(null);
   const [tray, setTray] = useState<{
     name: string;
     patch: ParamPatch;
     then: () => void;
   } | null>(null);
-  const [explainKey, setExplainKey] = useState<string | null>(null);
   const trayRef = useRef<HTMLElement>(null);
   const trayOpener = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const get = (k: string) => params.get(k);
   const committedModel = buildSheetModel(sel);
   const glow = useGlow(committedModel);
+  const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
+  const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview))) : null;
   const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch))) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
@@ -173,7 +182,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const startAgain = () => {
     commit(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
-    setExplainKey(null);
     // Back to the start: the first step is open again.
     setOpenId("class");
     setConfirmingReset(false);
@@ -226,7 +234,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
 
   const raceSummary = race ? `${race.summary.name}${subrace ? ` — ${subrace.summary.name}` : ""}` : null;
-  const backgroundCardList = backgroundCards(options);
   const classSummary = cls ? `${cls.summary.name}${subclass ? ` — ${subclass.summary.name}` : ""}` : null;
 
   const rulesLinks = (base: string, items: ({ summary: { id: string; name: string } } | null)[]) => {
@@ -278,13 +285,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           committed: committedModel,
           previewing: previewModel !== null,
           glow,
-          explainKey,
-          onExplain: setExplainKey,
         }}
       >
         {narrow && <StepBar open={openId} done={done} summaries={summaries} next={next} controls={showChoose && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined} onSelect={toggle} abilitiesRef={abilitiesBtnRef} />}
         <div ref={sheetRef} tabIndex={-1} className="builder-sheet" role="region" aria-label="Character sheet" onKeyDown={closeOnEscape}>
-          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} resetKey={openId} />}
+          {!narrow && <AbilityStrip shown={previewModel ?? committedModel} />}
           <div className="sheet-top">
             <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
             {hasPicks && (
@@ -320,10 +325,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
 
           {showSheet && (
-            <div role="status" className="explain-line">
-              <b>Where it comes from: </b>
-              {explainKey !== null ? (committedModel[explainKey]?.explain ?? DEFAULT_EXPLAIN) : DEFAULT_EXPLAIN}
-            </div>
+            <p className="b-quiet explain-hint">Click any box on the sheet to see where it comes from.</p>
           )}
 
           {showSheet && (
@@ -351,21 +353,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <h2>Choose a class</h2>
               {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", subclassesOf(options, c.primary).length > 0))} />
+              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary)))} />
               {cls && clsSubs.length > 0 && (
                 <>
                   <h3 className="b-step-title">Subclass</h3>
-                  <p className="b-hint">{choiceLevel !== null ? `You choose this at level ${choiceLevel}` : "You choose this later"} — you can pick now to preview it, or skip.</p>
+                  <p className="b-hint">{cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.</p>
                   <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, () => after("class", false))} />
-                  <button
-                    type="button"
-                    className="b-btn"
-                    onClick={() => {
-                      pick("no subclass", { subclass: "none" }, () => after("class", false));
-                    }}
-                  >
-                    Skip subclass for now
-                  </button>
                 </>
               )}
               <div className="b-foot">
@@ -419,6 +412,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           {showChoose && openId === "background" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
               <h2>Choose a background</h2>
+              {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
               <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, () => after("background", false))} />
               <div className="b-foot">
                 {background && (
@@ -457,7 +451,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               background={background}
               cls={cls}
               subclass={subclass}
-              choiceLevel={choiceLevel}
               increases={increases}
               subracePending={subracePending}
               abilities={abilities}

@@ -1,11 +1,11 @@
 import type { BackgroundFact, SkillKey } from "@table-forge/shared";
 
-/** A background fact that states a rule (everything except the builder's own `tagline` description). */
-export type RuleBackgroundFact = Exclude<BackgroundFact, { kind: "tagline" }>;
+/** A background fact that states a rule (everything except the builder's own `tagline` and `goodFor` descriptions). */
+export type RuleBackgroundFact = Exclude<BackgroundFact, { kind: "tagline" | "goodFor" }>;
 
-/** The background facts that state rules (no taglines). */
+/** The background facts that state rules (no taglines or "good for" lists). */
 export function backgroundRuleFacts(facts: readonly BackgroundFact[] | null | undefined): RuleBackgroundFact[] {
-  return (facts ?? []).filter((f): f is RuleBackgroundFact => f.kind !== "tagline");
+  return (facts ?? []).filter((f): f is RuleBackgroundFact => f.kind !== "tagline" && f.kind !== "goodFor");
 }
 
 const SKILL_NAMES: Record<SkillKey, string> = {
@@ -60,7 +60,7 @@ function toolChoiceText(count: number, category: "artisansTools" | "gamingSet" |
   }
 }
 
-/** The sheet's Background lines, from recorded facts only. Taglines are not lines. */
+/** The sheet's Background lines, from recorded facts only. Taglines and "good for" lists are not lines. */
 export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
   for (const f of backgroundRuleFacts(facts)) {

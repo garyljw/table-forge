@@ -46,6 +46,13 @@ export type AbilityUseKind = z.infer<typeof AbilityUseKind>;
 const taglineFact = z.object({ kind: z.literal("tagline"), text: z.string().trim().min(1).max(140) });
 
 /**
+ * A beginner-friendly "Good for" list for a background: what it helps with in play, in our own words (not copied from a book).
+ * Like a tagline it is a description, not a rule, so it has no `level` and no `source`. At most one per record is used.
+ * Example: `{ kind: "goodFor", items: ["Sneaking past guards", "Getting information out of people"] }`.
+ */
+const goodForFact = z.object({ kind: z.literal("goodFor"), items: z.array(z.string().trim().min(1).max(60)).min(1).max(4) });
+
+/**
  * A fact recorded on a class record. Subclasses are class records too (with `parentClass` set) and carry only their own facts;
  * the parent class record holds the parent's. The analysis merges the two.
  */
@@ -197,6 +204,7 @@ export const BackgroundFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), source: FactSource }),
   taglineFact,
+  goodForFact,
 ]);
 export type BackgroundFact = z.infer<typeof BackgroundFact>;
 

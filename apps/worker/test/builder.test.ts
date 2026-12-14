@@ -54,15 +54,15 @@ const backgroundIds = (o: BuilderOptionsResponse) => o.backgrounds.map((b) => b.
 beforeEach(async () => {
   await seedRules();
   await addBook("phb-2014", ["spells", "feats", "backgrounds", "species", "classes"]);
-  const cls = (id: string, name: string, parent: { id: string; name: string } | null, savingThrows: string[]) => {
-    const k = klass(id, name, { documentKey: "phb-2014", parentClass: parent, savingThrows });
+  const cls = (id: string, name: string, parent: { id: string; name: string } | null, savingThrows: string[], primaryAbilities: string[] = [], primaryAbilitiesJoin?: unknown) => {
+    const k = klass(id, name, { documentKey: "phb-2014", parentClass: parent, savingThrows, primaryAbilities, ...(primaryAbilitiesJoin === undefined ? {} : { primaryAbilitiesJoin: primaryAbilitiesJoin as "and" }) });
     return env.DB.prepare("INSERT INTO classes (id, document_key, name, name_search, parent_id, parent_name, hit_dice, caster_type, data) VALUES (?, 'phb-2014', ?, ?, ?, ?, 'D6', NULL, ?)").bind(id, name, foldName(name), parent?.id ?? null, parent?.name ?? null, j(k));
   };
   const sp = (id: string, name: string) => {
     const x = species(id, name, { documentKey: "phb-2014" });
     return env.DB.prepare("INSERT INTO species (id, document_key, name, name_search, parent_id, parent_name, data) VALUES (?, 'phb-2014', ?, ?, NULL, NULL, ?)").bind(id, name, foldName(name), j(x));
   };
-  await env.DB.batch([cls("phb_wizard", "PHB Wizard", null, ["Intelligence", "Wisdom"]), cls("phb_fighter", "PHB Fighter", null, ["Strength"]), sp("phb_elf", "PHB Elf")]);
+  await env.DB.batch([cls("phb_wizard", "PHB Wizard", null, ["Intelligence", "Wisdom"], ["Intelligence"]), cls("phb_fighter", "PHB Fighter", null, ["Strength"], ["Strength", "Dexterity"], "or"), cls("phb_mender", "PHB Mender", null, ["Wisdom"], ["Wisdom", "Charisma"], "and"), cls("phb_odd", "PHB Odd", null, ["Wisdom"], ["Wisdom", "Charisma"], "both"), sp("phb_elf", "PHB Elf")]);
   const bg = (id: string, name: string) => {
     const x = background(id, name, { documentKey: "phb-2014" });
     return env.DB.prepare("INSERT INTO backgrounds (id, document_key, name, name_search, data) VALUES (?, 'phb-2014', ?, ?, ?)").bind(id, name, foldName(name), j(x));
@@ -90,7 +90,10 @@ describe("an owner of the book", () => {
     const wizard = o.classes.find((c) => c.summary.id === "phb_wizard");
     expect(wizard?.facts).toEqual(classFacts(SECRET_FACT));
     expect(wizard?.savingThrows).toEqual(["Intelligence", "Wisdom"]);
+    expect(wizard?.primaryAbilities).toEqual(["Intelligence"]);
     expect(o.classes.find((c) => c.summary.id === "phb_fighter")?.facts).toBeNull();
+    const join = (id: string) => o.classes.find((c) => c.summary.id === id)?.primaryAbilitiesJoin;
+    expect([join("phb_fighter"), join("phb_mender"), join("phb_odd"), join("phb_wizard")]).toEqual(["or", "and", null, null]);
     expect(o.species.find((s) => s.summary.id === "phb_elf")?.facts).toEqual(speciesFacts);
     expect(JSON.stringify(o)).not.toContain("SRD Lance");
   });

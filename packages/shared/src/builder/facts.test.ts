@@ -80,6 +80,29 @@ describe("tagline fact", () => {
   });
 });
 
+describe("goodFor fact", () => {
+  const ok = { kind: "goodFor", items: ["Sneaking past zz guards", "Finding zz shelter"] };
+  it("is accepted on background facts only", () => {
+    expect(BackgroundFact.safeParse(ok).success).toBe(true);
+    expect(ClassFact.safeParse(ok).success).toBe(false);
+    expect(SpeciesFact.safeParse(ok).success).toBe(false);
+  });
+  it("trims items and accepts 1 to 4 of up to 60 characters", () => {
+    expect(BackgroundFact.parse({ kind: "goodFor", items: ["  Hi  "] })).toEqual({ kind: "goodFor", items: ["Hi"] });
+    expect(BackgroundFact.safeParse({ kind: "goodFor", items: ["a", "b", "c", "d"] }).success).toBe(true);
+    expect(BackgroundFact.safeParse({ kind: "goodFor", items: ["x".repeat(60)] }).success).toBe(true);
+  });
+  it.each([
+    { kind: "goodFor", items: [] },
+    { kind: "goodFor", items: ["a", "b", "c", "d", "e"] },
+    { kind: "goodFor", items: ["x".repeat(61)] },
+    { kind: "goodFor", items: ["  "] },
+    { kind: "goodFor" },
+  ])("rejects %j", (fact) => {
+    expect(BackgroundFact.safeParse(fact).success).toBe(false);
+  });
+});
+
 const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
 
 describe("RecordFacts", () => {
@@ -105,14 +128,19 @@ describe("BuilderOptionsResponse", () => {
   const speciesSummary = { id: "zz_gnorf", documentKey: "zz-book", name: "Gnorf", parentSpecies: null };
   it("accepts facts or null", () => {
     const ok = BuilderOptionsResponse.safeParse({
-      classes: [{ summary: classSummary, savingThrows: ["Wisdom"], facts: classFacts }],
+      classes: [{ summary: classSummary, savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], primaryAbilitiesJoin: null, facts: classFacts }],
       species: [{ summary: speciesSummary, facts: null }],
       backgrounds: [{ summary: { id: "zz_wanderer", documentKey: "zz-book", name: "Wanderer" }, facts: null }],
     });
     expect(ok.success).toBe(true);
   });
+  it("accepts only and or or as the join, or null", () => {
+    const withJoin = (primaryAbilitiesJoin: unknown) => BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [], primaryAbilities: ["A", "B"], primaryAbilitiesJoin, facts: null }], species: [], backgrounds: [] }).success;
+    expect([withJoin("and"), withJoin("or"), withJoin(null)]).toEqual([true, true, true]);
+    expect([withJoin("xor"), withJoin(undefined)]).toEqual([false, false]);
+  });
   it("rejects a missing facts key and mismatched facts", () => {
-    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [] }], species: [], backgrounds: [] }).success).toBe(false);
+    expect(BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null }], species: [], backgrounds: [] }).success).toBe(false);
     expect(BuilderOptionsResponse.safeParse({ classes: [], species: [{ summary: speciesSummary, facts: classFacts }], backgrounds: [] }).success).toBe(false);
   });
 });

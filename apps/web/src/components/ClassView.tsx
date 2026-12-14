@@ -1,6 +1,6 @@
 import type { ClassDetailResponse } from "@table-forge/shared";
 import { Link } from "wouter";
-import { capitalise, titleKey } from "../format.js";
+import { capitalise, joinList, titleKey } from "../format.js";
 import { Markdown } from "./Markdown.js";
 
 const LEVELS = Array.from({ length: 20 }, (_, i) => String(i + 1));
@@ -45,7 +45,7 @@ export function ClassView({ detail }: { detail: ClassDetailResponse }) {
         {c.primaryAbilities.length > 0 && (
           <div>
             <dt>Primary ability</dt>
-            <dd>{c.primaryAbilities.map(titleKey).join(", ")}</dd>
+            <dd>{joinList(c.primaryAbilities.map(titleKey), c.primaryAbilitiesJoin)}</dd>
           </div>
         )}
         {c.casterType && c.casterType !== "NONE" && (
