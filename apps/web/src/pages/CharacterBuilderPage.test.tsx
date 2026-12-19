@@ -2327,11 +2327,11 @@ describe("skills and languages step", () => {
     const dup = panel.getByRole("group", { name: DUP });
     const insight = opt(dup, "Insight");
     expect(insight.disabled).toBe(true);
-    expect(insight.textContent).toContain("Have — Wayfarer and Keenfolk");
+    expect(insight.textContent).toContain("Have · Wayfarer and Keenfolk");
     expect(opt(dup, "Athletics").disabled).toBe(false);
     const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
     expect(opt(lang, "Dwarvish").disabled).toBe(true);
-    expect(opt(lang, "Dwarvish").textContent).toContain("Have — Keenfolk");
+    expect(opt(lang, "Dwarvish").textContent).toContain("Have · Keenfolk");
     expect(opt(lang, "Common").disabled).toBe(false);
     // Standard languages first, then the exotic ones under their own heading.
     expect(names(lang).slice(0, 8)).toEqual(["Common", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"]);
@@ -2341,7 +2341,7 @@ describe("skills and languages step", () => {
     fireEvent.click(opt(dup, "Athletics"));
     const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
     expect(opt(brawler, "Athletics").disabled).toBe(true);
-    expect(opt(brawler, "Athletics").textContent).toContain("Have — Wayfarer");
+    expect(opt(brawler, "Athletics").textContent).toContain("Have · Wayfarer");
   });
 
   it("picking fills the sheet totals and markers, glows the row, and the step ticks when every pick is made", async () => {

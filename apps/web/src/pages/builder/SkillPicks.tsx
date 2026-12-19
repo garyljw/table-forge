@@ -57,26 +57,38 @@ function PickGroup({ input, choice: c, onChange, onPreview }: { input: PickInput
         onFocus={() => next && onPreview?.(next)}
         onBlur={() => onPreview?.(null)}
       >
-        <span className="pick-name">{o.label}</span>
-        {o.sub && <span className="pick-sub">{o.sub}</span>}
-        {o.total && <span className="pick-total">{o.total}</span>}
-        {taken && <span className="pick-have">Have {"—"} {o.takenBy}</span>}
+        <span className="pick-line">
+          <span className="pick-name">{o.label}</span>
+          {o.total && <span className="pick-total">{o.total}</span>}
+        </span>
+        <span className="pick-sub">
+          {taken ? (
+            <>
+              Have {"·"} {o.takenBy}
+              {o.sub && <span className="sr-only">, {o.sub}</span>}
+            </>
+          ) : (
+            (o.sub ?? (o.exotic ? "Exotic" : "Standard"))
+          )}
+        </span>
       </button>
     );
   };
   return (
     <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[c.ownerRole]]}`} role="group" aria-labelledby={headId}>
-      <h3 id={headId} className="b-step-title">
-        <span className="tag pick-tag">{choiceTitle(input, c)}</span>
-      </h3>
-      <p className="b-hint tool-count">
-        {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
-      </p>
-      <div className="tool-options">{standard.map(button)}</div>
+      <div className="pick-head">
+        <h3 id={headId} className="b-step-title">
+          <span className="tag pick-tag">{choiceTitle(input, c)}</span>
+        </h3>
+        <span className="pick-count">
+          {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
+        </span>
+      </div>
+      <div className="pick-options">{standard.map(button)}</div>
       {exotic.length > 0 && (
         <>
           <h4 className="pick-exotic">Exotic {"—"} ask your DM</h4>
-          <div className="tool-options">{exotic.map(button)}</div>
+          <div className="pick-options">{exotic.map(button)}</div>
         </>
       )}
       {problems.length > 0 && (
