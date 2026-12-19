@@ -1,5 +1,21 @@
-import { ABILITY_ORDER, abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
+import {
+  ABILITY_ORDER,
+  abilityName,
+  backgroundSheetLines,
+  choiceBonuses,
+  parseChoicePicks,
+  pendingSkillChoices,
+  proficiencyBonus,
+  savingThrows,
+  SKILL_ABILITY,
+  skillName,
+  skillTotals,
+  speciesAbilityIncreases,
+  type ChoicePicks,
+  type GrantFrom,
+  type SpeciesIncreases,
+} from "@table-forge/core";
+import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -86,6 +102,13 @@ export interface SheetEntry {
   explain: string;
   /** Ability entries only. */
   modifier?: number | null;
+  /** Saving throw and skill entries: true when proficient. */
+  proficient?: boolean;
+  /** Saving throw and skill entries: the name on its own ("Stealth"); `sub` is the muted part ("Dexterity"). */
+  short?: string;
+  sub?: string;
+  /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
+  itemTags?: SourceTag[][];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -187,17 +210,6 @@ export function buildSheetModel(s: Selection): SheetModel {
   const hit = c?.summary.hitDice ? c.summary.hitDice.toLowerCase() : null;
   add(entry("hitDie", "Hit die", hit, hit ? clsTags : [], !c ? noClass("The hit die") : hit ? `Hit die ${hit}, from ${clsName}. You roll it for hit points when you gain a level.` : `The hit die is not recorded for ${clsName}.`));
 
-  const saves = c && c.savingThrows.length > 0 ? c.savingThrows.join(", ") : null;
-  add(
-    entry(
-      "saves",
-      "Saving throws",
-      saves,
-      saves ? clsTags : [],
-      !c ? noClass("Saving throws") : saves ? `Saving throws: ${joinAnd(c.savingThrows)}, from ${clsName}. You add your proficiency bonus to these.` : `Saving throws are not recorded for ${clsName}.`,
-    ),
-  );
-
   const fighting = c ? classFighting(c, s.subclass) : null;
   const fights = fighting ? fightsText(fighting) : null;
   add(
@@ -246,7 +258,82 @@ export function buildSheetModel(s: Selection): SheetModel {
       ),
     );
   }
+  for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
   return m;
+}
+
+/** The character's level. The builder has no level picker yet, so every sheet is level 1. */
+export const BUILDER_LEVEL = 1;
+
+/** Every skill with its ability, A-Z, so the rows exist before any ability has a score. */
+const ALL_SKILLS = Object.entries(SKILL_ABILITY)
+  .map(([skill, ability]) => ({ skill: skill as SkillKey, ability }))
+  .sort((a, b) => a.skill.localeCompare(b.skill));
+
+const STEP_OF: Record<GrantFrom, StepId> = { class: "class", species: "race", background: "background" };
+const signed = (n: number) => formatModifier(n);
+
+/** The proficiency bonus, six saving throws, 18 skill totals and the choices still to make. `mods` is null while any ability has no score. */
+function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | null): SheetEntry[] {
+  const level = BUILDER_LEVEL;
+  const bonus = proficiencyBonus(level);
+  const out: SheetEntry[] = [];
+  const clsName = s.cls?.summary.name ?? null;
+  out.push({ key: "profBonus", label: "Proficiency bonus", kind: "number", text: signed(bonus), tags: [], explain: `Level ${level} character: ${signed(bonus)}. It grows as the character gains levels.` });
+
+  const saves = mods ? savingThrows(mods, s.cls?.facts, level) : null;
+  for (const a of ABILITY_ORDER) {
+    const name = abilityName(a);
+    const r = saves?.find((x) => x.ability === a);
+    const label = `${name} saving throw`;
+    let explain: string;
+    if (!r) explain = `${name} has no score yet, so its saving throw cannot be worked out. Choose how to set your base scores in the Ability scores step.`;
+    else if (r.proficient) explain = `${name} ${signed(r.modifier)}, proficient (${clsName}) ${signed(bonus)} = ${signed(r.total)}.`;
+    else {
+      const why = !s.cls ? " Pick a class to see which saving throws you are proficient in." : s.cls.facts === null ? ` The saving throws of ${clsName} are not recorded yet.` : "";
+      explain = `${name} modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.${why}`;
+    }
+    out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
+  }
+
+  const sources = {
+    background: s.background ? { name: s.background.summary.name, facts: s.background.facts } : null,
+    species: [s.race, s.subrace].flatMap((r) => (r ? [{ name: r.summary.name, facts: r.facts }] : [])),
+    classes: [s.cls, s.subclass].flatMap((c) => (c ? [{ name: c.summary.name, facts: c.facts }] : [])),
+  };
+  const skills = mods ? skillTotals(mods, sources, level) : null;
+  for (const k of ALL_SKILLS) {
+    const r = skills?.find((x) => x.skill === k.skill);
+    const name = skillName(k.skill);
+    const ab = abilityName(k.ability);
+    const owners = [...new Set((r?.sources ?? []).map((g) => g.owner))];
+    const tags: SourceTag[] = [];
+    for (const g of r?.sources ?? []) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
+    let explain: string;
+    if (!r) explain = `${name} uses ${ab}, which has no score yet. Choose how to set your base scores in the Ability scores step.`;
+    else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)} = ${signed(r.total)}.`;
+    else explain = `${name} uses ${ab}: modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.`;
+    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags, explain });
+  }
+
+  const pending = pendingSkillChoices(sources, level);
+  const items = pending.map((p) => {
+    const n = p.count;
+    return p.kind === "skill"
+      ? `${p.owner}: choose ${n} more skill${n === 1 ? "" : "s"}`
+      : `${p.owner}: choose ${n} skill${n === 1 ? "" : "s"} for expertise${p.includeThievesTools ? " (or thieves' tools)" : ""}`;
+  });
+  out.push({
+    key: "skillChoices",
+    label: "Skills to choose",
+    kind: "text",
+    text: items.length > 0 ? items.join("; ") : NONE,
+    items,
+    itemTags: pending.map((p) => [{ text: p.owner, step: STEP_OF[p.from] }]),
+    tags: [],
+    explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. These are picked in the Skills and languages step, which is coming next.` : "No skill choices are waiting.",
+  });
+  return out;
 }
 
 /** One entry that differs between two sheets. */

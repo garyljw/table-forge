@@ -24,3 +24,4 @@ export {
 } from "./species.js";
 export * from "./abilityScores.js";
 export { SKILL_ABILITY, backgroundFitForScores, rankBackgroundsForScores, type BackgroundFit } from "./backgroundFit.js";
+export * from "./proficiency.js";

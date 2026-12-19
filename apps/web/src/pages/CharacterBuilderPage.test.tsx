@@ -29,6 +29,9 @@ const OPTIONS = {
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
+        { kind: "savingThrowProficiency", ability: "strength", level: 1, source: src("Proficiencies") },
+        { kind: "savingThrowProficiency", ability: "constitution", level: 1, source: src("Proficiencies") },
+        { kind: "skillChoice", count: 2, from: ["athletics", "history", "nature"], expertise: false, level: 1, source: src("Proficiencies") },
         { kind: "tagline", text: "A zz bruiser who hits first." },
       ],
     },
@@ -54,6 +57,7 @@ const OPTIONS = {
         { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") },
         { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src("Spellcasting") },
         { kind: "cantripsKnown", count: 3, level: 1, source: src("Spellcasting") },
+        { kind: "savingThrowProficiency", ability: "wisdom", level: 1, source: src("Proficiencies") },
       ],
     },
     { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
@@ -367,7 +371,7 @@ describe("character builder", () => {
     renderAt("/builder?name=Ada&class=zz_brawler");
     await screen.findByRole("button", { name: /Brawler.*Class$/ });
     expect((screen.getByLabelText("Character name") as HTMLInputElement).value).toBe("Ada");
-    expect(sheet().getAllByText("Strength, Constitution").length).toBe(2);
+    expect(sheet().getAllByText("Strength, Constitution").length).toBe(1);
     expect(sheet().getByText("melee weapons")).toBeTruthy();
     expect(sheet().queryByText(/weight/)).toBeNull();
     expect(sheet().queryByText(/The die you roll for hit points/)).toBeNull();
@@ -1630,6 +1634,62 @@ describe("phone layout", () => {
   });
 });
 
+describe("proficiency bonus, saving throws and skills on the sheet", () => {
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const rowOf = (box: string, name: string) => within(boxOf(box)).getByText(name, { selector: ".prof-name" }).closest("li") as HTMLElement;
+
+  it("shows the proficiency bonus, six saves in ability order and 18 skills A-Z with accessible proficiency markers", async () => {
+    renderAt("/builder?class=zz_brawler&background=zz_wayfarer&abp=14,8,12,8,8,8");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Proficiency bonus").textContent).toContain("+2");
+    const saves = [...boxOf("Saving throws").querySelectorAll(".prof-row")];
+    expect(saves.map((r) => r.querySelector(".prof-name")!.firstChild!.textContent)).toEqual(["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]);
+    // Strength 14 (+2) + 2; Dexterity 8 (-1); Constitution 12 (+1) + 2.
+    expect(rowOf("Saving throws", "Strength").querySelector(".prof-total")!.textContent).toBe("+4");
+    expect(rowOf("Saving throws", "Strength").textContent).toContain("proficient");
+    expect(rowOf("Saving throws", "Strength").textContent).not.toContain("not proficient");
+    expect(rowOf("Saving throws", "Strength").querySelector(".prof-dot")!.classList.contains("on")).toBe(true);
+    expect(rowOf("Saving throws", "Strength").querySelector(".tag.st-class")!.textContent).toBe("Brawler");
+    expect(rowOf("Saving throws", "Dexterity").querySelector(".prof-total")!.textContent).toBe("\u22121");
+    expect(rowOf("Saving throws", "Dexterity").textContent).toContain("not proficient");
+    expect(rowOf("Saving throws", "Dexterity").querySelector(".prof-dot")!.classList.contains("on")).toBe(false);
+    expect(rowOf("Saving throws", "Constitution").querySelector(".prof-total")!.textContent).toBe("+3");
+    const skills = [...boxOf("Skills").querySelectorAll(".prof-row")];
+    expect(skills).toHaveLength(18);
+    const names = skills.map((r) => r.querySelector(".prof-name")!.firstChild!.textContent);
+    expect(names).toEqual([...names].sort((a, b) => a!.localeCompare(b!)));
+    // Sleight of Hand (Dexterity -1) + 2 from the background; Athletics (Strength +2) not proficient.
+    expect(rowOf("Skills", "Sleight of Hand").querySelector(".prof-total")!.textContent).toBe("+1");
+    expect(rowOf("Skills", "Sleight of Hand").querySelector(".tag.st-bg")!.textContent).toBe("Wayfarer");
+    expect(rowOf("Skills", "Sleight of Hand").textContent).toContain("(Dexterity)");
+    expect(rowOf("Skills", "Athletics").querySelector(".prof-total")!.textContent).toBe("+2");
+    expect(rowOf("Skills", "Athletics").textContent).toContain("not proficient");
+  });
+
+  it("says which skill choices are still to make, with the source tag", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await screen.findByLabelText("Character name");
+    const note = within(boxOf("Skills")).getByText(/Brawler: choose 2 more skills/).closest("li")!;
+    expect(note.textContent).toContain("picked in Skills and languages (coming next)");
+    expect(note.querySelector(".tag.st-class")!.textContent).toBe("Brawler");
+  });
+
+  it("previews a background's skills on hover and glows the changed rows after a pick", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await openPick("Background");
+    const card = (await screen.findByRole("radio", { name: "Wayfarer" })).closest(".b-card")!;
+    fireEvent.mouseEnter(card);
+    expect(rowOf("Skills", "Insight").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Skills", "Insight").textContent).toContain("was \u22121");
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(false);
+    fireEvent.mouseLeave(card);
+    expect(rowOf("Skills", "Insight").classList.contains("is-preview")).toBe(false);
+    fireEvent.click(radio("Wayfarer"));
+    await waitFor(() => expect(rowOf("Skills", "Insight").classList.contains("glow-a")).toBe(true));
+    expect(rowOf("Skills", "Insight").querySelector(".prof-total")!.textContent).toBe("+1");
+  });
+});
+
 describe("explaining a full-size ability box (phone layout)", () => {
   it("clicking a box opens a pop-up with where it comes from and marks it is-explained; the pop-up stays inside the window", async () => {
     vi.stubGlobal(
@@ -1654,31 +1714,34 @@ describe("explaining a full-size ability box (phone layout)", () => {
 
 describe("seeing where things come from", () => {
   const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  /** One row of the Saving throws or Skills box. */
+  const rowOf = (box: string, name: string) => within(boxOf(box)).getByText(name, { selector: ".prof-name" }).closest("li") as HTMLElement;
   const cardOf = (name: string) => radio(name).closest(".b-card")!;
 
   it("hovering a card previews its effect with a dashed outline and a 'was' note, and leaving clears it", async () => {
     renderAt("/builder");
     await screen.findByRole("radio", { name: "Mystic" });
     fireEvent.mouseEnter(cardOf("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(true);
-    expect(boxOf("Saving throws").textContent).toContain("Wisdom");
-    expect(boxOf("Saving throws").textContent).toContain("was —");
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").textContent).toContain("was −1");
+    expect(rowOf("Saving throws", "Wisdom").textContent).toContain("+1");
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-preview")).toBe(false);
     expect(boxOf("Hit die").textContent).toContain("d6");
     // Previewing commits nothing.
     expect(draftUrl()).toBe("/builder");
     // New source parts are drawn dashed.
     expect(boxOf("Hit die").querySelector(".tag.tnew")?.textContent).toBe("Mystic");
     fireEvent.mouseLeave(cardOf("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(false);
-    expect(boxOf("Saving throws").textContent).not.toContain("Wisdom");
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(false);
+    expect(rowOf("Saving throws", "Wisdom").textContent).not.toContain("+1");
   });
 
   it("focusing a card previews it too, and blurring clears it", async () => {
     renderAt("/builder");
     fireEvent.focus(await screen.findByRole("radio", { name: "Mystic" }));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(true);
     fireEvent.blur(radio("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(false);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(false);
   });
 
   it("previews a race's effect on the scores, and does not change which card is selected", async () => {
@@ -1717,7 +1780,7 @@ describe("seeing where things come from", () => {
     expect(boxOf("Hit die").className).not.toMatch(/glow/);
     fireEvent.click(mystic);
     await waitFor(() => expect(boxOf("Hit die").classList.contains("glow-a")).toBe(true));
-    expect(boxOf("Saving throws").classList.contains("glow-a")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("glow-a")).toBe(true);
     expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
@@ -1757,10 +1820,10 @@ describe("seeing where things come from", () => {
     expect(screen.getByText("Click any box on the sheet to see where it comes from.")).toBeTruthy();
     expect(screen.queryByText("Where it comes from:")).toBeNull();
     expect(document.querySelector(".explain-line")).toBeNull();
-    fireEvent.click(boxOf("Saving throws"));
-    const pop = screen.getByRole("region", { name: "Where saving throws comes from" });
-    expect(pop.textContent).toContain("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
-    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(true);
+    fireEvent.click(rowOf("Saving throws", "Strength"));
+    const pop = screen.getByRole("region", { name: "Where strength saving throw comes from" });
+    expect(pop.textContent).toContain("Strength −1, proficient (Brawler) +2 = +1.");
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(true);
     // The keyboard route: a real button in each box, with the disclosure attributes.
     const btn = screen.getByRole("button", { name: "Where hit die comes from" });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
@@ -1770,7 +1833,7 @@ describe("seeing where things come from", () => {
     expect(screen.getByRole("region", { name: "Where hit die comes from" }).textContent).toContain("Hit die d10, from Brawler.");
     // Only one at a time.
     expect(popups()).toHaveLength(1);
-    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(false);
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(false);
     fireEvent.click(btn);
     expect(popups()).toHaveLength(0);
   });
@@ -1789,9 +1852,9 @@ describe("seeing where things come from", () => {
     expect(popups()).toHaveLength(1);
     expect(hit.getAttribute("aria-expanded")).toBe("false");
     // A Why? and a box explanation also exclude each other.
-    fireEvent.click(boxOf("Saving throws"));
+    fireEvent.click(rowOf("Saving throws", "Strength"));
     expect(popups()).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "Where saving throws comes from" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Where strength saving throw comes from" })).toBeTruthy();
   });
 
   it("Escape closes a Why? pop-up and returns focus to its button; a click outside closes it too", async () => {
@@ -1961,7 +2024,7 @@ describe("phone tray", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     const t = within(tray());
     expect(t.getByText("If you choose Mystic, your sheet changes:")).toBeTruthy();
-    expect(t.getByText("Saving throws: — → Wisdom")).toBeTruthy();
+    expect(t.getByText("Wisdom saving throw −1 → +1")).toBeTruthy();
     expect(t.getByText("Hit die: — → d6")).toBeTruthy();
     expect(draftUrl()).toBe("/builder");
     expect(document.activeElement).toBe(tray());

@@ -8,6 +8,7 @@ import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
+import { SavesBox, SkillsBox } from "./Proficiencies.js";
 
 export function SheetBody({
   display,
@@ -112,8 +113,8 @@ export function SheetBody({
             {shown("hitDie") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>)}
           </Box>
 
-          <Box title="Saving throws" entry={display.saves} why={cls ? <Meaning meaning="You add your proficiency bonus when you make these saving throws." from={cls.summary.name} /> : undefined}>
-            {shown("saves") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Come with the class.</Prompt>)}
+          <Box title="Proficiency bonus" entry={display.profBonus} why={<Meaning meaning="A bonus added to saving throws, skills and attacks you are proficient in. It depends only on your level." />}>
+            {shown("profBonus")}
           </Box>
 
           <Box
@@ -193,6 +194,10 @@ export function SheetBody({
             </Box>
           )}
           <BackgroundBox background={background} display={display} />
+        </div>
+        <div className="sheet-profs">
+          <SavesBox display={display} />
+          <SkillsBox display={display} />
         </div>
       </div>
     </>

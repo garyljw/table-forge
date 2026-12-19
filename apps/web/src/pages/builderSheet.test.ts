@@ -16,6 +16,9 @@ const OPTIONS = {
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
+        { kind: "savingThrowProficiency", ability: "strength", level: 1, source: src("Proficiencies") },
+        { kind: "savingThrowProficiency", ability: "constitution", level: 1, source: src("Proficiencies") },
+        { kind: "skillChoice", count: 2, from: ["athletics", "history", "nature"], expertise: false, level: 1, source: src("Proficiencies") },
       ],
     },
     {
@@ -23,14 +26,22 @@ const OPTIONS = {
       savingThrows: ["Wisdom"],
       primaryAbilities: ["Wisdom"],
       primaryAbilitiesJoin: null,
-      facts: [{ kind: "subclassChoice", level: 1, source: src("Calling") }],
+      facts: [
+        { kind: "subclassChoice", level: 1, source: src("Calling") },
+        { kind: "savingThrowProficiency", ability: "wisdom", level: 1, source: src("Proficiencies") },
+        { kind: "expertiseChoice", count: 2, includeThievesTools: false, level: 1, source: src("Mastery") },
+      ],
     },
     {
       summary: cls("zz_flameheart", "Flameheart", { parentClass: { id: "zz_zealot", name: "Zealot" }, hitDice: null }),
       savingThrows: [],
       primaryAbilities: [],
       primaryAbilitiesJoin: null,
-      facts: [{ kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 1, source: src("Ember Skin") }],
+      facts: [
+        { kind: "abilityUse", abilities: ["dexterity"], mode: "all", use: "armorClass", level: 1, source: src("Ember Skin") },
+        { kind: "savingThrowProficiency", ability: "charisma", level: 1, source: src("Ignored") },
+        { kind: "skillProficiency", skill: "arcana", level: 1, source: src("Ember Lore") },
+      ],
     },
     {
       summary: cls("zz_stonefist", "Stonefist", { parentClass: { id: "zz_brawler", name: "Brawler" }, hitDice: null }),
@@ -43,7 +54,7 @@ const OPTIONS = {
   ],
   species: [
     { summary: { id: "zz_rockfolk", documentKey: "phb-2014", name: "Rockfolk", parentSpecies: null }, facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Increase") }] },
-    { summary: { id: "zz_drifter", documentKey: "phb-2014", name: "Drifter", parentSpecies: null }, facts: [{ kind: "abilityScoreChoice", count: 1, amount: 1, excludes: [], source: src("Increase") }] },
+    { summary: { id: "zz_drifter", documentKey: "phb-2014", name: "Drifter", parentSpecies: null }, facts: [{ kind: "abilityScoreChoice", count: 1, amount: 1, excludes: [], source: src("Increase") }, { kind: "skillProficiency", skill: "insight", source: src("Zz Sense") }, { kind: "skillChoice", count: 1, from: "any", expertise: false, source: src("Zz Skill") }] },
   ],
   backgrounds: [
     {
@@ -68,7 +79,7 @@ describe("the sheet model", () => {
     expect(m["ability.strength"]!.text).toBe("8");
     expect(m["ability.strength"]!.tags).toEqual([{ text: "Base 8", step: "abilities" }]);
     expect(m.hitDie!.text).toBe("—");
-    expect(m.saves!.tags).toEqual([]);
+    expect(m["save.strength"]).toMatchObject({ text: "−1", proficient: false, tags: [] });
     expect(m.hitDie!.explain).toMatch(/Pick a class/);
   });
 
@@ -93,8 +104,6 @@ describe("the sheet model", () => {
   it("gives class-derived entries a class-coloured tag naming the class, and explains them", () => {
     const m = model("class=zz_brawler");
     expect(m.hitDie).toMatchObject({ text: "d10", tags: [{ text: "Brawler", step: "class" }] });
-    expect(m.saves!.text).toBe("Strength, Constitution");
-    expect(m.saves!.explain).toBe("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
     expect(m.fights!.text).toBe("melee weapons");
   });
 
@@ -152,7 +161,8 @@ describe("previewing a change", () => {
     const before = model("abp=13,8,8,8,8,8");
     const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft("abp=13,8,8,8,8,8"), { race: "zz_rockfolk" })));
     const changes = diffSheets(before, after);
-    expect(changes.map((c) => c.key)).toEqual(["ability.constitution"]);
+    // Constitution 8 -> 10 moves the modifier, so the dependent saving throw and skill totals change too (none are proficient here).
+    expect(changes.map((c) => c.key)).toEqual(["ability.constitution", "save.constitution"]);
     expect(changes[0]).toMatchObject({ from: "8", to: "10", newTags: [{ text: "+2 Rockfolk", step: "race" }] });
     expect(describeChange(changes[0]!)).toBe("Constitution 8 → 10");
   });
@@ -160,7 +170,7 @@ describe("previewing a change", () => {
   it("reads class entries from nothing to something", () => {
     const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft(""), { class: "zz_brawler" })));
     const lines = diffSheets(model(""), after).map(describeChange);
-    expect(lines).toContain("Saving throws: — → Strength, Constitution");
+    expect(lines).toContain("Strength saving throw −1 → +1");
     expect(lines).toContain("Hit die: — → d10");
   });
 
@@ -176,5 +186,64 @@ describe("previewing a change", () => {
     const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft(""), { abp: "9,8,8,8,8,8" })));
     const [c] = diffSheets(model(""), after);
     expect(c).toMatchObject({ key: "ability.strength", from: "8", to: "9", newTags: [{ text: "Base 9", step: "abilities" }] });
+  });
+});
+
+describe("proficiency bonus, saving throws and skills", () => {
+  it("shows +2 at level 1 and totals every ability's save, proficient or not", () => {
+    const m = model("class=zz_brawler");
+    expect(m.profBonus).toMatchObject({ text: "+2", explain: expect.stringContaining("Level 1 character: +2") });
+    // Base scores are 8 (modifier -1); Brawler is proficient in Strength and Constitution.
+    expect(m["save.strength"]).toMatchObject({ text: "+1", proficient: true, tags: [{ text: "Brawler", step: "class" }] });
+    expect(m["save.strength"]!.explain).toBe("Strength −1, proficient (Brawler) +2 = +1.");
+    expect(m["save.dexterity"]).toMatchObject({ text: "−1", proficient: false, tags: [] });
+    expect(m["save.dexterity"]!.explain).toBe("Dexterity modifier −1, not proficient = −1.");
+  });
+
+  it("uses the base class's saves only, never a subclass's", () => {
+    const m = model("class=zz_zealot&subclass=zz_flameheart");
+    expect(m["save.wisdom"]!.proficient).toBe(true);
+    expect(m["save.charisma"]!.proficient).toBe(false);
+  });
+
+  it("gives skills the full name with the ability, sorted A-Z, with source tags in the right step colour", () => {
+    const m = model("background=zz_wayfarer&race=zz_drifter&class=zz_zealot&subclass=zz_flameheart&abp=8,8,8,8,14,8");
+    const keys = Object.keys(m).filter((k) => k.startsWith("skill."));
+    expect(keys).toHaveLength(18);
+    expect(keys).toEqual([...keys].sort());
+    expect(m["skill.stealth"]).toMatchObject({ label: "Stealth (Dexterity)", short: "Stealth", sub: "Dexterity", text: "+1", proficient: true, tags: [{ text: "Wayfarer", step: "background" }] });
+    // Insight (Wisdom 14, +2): granted by both the background and the species; proficient once, both tagged.
+    expect(m["skill.insight"]).toMatchObject({ text: "+4", proficient: true, tags: [{ text: "Wayfarer", step: "background" }, { text: "Drifter", step: "race" }] });
+    expect(m["skill.insight"]!.explain).toBe("Insight uses Wisdom: +2, proficient (Wayfarer and Drifter) +2 = +4.");
+    expect(m["skill.arcana"]).toMatchObject({ text: "+1", proficient: true, tags: [{ text: "Flameheart", step: "class" }] });
+    expect(m["skill.perception"]).toMatchObject({ text: "+2", proficient: false, tags: [] });
+  });
+
+  it("lists the skill and expertise choices still to make, each with its source", () => {
+    const m = model("race=zz_drifter&class=zz_brawler");
+    expect(m.skillChoices!.items).toEqual(["Drifter: choose 1 more skill", "Brawler: choose 2 more skills"]);
+    expect(m.skillChoices!.itemTags).toEqual([[{ text: "Drifter", step: "race" }], [{ text: "Brawler", step: "class" }]]);
+    expect(model("class=zz_zealot").skillChoices!.items).toEqual(["Zealot: choose 2 skills for expertise"]);
+    expect(model("").skillChoices!.items).toEqual([]);
+  });
+
+  it("changes the right entries when a background is picked, and the totals follow the ability scores", () => {
+    const before = model("");
+    const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft(""), { background: "zz_wayfarer" })));
+    expect(diffSheets(before, after).map((c) => c.key).sort()).toEqual(["bg.skills", "skill.insight", "skill.stealth"]);
+    const c = diffSheets(before, after).find((x) => x.key === "skill.stealth")!;
+    expect(describeChange(c)).toBe("Stealth (Dexterity) −1 → +1");
+    const more = diffSheets(model("background=zz_wayfarer"), model("background=zz_wayfarer&abp=8,14,8,8,8,8")).map((x) => x.key);
+    expect(more).toContain("save.dexterity");
+    expect(more).toContain("skill.stealth");
+    expect(more).not.toContain("save.strength");
+  });
+
+  it("changes the save entries when a class is picked", () => {
+    const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft(""), { class: "zz_brawler" })));
+    const keys = diffSheets(model(""), after).map((c) => c.key);
+    expect(keys).toContain("save.strength");
+    expect(keys).toContain("save.constitution");
+    expect(keys).not.toContain("save.wisdom");
   });
 });
