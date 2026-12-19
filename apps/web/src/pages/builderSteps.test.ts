@@ -20,6 +20,7 @@ const none: StepInputs = {
   increases: null,
   picks: [],
   toolsDone: { class: true, race: true, background: true },
+  skills: { picked: 0, total: 0, complete: true },
 };
 const choice = (count: number): SpeciesIncreases => ({
   fixed: [],
@@ -28,7 +29,7 @@ const choice = (count: number): SpeciesIncreases => ({
 
 describe("step completeness", () => {
   it("starts with nothing done", () => {
-    expect(stepsDone(none)).toEqual({ class: false, race: false, abilities: false, background: false });
+    expect(stepsDone(none)).toEqual({ class: false, race: false, abilities: false, background: false, skills: false });
   });
 
   it("class is done once picked, unless it needs a subclass that is not chosen yet", () => {
@@ -53,6 +54,19 @@ describe("step completeness", () => {
     expect(stepsDone({ ...none, className: "Zed", toolsDone: { ...open, class: false, race: true, background: true } }).class).toBe(false);
     expect(stepsDone({ ...none, raceName: "Alpha", toolsDone: { ...open, race: false, class: true, background: true } }).race).toBe(false);
     expect(stepsDone({ ...none, backgroundName: "Gamma", toolsDone: { ...open, background: false, class: true, race: true } }).background).toBe(false);
+  });
+
+  it("skills and languages is done only when class, race and background are picked and every pick is complete", () => {
+    const all = { ...none, className: "Zed", raceName: "Alpha", backgroundName: "Gamma" };
+    expect(stepsDone(all).skills).toBe(true);
+    expect(stepsDone({ ...all, skills: { picked: 1, total: 3, complete: false } }).skills).toBe(false);
+    expect(stepsDone({ ...all, skills: { picked: 3, total: 3, complete: true } }).skills).toBe(true);
+    // Nothing to pick yet is not "done" until the records that decide the picks are chosen.
+    expect(stepsDone({ ...all, backgroundName: null }).skills).toBe(false);
+    expect(stepsDone(none).skills).toBe(false);
+    // A subclass or subrace still to choose can add picks, so the step waits for it.
+    expect(stepsDone({ ...all, subclassPending: true }).skills).toBe(false);
+    expect(stepsDone({ ...all, subracePending: true }).skills).toBe(false);
   });
 
   it("works out which steps have all their tool picks", () => {
@@ -93,20 +107,21 @@ describe("step completeness", () => {
 });
 
 describe("which step is next", () => {
-  const done = { class: true, race: false, abilities: false, background: false };
+  const done = { class: true, race: false, abilities: false, background: false, skills: false };
   it("is the first unfinished step that is not the open one", () => {
     expect(nextStep(done, null)).toBe("race");
     expect(nextStep(done, "race")).toBe("abilities");
-    expect(nextStep({ class: true, race: true, abilities: true, background: true }, null)).toBeNull();
+    expect(nextStep({ class: true, race: true, abilities: true, background: true, skills: true }, null)).toBeNull();
   });
   it("opens the first unfinished step on load, or nothing when all are done", () => {
     expect(firstUnfinished(done)).toBe("race");
-    expect(firstUnfinished({ class: true, race: true, abilities: true, background: true })).toBeNull();
+    expect(firstUnfinished({ class: true, race: true, abilities: true, background: true, skills: true })).toBeNull();
   });
   it("follows bar order for Next, and stops after the last step", () => {
     expect(stepAfter("class")).toBe("race");
     expect(stepAfter("abilities")).toBe("background");
-    expect(stepAfter("background")).toBeNull();
+    expect(stepAfter("background")).toBe("skills");
+    expect(stepAfter("skills")).toBeNull();
   });
 });
 
@@ -117,6 +132,13 @@ describe("step summaries", () => {
     expect(stepSummary("class", { ...none, className: "Zed", subclassName: "Path" }, true)).toBe("Zed — Path");
     expect(stepSummary("race", { ...none, raceName: "Alpha", subraceName: "Beta" }, true)).toBe("Alpha — Beta");
     expect(stepSummary("background", { ...none, backgroundName: "Gamma" }, true)).toBe("Gamma");
+  });
+  it("counts the skills and languages picked, or says all picked", () => {
+    const all = { ...none, className: "Zed", raceName: "Alpha", backgroundName: "Gamma" };
+    expect(stepSummary("skills", { ...all, skills: { picked: 3, total: 5, complete: false } }, false)).toBe("3 of 5 picked");
+    expect(stepSummary("skills", { ...all, skills: { picked: 5, total: 5, complete: true } }, true)).toBe("All picked");
+    expect(stepSummary("skills", all, true)).toBe("Nothing to pick");
+    expect(stepSummary("skills", none, false)).toBe("After class, race, background");
   });
   it("shows points left, or 'Scores set' when done", () => {
     expect(stepSummary("abilities", none, false)).toBe("27 points left");

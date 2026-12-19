@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BackgroundFact, ClassFact, SpeciesFact } from "@table-forge/shared";
-import { builderChoices, checkPicks, encodePicks, fixedGrants, fixedToolGrants, parsePicks, pickedSkills, pruneOrphans, skillTotals, LANGUAGES, TOOLS_BY_CATEGORY, type ChoiceSources, type Modifiers } from "./index.js";
+import { builderChoices, checkPicks, encodePicks, fixedGrants, fixedLanguageGrants, fixedToolGrants, parsePicks, pickedSkills, pruneOrphans, skillTotals, LANGUAGES, TOOLS_BY_CATEGORY, type ChoiceSources, type Modifiers } from "./index.js";
 
 const s = (name: string) => ({ featureId: null, name });
 const mods: Modifiers = { strength: 0, dexterity: 3, constitution: 0, intelligence: 1, wisdom: 0, charisma: 0 };
@@ -224,5 +224,26 @@ describe("skillTotals with picks", () => {
     const p = pickedSkills(l3, checkPicks(l3, { "zz_cls#5": ["arcana"] }, fixedGrants(src, 3)));
     expect(p.skills).toHaveLength(1);
     expect(p.expertise).toHaveLength(1);
+  });
+});
+
+describe("fixedLanguageGrants", () => {
+  it("lists language facts with their owner, in order class, race, background", () => {
+    const out = fixedLanguageGrants(
+      {
+        cls: { id: "c", name: "Prowler", facts: [{ kind: "language", name: "Goblin", level: 1, source: s("Cant") }] },
+        race: { id: "r", name: "Rockfolk", facts: [{ kind: "language", name: "Dwarvish", source: s("Languages") }, { kind: "languageChoice", count: 1, source: s("Languages") }] },
+        background: { id: "b", name: "Wayfarer", facts: [{ kind: "language", name: "Elvish", source: s("Languages") }] },
+      },
+      1,
+    );
+    expect(out).toEqual([
+      { name: "Goblin", ownerName: "Prowler", ownerRole: "class", sourceName: "Cant" },
+      { name: "Dwarvish", ownerName: "Rockfolk", ownerRole: "race", sourceName: "Languages" },
+      { name: "Elvish", ownerName: "Wayfarer", ownerRole: "background", sourceName: "Languages" },
+    ]);
+  });
+  it("skips facts above the level", () => {
+    expect(fixedLanguageGrants({ cls: { id: "c", name: "C", facts: [{ kind: "language", name: "Giant", level: 3, source: s("X") }] } }, 1)).toEqual([]);
   });
 });

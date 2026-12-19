@@ -19,12 +19,14 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
+import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
+import { skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
+import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools (and later skills and languages), encoded by core `encodePicks`. */
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`. */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
@@ -59,6 +61,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const backgroundBtnRef = useRef<HTMLButtonElement>(null);
   const raceBtnRef = useRef<HTMLButtonElement>(null);
   const abilitiesBtnRef = useRef<HTMLButtonElement>(null);
+  const skillsBtnRef = useRef<HTMLButtonElement>(null);
   const focusPanel = useRef(false);
   const panelId = useId();
   const abilitiesId = useId();
@@ -99,6 +102,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     increases,
     picks,
     toolsDone: toolChoicesDone(choices, checked),
+    skills: skillsProgress(choices, checked),
   };
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
@@ -150,6 +154,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   useEffect(() => {
     if (storedPicks !== cleanPicks) update({ pk: cleanPicks === "" ? undefined : cleanPicks });
   }, [storedPicks, cleanPicks, update]);
+  /** The new `pk` text with one choice's picks replaced, built on the picks stored right now. */
+  const withPicks = (cur: DraftValues, choiceId: string, next: string[]): ParamPatch => ({ pk: encodePicks({ ...parsePicks(cur.pk), [choiceId]: next }) || undefined });
   /** True when committing `patch` would leave this step with a tool pick still to make. */
   const toolsPendingAfter = (patch: ParamPatch, step: PickerId) => {
     const next = deriveSelection(options, withPatch(get, patch));
@@ -158,12 +164,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** A change to one tool choice. The step closes when this pick finishes it (and nothing else in the step is waiting). */
   const setToolPick = (step: PickerId, choiceId: string, next: string[]) => {
     // The new value builds on the latest stored picks, not on this render's.
-    const merged = (cur: DraftValues): ParamPatch => ({ pk: encodePicks({ ...parsePicks(cur.pk), [choiceId]: next }) || undefined });
+    const merged = (cur: DraftValues): ParamPatch => withPicks(cur, choiceId, next);
     const wasDone = toolChoicesDone(choices, checked)[step];
     const after2 = deriveSelection(options, withPatch(get, { pk: encodePicks({ ...choicePicks, [choiceId]: next }) || undefined }));
     commit(merged);
     if (!wasDone && toolChoicesDone(after2.choices, after2.checked)[step] && !(step === "class" && subclassPending) && !(step === "race" && subracePending)) after(step, false);
   };
+  /** A change to one skill, expertise or language choice. On a phone it commits at once (as the ability +/- buttons do). */
+  const setSkillPick = (choiceId: string, next: string[]) => commit((cur) => withPicks(cur, choiceId, next));
+  const previewSkillPick = (choiceId: string, next: string[] | null) => setPreview(next ? { pk: encodePicks({ ...choicePicks, [choiceId]: next }) || undefined } : null);
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={(id, next) => setToolPick(step, id, next)} />;
@@ -220,7 +229,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     startAgainRef.current?.focus();
   };
 
-  const btnFor = (id: StepId) => (id === "class" ? classBtnRef : id === "race" ? raceBtnRef : id === "background" ? backgroundBtnRef : abilitiesBtnRef);
+  const btnFor = (id: StepId) => (id === "class" ? classBtnRef : id === "race" ? raceBtnRef : id === "background" ? backgroundBtnRef : id === "skills" ? skillsBtnRef : abilitiesBtnRef);
   /** Opens a step (or closes it when it is already open). On a phone, opening shows the choices. */
   const toggle = (id: StepId) => {
     setOpenId(openId === id ? null : id);
@@ -239,6 +248,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (n === null) return;
     focusPanel.current = true;
     setOpenId(n);
+  };
+  /** Opens a step from elsewhere on the sheet (a "Still to choose" button) and moves focus into its panel. */
+  const openStep = (id: StepId) => {
+    focusPanel.current = true;
+    setOpenId(id);
+    if (narrow) setPhoneView("choose");
   };
   const panelRef = useRef<HTMLElement>(null);
   const closeOnEscape = (e: React.KeyboardEvent) => {
@@ -287,7 +302,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
 
-  /** One descriptor per step box; the narrow layout shows the first three as PickBoxes, the wide layout all four as StepBoxes. */
+  /** One descriptor per step box; the narrow layout shows the first three as PickBoxes, the wide layout all five as StepBoxes. */
   const stepBoxes = STEPS.map((st) => {
     const open = openId === st.id;
     const panelRendered = st.id === "abilities" ? open && !narrow : open && showChoose;
@@ -297,7 +312,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       open,
       controls: panelRendered ? (st.id === "abilities" ? abilitiesId : panelId) : undefined,
       buttonRef: btnFor(st.id),
-      value: st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : summaries.abilities,
+      value: st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : st.id === "skills" ? summaries.skills : summaries.abilities,
       extra: st.id === "class" ? rulesLinks("classes", [cls, subclass]) : st.id === "race" ? rulesLinks("races", [race, subrace]) : st.id === "background" ? rulesLinks("backgrounds", [background]) : null,
     };
   });
@@ -366,7 +381,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 </label>
                 {stepBoxes.map((b, i) =>
                   narrow ? (
-                    b.id === "abilities" ? null : (
+                    b.id === "abilities" || b.id === "skills" ? null : (
                       <PickBox key={b.id} label={b.label} stepClass={STEP_CLASS[b.id]} value={b.value} open={b.open} controls={b.controls} onToggle={() => toggle(b.id)} buttonRef={b.buttonRef} extra={b.extra} />
                     )
                   ) : (
@@ -456,6 +471,33 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               </div>
             </section>
           )}
+          {showChoose && openId === "skills" && (
+            <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("skills")} aria-label="Choose skills and languages">
+              <h2>Choose skills and languages</h2>
+              {!cls || !race || !background ? (
+                <p className="b-hint">Pick your class, race and background first: they decide which skills and languages you can pick, and which you already have.</p>
+              ) : skillStepChoices(choices).length === 0 ? (
+                <p className="b-hint">Nothing to pick: your class, race and background give no skill or language choices.</p>
+              ) : (
+                <p className="b-hint">Skills and languages you already have are marked as taken.</p>
+              )}
+              <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
+              {narrow && (
+                <div className="b-foot">
+                  <button
+                    type="button"
+                    className="b-btn b-next"
+                    onClick={() => {
+                      setOpenId(null);
+                      setPhoneView("sheet");
+                    }}
+                  >
+                    Done {"\u2014"} back to the sheet
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
           {!narrow && (
             <AbilityScores
               layout="panel"
@@ -491,6 +533,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               onAbilities={commit}
               display={previewModel ?? committedModel}
               onPreview={narrow ? undefined : setPreview}
+              onOpenStep={openStep}
               abilitiesOpen={narrow && showChoose && openId === "abilities"}
               abilitiesFooter={nextButton("abilities")}
               abilitiesRef={openId === "abilities" ? panelRef : undefined}

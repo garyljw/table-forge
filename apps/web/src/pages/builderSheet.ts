@@ -6,10 +6,10 @@ import {
   checkPicks,
   choiceBonuses,
   fixedGrants,
+  fixedLanguageGrants,
   fixedToolGrants,
   parseChoicePicks,
   parsePicks,
-  pendingSkillChoices,
   pickedSkills,
   pruneOrphans,
   proficiencyBonus,
@@ -46,6 +46,7 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
+import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -141,6 +142,8 @@ export interface SheetEntry {
   modifier?: number | null;
   /** Saving throw and skill entries: true when proficient. */
   proficient?: boolean;
+  /** Skill entries: true when expertise doubles the proficiency bonus. */
+  expert?: boolean;
   /** Saving throw and skill entries: the name on its own ("Stealth"); `sub` is the muted part ("Dexterity"). */
   short?: string;
   sub?: string;
@@ -158,11 +161,7 @@ const METHOD_NAME: Record<AbilityMethod, string> = {
 };
 const SIGN = (n: number) => (n < 0 ? "−" : "+");
 
-/** "a", "a and b", "a, b and c". */
-export function joinAnd(list: readonly string[]): string {
-  if (list.length <= 1) return list.join("");
-  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
-}
+export { joinAnd };
 
 export const abilityKey = (a: string) => `ability.${a}`;
 
@@ -276,7 +275,7 @@ export function buildSheetModel(s: Selection): SheetModel {
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
-  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts, (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? []) : null;
+  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts, (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? [], (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? []) : null;
   const groups = [
     ["bg.skills", "Skills", lines?.skills ?? []],
     ["bg.tools", "Tools", lines?.tools ?? []],
@@ -297,6 +296,7 @@ export function buildSheetModel(s: Selection): SheetModel {
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
   add(toolsEntry(s));
+  add(languagesEntry(s));
   return m;
 }
 
@@ -323,6 +323,48 @@ function toolsEntry(s: Selection): SheetEntry {
     itemTags,
     tags,
     explain: items.length > 0 ? `Tools: ${joinAnd(from)}.` : "No tools yet. Your class, race and background can give tools or let you pick some.",
+  };
+}
+
+/** Every language the character knows: those the records give outright, then the player's picks, each tagged with where it came from. */
+function languagesEntry(s: Selection): SheetEntry {
+  // One item per language, however many records give it; every giver is a tag on it.
+  const byName = new Map<string, { tags: SourceTag[]; from: string[] }>();
+  const add = (name: string, owner: string, role: OwnerRole, feature: string) => {
+    const e = byName.get(name) ?? { tags: [], from: [] };
+    byName.set(name, e);
+    if (!e.tags.some((t) => t.text === owner)) e.tags.push({ text: owner, step: STEP_OF_ROLE[role] });
+    e.from.push(`${owner}, ${feature}`);
+  };
+  for (const l of fixedLanguageGrants(choiceSources(s), BUILDER_LEVEL)) add(l.name, l.ownerName, l.ownerRole, l.sourceName);
+  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  const items = [...byName.keys()];
+  const itemTags = items.map((n) => byName.get(n)!.tags);
+  const tags: SourceTag[] = [];
+  for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
+  return {
+    key: "languages",
+    label: "Languages",
+    kind: "text",
+    text: items.length > 0 ? items.join(", ") : NONE,
+    items,
+    itemTags,
+    tags,
+    explain: items.length > 0 ? `Languages: ${joinAnd(items.map((n) => `${n} (${byName.get(n)!.from.join("; ")})`))}.` : "No languages yet. Your race and background can give languages or let you pick some.",
+  };
+}
+
+/** What the Skills and languages step needs: the choices, their checks, who gives what, and the final modifiers. */
+export function pickInput(s: Selection, mods: Record<AbilityKey, number> | null): PickInput {
+  return { choices: s.choices, checked: s.checked, proficiency: proficiencySources(s), sources: choiceSources(s), level: BUILDER_LEVEL, mods };
+}
+
+/** The records that can give skills, as `skillTotals` reads them. */
+export function proficiencySources(s: Selection) {
+  return {
+    background: s.background ? { name: s.background.summary.name, facts: s.background.facts } : null,
+    species: [s.race, s.subrace].flatMap((r) => (r ? [{ name: r.summary.name, facts: r.facts }] : [])),
+    classes: [s.cls, s.subclass].flatMap((c) => (c ? [{ name: c.summary.name, facts: c.facts }] : [])),
   };
 }
 
@@ -357,43 +399,41 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
     out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
   }
 
-  const sources = {
-    background: s.background ? { name: s.background.summary.name, facts: s.background.facts } : null,
-    species: [s.race, s.subrace].flatMap((r) => (r ? [{ name: r.summary.name, facts: r.facts }] : [])),
-    classes: [s.cls, s.subclass].flatMap((c) => (c ? [{ name: c.summary.name, facts: c.facts }] : [])),
-  };
+  const sources = proficiencySources(s);
   const skills = mods ? skillTotals(mods, sources, level, pickedSkills(s.choices, s.checked)) : null;
   for (const k of ALL_SKILLS) {
     const r = skills?.find((x) => x.skill === k.skill);
     const name = skillName(k.skill);
     const ab = abilityName(k.ability);
     const owners = [...new Set((r?.sources ?? []).map((g) => g.owner))];
+    const exOwners = [...new Set((r?.expertiseSources ?? []).map((g) => g.owner))];
     const tags: SourceTag[] = [];
-    for (const g of r?.sources ?? []) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
+    for (const g of [...(r?.sources ?? []), ...(r?.expertiseSources ?? [])]) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
     let explain: string;
     if (!r) explain = `${name} uses ${ab}, which has no score yet. Choose how to set your base scores in the Ability scores step.`;
-    else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)} = ${signed(r.total)}.`;
+    else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)}${r.expert ? `, expertise (${joinAnd(exOwners)}) ${signed(bonus)}` : ""} = ${signed(r.total)}.`;
     else explain = `${name} uses ${ab}: modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.`;
-    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags, explain });
+    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, expert: r?.expert ?? false, tags, explain });
   }
 
-  const pending = pendingSkillChoices(sources, level);
-  const items = pending.map((p) => {
-    const n = p.count;
-    return p.kind === "skill"
-      ? `${p.owner}: choose ${n} more skill${n === 1 ? "" : "s"}`
-      : `${p.owner}: choose ${n} skill${n === 1 ? "" : "s"} for expertise${p.includeThievesTools ? " (or thieves' tools)" : ""}`;
-  });
-  out.push({
-    key: "skillChoices",
-    label: "Skills to choose",
-    kind: "text",
-    text: items.length > 0 ? items.join("; ") : NONE,
-    items,
-    itemTags: pending.map((p) => [{ text: p.owner, step: STEP_OF[p.from] }]),
-    tags: [],
-    explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. These are picked in the Skills and languages step, which is coming next.` : "No skill choices are waiting.",
-  });
+  // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
+  const input = pickInput(s, mods);
+  const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
+  const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
+    const items = list.map((c) => choiceTitle(input, c));
+    return {
+      key,
+      label,
+      kind: "text",
+      text: items.length > 0 ? items.join("; ") : NONE,
+      items,
+      itemTags: list.map((c) => [{ text: c.ownerName, step: STEP_OF_ROLE[c.ownerRole] }]),
+      tags: [],
+      explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. Pick them in the Skills and languages step.` : none,
+    };
+  };
+  out.push(pendingEntry("skillChoices", "Skills to choose", waiting(["skill", "expertise"]), "No skill choices are waiting."));
+  out.push(pendingEntry("languageChoices", "Languages to choose", waiting(["language"]), "No language choices are waiting."));
   return out;
 }
 

@@ -1,11 +1,11 @@
 import type { Ref } from "react";
 import { STEPS, type StepId } from "../builderSteps.js";
 
-export const STEP_CLASS: Record<StepId, string> = { class: "st-class", race: "st-race", abilities: "st-abil", background: "st-bg" };
+export const STEP_CLASS: Record<StepId, string> = { class: "st-class", race: "st-race", abilities: "st-abil", background: "st-bg", skills: "st-skills" };
 
 /**
- * The guided bar: Class, Race, Ability scores, Background. Every step is a real button and any can be opened at any time.
- * On a narrow screen CSS shrinks it to four numbered dots (the labels stay for screen readers).
+ * The guided bar: Class, Race, Ability scores, Background, Skills and languages. Every step is a real button and any can be opened at any time.
+ * On a narrow screen CSS shrinks it to five numbered dots (the labels stay for screen readers).
  */
 export function StepBar({
   open,

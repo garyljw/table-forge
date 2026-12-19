@@ -9,7 +9,8 @@ import { AbilityScores } from "./AbilityScores.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
-import { SavesBox, SkillsBox } from "./Proficiencies.js";
+import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
+import type { StepId } from "../builderSteps.js";
 
 export function SheetBody({
   display,
@@ -25,6 +26,7 @@ export function SheetBody({
   picks,
   checked,
   onAbilities,
+  onOpenStep,
   abilitiesOpen = false,
   abilitiesFooter,
   abilitiesRef,
@@ -44,9 +46,11 @@ export function SheetBody({
   subracePending: boolean;
   abilities: AbilityState;
   picks: ChoicePicks;
-  /** The player's picks of tools (and later skills and languages), checked, by choice id. */
+  /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
   onAbilities: (patch: ParamPatch) => void;
+  /** A "Still to choose" button opens this step. */
+  onOpenStep?: (id: StepId) => void;
   /** True while the Ability scores step is open: its controls show inside the ability area. */
   abilitiesOpen?: boolean;
   abilitiesFooter?: ReactNode;
@@ -104,7 +108,7 @@ export function SheetBody({
         {part === "all" && abilityArea}
         <div className="sheet-profs">
           <SavesBox display={display} />
-          <SkillsBox display={display} />
+          <SkillsBox display={display} onOpenStep={onOpenStep} />
         </div>
       </div>
       <section className="sheet-about" aria-labelledby="sheet-about-title">
@@ -205,6 +209,7 @@ export function SheetBody({
             </Box>
           )}
           <ToolsBox display={display} />
+          <LanguagesBox display={display} onOpenStep={onOpenStep} />
           <BackgroundBox background={background} display={display} checked={checked} />
         </div>
       </section>
@@ -214,7 +219,7 @@ export function SheetBody({
 
 /** The Background box: skills, tools and languages from the background's recorded facts only, each group with a tag naming the background. */
 function BackgroundBox({ background, display, checked }: { background: BackgroundOption | null; display: SheetModel; checked: Readonly<Record<string, CheckedChoice>> }) {
-  const lines = background && background.facts !== null ? backgroundSheetLines(background.facts, (i) => checked[`${background.summary.id}#${i}`]?.valid ?? []) : null;
+  const lines = background && background.facts !== null ? backgroundSheetLines(background.facts, (i) => checked[`${background.summary.id}#${i}`]?.valid ?? [], (i) => checked[`${background.summary.id}#${i}`]?.valid ?? []) : null;
   const whyGroups = lines
     ? ([
         ["Skills", lines.skills],
@@ -230,7 +235,7 @@ function BackgroundBox({ background, display, checked }: { background: Backgroun
       why={
         lines && whyGroups.length > 0 ? (
           <>
-            <Meaning meaning="What your background gives you. Choices are picked later, when the sheet can record them." from={name} />
+            <Meaning meaning="What your background gives you. Tool picks are made in the Class, Race and Background steps; skills and languages in Skills and languages." from={name} />
             <ul>
               {whyGroups.flatMap(([title, list]) =>
                 list.map((l, i) => (
@@ -260,14 +265,13 @@ function BackgroundBox({ background, display, checked }: { background: Backgroun
   );
 }
 
-/** Every tool the character has: what the records give outright and the player's picks, each with the colour of the step it came from. */
-function ToolsBox({ display }: { display: SheetModel }) {
-  const entry = display.tools;
+/** A box listing items with a source tag each (tools, languages). */
+function ListBox({ title, entry, meaning, none, children }: { title: string; entry: SheetEntry | undefined; meaning: string; none: string; children?: ReactNode }) {
   const items = entry?.items ?? [];
   return (
-    <Box title="Tools" entry={entry} why={items.length > 0 ? <Meaning meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others." /> : undefined}>
+    <Box title={title} entry={entry} why={items.length > 0 ? <Meaning meaning={meaning} /> : undefined}>
       {items.length === 0 ? (
-        <Prompt>None yet.</Prompt>
+        <Prompt>{none}</Prompt>
       ) : (
         <ul className="tool-list">
           {items.map((t, i) => (
@@ -282,7 +286,23 @@ function ToolsBox({ display }: { display: SheetModel }) {
           ))}
         </ul>
       )}
+      {children}
     </Box>
+  );
+}
+
+/** Every tool the character has: what the records give outright and the player's picks, each with the colour of the step it came from. */
+function ToolsBox({ display }: { display: SheetModel }) {
+  return <ListBox title="Tools" entry={display.tools} none="None yet." meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others." />;
+}
+
+/** Every language the character knows, fixed and picked, each with the colour of the step it came from; picks still to make link to step 5. */
+function LanguagesBox({ display, onOpenStep }: { display: SheetModel; onOpenStep?: (id: StepId) => void }) {
+  const pending = display.languageChoices;
+  return (
+    <ListBox title="Languages" entry={display.languages} none="None yet." meaning="Languages you can speak and read: your race and background give some outright, and you pick others.">
+      {pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} label="languages to choose" onOpenStep={onOpenStep} inBox />}
+    </ListBox>
   );
 }
 

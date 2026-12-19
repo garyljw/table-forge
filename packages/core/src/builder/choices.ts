@@ -187,6 +187,28 @@ export function fixedToolGrants(sources: ChoiceSources, level: number): FixedToo
   return out;
 }
 
+/** A fixed language grant with where it came from, for the sheet and for marking a language as taken. */
+export type FixedLanguage = FixedTool;
+
+/** The fixed language grants (`language` facts) of the picked records at `level`, in order class, subclass, race, subrace, background. */
+export function fixedLanguageGrants(sources: ChoiceSources, level: number): FixedLanguage[] {
+  const out: FixedLanguage[] = [];
+  const roles: [OwnerRole, ChoiceSource<ClassFact | SpeciesFact | BackgroundFact> | null | undefined][] = [
+    ["class", sources.cls],
+    ["subclass", sources.subclass],
+    ["race", sources.race],
+    ["subrace", sources.subrace],
+    ["background", sources.background],
+  ];
+  for (const [ownerRole, src] of roles) {
+    for (const f of src?.facts ?? []) {
+      if ("level" in f && typeof f.level === "number" && f.level > level) continue;
+      if (f.kind === "language") out.push({ name: f.name, ownerName: src!.name, ownerRole, sourceName: f.source.name });
+    }
+  }
+  return out;
+}
+
 /** Picks per choice id. */
 export type ChoicePicksMap = Record<string, string[]>;
 

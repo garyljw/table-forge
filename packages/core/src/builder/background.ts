@@ -49,7 +49,11 @@ export interface BackgroundSheetLines {
 }
 
 /** The sheet's Background lines, from recorded facts only. Taglines and "good for" lists are not lines. */
-export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined, toolPicks?: (factIndex: number) => readonly string[]): BackgroundSheetLines {
+export function backgroundSheetLines(
+  facts: readonly BackgroundFact[] | null | undefined,
+  toolPicks?: (factIndex: number) => readonly string[],
+  languagePicks?: (factIndex: number) => readonly string[],
+): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
   (facts ?? []).forEach((f, index) => {
     if (f.kind === "tagline" || f.kind === "goodFor") return;
@@ -71,9 +75,14 @@ export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | u
       case "language":
         out.languages.push({ text: f.name, from: f.source.name, pending: false });
         break;
-      case "languageChoice":
-        out.languages.push({ text: `${f.count} of your choice — picked later`, from: f.source.name, pending: true });
+      case "languageChoice": {
+        // Like tools: picked names replace the "picked later" line, and any still to pick keep one.
+        const picked = languagePicks?.(index) ?? [];
+        for (const name of picked) out.languages.push({ text: name, from: f.source.name, pending: false });
+        const left = f.count - picked.length;
+        if (left > 0) out.languages.push({ text: `${left} of your choice — picked later`, from: f.source.name, pending: true });
         break;
+      }
     }
   });
   return out;

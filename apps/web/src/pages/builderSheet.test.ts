@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
+import { encodePicks } from "@table-forge/core";
 import { buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch } from "./builderSheet.js";
 
 // Invented records only (no book text).
@@ -71,6 +72,8 @@ const draft = (qs: string) => {
   const p = new URLSearchParams(qs);
   return (k: string) => p.get(k);
 };
+/** The `pk` draft value for these picks, as the query string carries it. */
+const pk = (o: Record<string, string[]>) => encodeURIComponent(encodePicks(o));
 const model = (qs: string) => buildSheetModel(deriveSelection(OPTIONS, draft(qs)));
 
 describe("the sheet model", () => {
@@ -221,10 +224,74 @@ describe("proficiency bonus, saving throws and skills", () => {
 
   it("lists the skill and expertise choices still to make, each with its source", () => {
     const m = model("race=zz_drifter&class=zz_brawler");
-    expect(m.skillChoices!.items).toEqual(["Drifter: choose 1 more skill", "Brawler: choose 2 more skills"]);
-    expect(m.skillChoices!.itemTags).toEqual([[{ text: "Drifter", step: "race" }], [{ text: "Brawler", step: "class" }]]);
-    expect(model("class=zz_zealot").skillChoices!.items).toEqual(["Zealot: choose 2 skills for expertise"]);
+    expect(m.skillChoices!.items).toEqual(["Brawler: choose 2 skills", "Drifter: choose 1 skill"]);
+    expect(m.skillChoices!.itemTags).toEqual([[{ text: "Brawler", step: "class" }], [{ text: "Drifter", step: "race" }]]);
+    expect(model("class=zz_zealot").skillChoices!.items).toEqual(["Zealot: choose 2 for expertise"]);
     expect(model("").skillChoices!.items).toEqual([]);
+  });
+
+  it("drops a choice from the still-to-choose list once it is complete, and counts picks with a problem as not complete", () => {
+    const done = model(`class=zz_brawler&pk=${pk({ "zz_brawler#5": ["athletics", "history"] })}`);
+    expect(done.skillChoices!.items).toEqual([]);
+    const bad = model(`class=zz_brawler&pk=${pk({ "zz_brawler#5": ["athletics", "perception"] })}`);
+    expect(bad.skillChoices!.items).toEqual(["Brawler: choose 2 skills"]);
+  });
+
+  it("gives picked skills their totals and sources, and expertise doubles the bonus", () => {
+    const m = model(`class=zz_zealot&background=zz_wayfarer&abp=8,14,8,8,8,8&pk=${pk({ "zz_zealot#2": ["stealth", "insight"] })}`);
+    // Stealth: Dexterity +2, proficient (Wayfarer) +2, expertise (Zealot) +2.
+    expect(m["skill.stealth"]).toMatchObject({ text: "+6", proficient: true, expert: true });
+    expect(m["skill.stealth"]!.tags).toEqual([
+      { text: "Wayfarer", step: "background" },
+      { text: "Zealot", step: "class" },
+    ]);
+    expect(m["skill.stealth"]!.explain).toBe("Stealth uses Dexterity: +2, proficient (Wayfarer) +2, expertise (Zealot) +2 = +6.");
+    expect(m["skill.athletics"]!.expert).toBe(false);
+    expect(m.skillChoices!.items).toEqual([]);
+  });
+
+  it("an expertise pick on a skill the character does not have gives nothing, and is still to choose", () => {
+    const m = model(`class=zz_zealot&pk=${pk({ "zz_zealot#2": ["stealth", "insight"] })}`);
+    expect(m["skill.stealth"]).toMatchObject({ proficient: false, expert: false });
+    expect(m.skillChoices!.items).toEqual(["Zealot: choose 2 for expertise"]);
+  });
+
+  it("lists languages from the records and the picks, each with its source, and what is still to choose", () => {
+    const withLang = {
+      ...OPTIONS,
+      species: [
+        ...OPTIONS.species,
+        {
+          summary: { id: "zz_polyglot", documentKey: "phb-2014", name: "Polyglot", parentSpecies: null },
+          facts: [{ kind: "language", name: "Dwarvish", source: src("Languages") }, { kind: "languageChoice", count: 2, source: src("Languages") }],
+        },
+      ],
+    } as unknown as BuilderOptionsResponse;
+    const mk = (qs: string) => buildSheetModel(deriveSelection(withLang, draft(qs)));
+    const none = mk("race=zz_polyglot");
+    expect(none.languages).toMatchObject({ items: ["Dwarvish"], itemTags: [[{ text: "Polyglot", step: "race" }]] });
+    expect(none.languageChoices!.items).toEqual(["Polyglot: choose 2 languages"]);
+    const picked = mk(`race=zz_polyglot&pk=${pk({ "zz_polyglot#1": ["Elvish", "Dwarvish"] })}`);
+    // Dwarvish is already given, so that pick does not count.
+    expect(picked.languages!.items).toEqual(["Dwarvish", "Elvish"]);
+    expect(picked.languageChoices!.items).toEqual(["Polyglot: choose 2 languages"]);
+    const full = mk(`race=zz_polyglot&pk=${pk({ "zz_polyglot#1": ["Elvish", "Giant"] })}`);
+    expect(full.languages!.items).toEqual(["Dwarvish", "Elvish", "Giant"]);
+    expect(full.languageChoices!.items).toEqual([]);
+  });
+
+  it("lists a language once when a race and a background both give it, with both tags", () => {
+    const both = {
+      ...OPTIONS,
+      species: [{ summary: { id: "zz_polyglot", documentKey: "phb-2014", name: "Polyglot", parentSpecies: null }, facts: [{ kind: "language", name: "Dwarvish", source: src("Languages") }] }],
+      backgrounds: [{ summary: { id: "zz_scholar", documentKey: "phb-2014", name: "Scholar" }, facts: [{ kind: "language", name: "Dwarvish", source: src("Languages") }, { kind: "language", name: "Elvish", source: src("Languages") }] }],
+    } as unknown as BuilderOptionsResponse;
+    const m = buildSheetModel(deriveSelection(both, draft("race=zz_polyglot&background=zz_scholar")));
+    expect(m.languages!.items).toEqual(["Dwarvish", "Elvish"]);
+    expect(m.languages!.itemTags).toEqual([
+      [{ text: "Polyglot", step: "race" }, { text: "Scholar", step: "background" }],
+      [{ text: "Scholar", step: "background" }],
+    ]);
   });
 
   it("changes the right entries when a background is picked, and the totals follow the ability scores", () => {

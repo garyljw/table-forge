@@ -63,6 +63,17 @@ describe("background facts", () => {
       "2 artisan's tools or musical instruments of your choice — picked later",
     ]);
   });
+  it("shows picked languages instead of 'picked later', and what is still to pick", () => {
+    const f = [{ kind: "languageChoice" as const, count: 2, source: s("Languages") }];
+    expect(backgroundSheetLines(f, undefined, () => ["Dwarvish", "Elvish"]).languages).toEqual([
+      { text: "Dwarvish", from: "Languages", pending: false },
+      { text: "Elvish", from: "Languages", pending: false },
+    ]);
+    expect(backgroundSheetLines(f, undefined, () => ["Elvish"]).languages.map((l) => [l.text, l.pending])).toEqual([
+      ["Elvish", false],
+      ["1 of your choice — picked later", true],
+    ]);
+  });
   it("gives empty lines for no facts", () => {
     expect(backgroundSheetLines(null)).toEqual({ skills: [], tools: [], languages: [] });
   });

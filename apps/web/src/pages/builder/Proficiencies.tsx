@@ -4,19 +4,27 @@ import { NONE, type SheetEntry, type SheetModel, type SourceTag } from "../build
 import { Why } from "./Why.js";
 import { Prompt } from "./parts.js";
 import { STEP_CLASS } from "./StepBar.js";
+import type { StepId } from "../builderSteps.js";
 import { Tags, useExplain } from "./sheetView.js";
 
 /** One row: a proficiency marker (filled or hollow, with hidden text so colour is not the only cue), the name, the total, where it comes from, and the "Where from?" button. */
 function ProfRow({ entry }: { entry: SheetEntry }) {
   const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   const proficient = entry.proficient === true;
+  const expert = entry.expert === true;
   return (
     <li className={`prof-row${proficient ? " is-prof" : ""}${className ? ` ${className}` : ""}`} {...boxProps}>
-      <span className={`prof-dot${proficient ? " on" : ""}`} aria-hidden="true" />
+      <span className={`prof-dot${proficient ? " on" : ""}${expert ? " expert" : ""}`} aria-hidden="true" />
       <span className="prof-name">
         {entry.short ?? entry.label}
         {entry.sub && <span className="b-quiet"> ({entry.sub})</span>}
-        <span className="sr-only">, {proficient ? "proficient" : "not proficient"}</span>
+        {expert && (
+          <span className="prof-ex" aria-hidden="true">
+            {" "}
+            expertise
+          </span>
+        )}
+        <span className="sr-only">, {expert ? "proficient, expertise" : proficient ? "proficient" : "not proficient"}</span>
       </span>
       <span className="prof-total">{entry.text}</span>
       {view.was !== null && <span className="was">was {view.was}</span>}
@@ -44,7 +52,7 @@ function ProfBox({ title, entries, why, children }: { title: string; entries: Sh
       <div className="box-actions">
         <Why about={`about ${title.toLowerCase()}`}>
           <p>{why}</p>
-          <p className="b-quiet">A filled dot means proficient: the proficiency bonus is added to the modifier.</p>
+          <p className="b-quiet">A filled dot means proficient: the proficiency bonus is added to the modifier. A double ring means expertise: the bonus is added twice.</p>
         </Why>
       </div>
     </section>
@@ -60,26 +68,30 @@ export function SavesBox({ display }: { display: SheetModel }) {
   );
 }
 
-export function SkillsBox({ display }: { display: SheetModel }) {
+export function SkillsBox({ display, onOpenStep }: { display: SheetModel; onOpenStep?: (id: StepId) => void }) {
   // The model adds the skills A-Z, so their order is kept.
   const rows = Object.values(display).filter((e) => e.key.startsWith("skill."));
   const pending = display.skillChoices;
   return (
     <ProfBox title="Skills" entries={rows} why="A skill total is the modifier of its ability, plus your proficiency bonus when your background, race or class makes you proficient.">
-      {pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} />}
+      {pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} label="skills to choose" onOpenStep={onOpenStep} />}
     </ProfBox>
   );
 }
 
-function PendingChoices({ entry }: { entry: SheetEntry }) {
+/** The picks of step 5 still to make, each a button that opens the Skills and languages step. */
+export function PendingChoices({ entry, label, onOpenStep, inBox = false }: { entry: SheetEntry; label: string; onOpenStep?: (id: StepId) => void; inBox?: boolean }) {
   const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
+  // Inside a sheet box that explains itself on click, this note has no explanation of its own (the box's covers it).
   return (
-    <div className={`prof-pending${className ? ` ${className}` : ""}`} {...boxProps}>
+    <div className={`prof-pending${className && !inBox ? ` ${className}` : ""}`} {...(inBox ? {} : boxProps)}>
       <h3 className="b-step-title">Still to choose</h3>
       <ul>
         {(entry.items ?? []).map((t, i) => (
           <li key={i}>
-            {t} <span className="b-quiet">&mdash; picked in Skills and languages (coming next)</span>
+            <button type="button" className="b-link pending-open" onClick={() => onOpenStep?.("skills")}>
+              {t}
+            </button>
             {(entry.itemTags?.[i] ?? []).map((tag: SourceTag) => (
               <span key={`${tag.step}:${tag.text}`} className={`tag ${STEP_CLASS[tag.step]}`}>
                 {tag.text}
@@ -88,11 +100,13 @@ function PendingChoices({ entry }: { entry: SheetEntry }) {
           </li>
         ))}
       </ul>
-      {view.was !== null && <span className="was">was {view.was}</span>}
-      <button type="button" className="b-why-btn" aria-label="Where skills to choose come from" {...buttonProps}>
-        Where from?
-      </button>
-      {pop}
+      {!inBox && view.was !== null && <span className="was">was {view.was}</span>}
+      {!inBox && (
+        <button type="button" className="b-why-btn" aria-label={`Where ${label} come from`} {...buttonProps}>
+          Where from?
+        </button>
+      )}
+      {!inBox && pop}
     </div>
   );
 }
