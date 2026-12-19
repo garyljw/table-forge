@@ -1,3 +1,4 @@
+import { toolChoicePhrase } from "./tools.js";
 import type { BackgroundFact, SkillKey } from "@table-forge/shared";
 
 /** A background fact that states a rule (everything except the builder's own `tagline` and `goodFor` descriptions). */
@@ -47,19 +48,6 @@ export interface BackgroundSheetLines {
   languages: BackgroundLine[];
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-function toolChoiceText(count: number, category: "artisansTools" | "gamingSet" | "musicalInstrument"): string {
-  switch (category) {
-    case "artisansTools":
-      return plural(count, "type of artisan's tools", "types of artisan's tools");
-    case "gamingSet":
-      return plural(count, "gaming set", "gaming sets");
-    case "musicalInstrument":
-      return plural(count, "musical instrument", "musical instruments");
-  }
-}
-
 /** The sheet's Background lines, from recorded facts only. Taglines and "good for" lists are not lines. */
 export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
@@ -72,7 +60,10 @@ export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | u
         out.tools.push({ text: f.name, from: f.source.name, pending: false });
         break;
       case "toolChoice":
-        out.tools.push({ text: `${toolChoiceText(f.count, f.category)} of your choice — picked later`, from: f.source.name, pending: true });
+        out.tools.push({ text: `${toolChoicePhrase(f.count, f.categories)} of your choice — picked later`, from: f.source.name, pending: true });
+        break;
+      case "language":
+        out.languages.push({ text: f.name, from: f.source.name, pending: false });
         break;
       case "languageChoice":
         out.languages.push({ text: `${f.count} of your choice — picked later`, from: f.source.name, pending: true });

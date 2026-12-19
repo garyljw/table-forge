@@ -77,7 +77,7 @@ const OPTIONS = {
         { kind: "skillProficiency", skill: "sleightOfHand", source: src("Skill Proficiencies") },
         { kind: "skillProficiency", skill: "insight", source: src("Skill Proficiencies") },
         { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: src("Tool Proficiencies") },
-        { kind: "toolChoice", count: 1, category: "gamingSet", source: src("Tool Proficiencies") },
+        { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: src("Tool Proficiencies") },
         { kind: "languageChoice", count: 2, source: src("Languages") },
         { kind: "tagline", text: "A zz road wanderer." },
         { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] },

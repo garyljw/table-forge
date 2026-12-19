@@ -372,3 +372,17 @@ describe("free-choice increase picks", () => {
     expect(encodeChoicePicks([[], ["strength"]])).toBe(";strength");
   });
 });
+
+describe("tool choice wording", () => {
+  const src = { featureId: null, name: "Zorp Training" };
+  it("describes tool choices with the count written once", () => {
+    const two = describeSpeciesFact({ kind: "toolChoice", count: 2, categories: ["artisansTools", "musicalInstrument"], source: src });
+    expect(two).toBe("Choose 2 artisan's tools or musical instruments");
+    expect(describeSpeciesFact({ kind: "toolChoice", count: 1, categories: ["gamingSet"], source: src })).toBe("Choose 1 gaming set");
+  });
+  it("describes a choice from a named list", () => {
+    const options = [{ name: "Glowsmith's tools", itemId: null }, { name: "Zorp kit", itemId: null }, { name: "Brine set", itemId: null }];
+    expect(describeSpeciesFact({ kind: "toolChoiceFromList", count: 1, options, source: src })).toBe("Choose 1 of: Glowsmith's tools, Zorp kit or Brine set");
+    expect(describeSpeciesFact({ kind: "toolChoiceFromList", count: 2, options, source: src })).toBe("Choose 2 of: Glowsmith's tools, Zorp kit or Brine set");
+  });
+});

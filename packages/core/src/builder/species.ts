@@ -30,7 +30,7 @@ export function speciesAbilityIncreases(parentFacts: readonly SpeciesFact[] | un
       e.amount += f.amount;
       e.sources.push(f.source);
       fixed.set(f.ability, e);
-    } else {
+    } else if (f.kind === "abilityScoreChoice") {
       choices.push({ count: f.count, amount: f.amount, excludes: [...f.excludes], source: f.source });
     }
   }
