@@ -2391,7 +2391,7 @@ describe("skills and languages step", () => {
     renderAt("/builder?class=zz_shadow&race=zz_skyfolk&background=zz_wayfarer&abp=8,14,8,8,8,8");
     const panel = within(await openSkills());
     const group = panel.getByRole("group", { name: "Shadow: choose 2 for expertise" });
-    expect(names(group)).toEqual(["Insight", "Sleight of Hand", "Stealth", "Thieves' tools"]);
+    expect(names(group)).toEqual(["Sleight of Hand", "Stealth", "Insight", "Thieves' tools"]);
     // Dexterity 14 is +2, plus +2 proficiency, doubled to +6.
     expect(opt(group, "Stealth").textContent).toContain("+4 → +6");
     fireEvent.click(opt(group, "Stealth"));

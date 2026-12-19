@@ -112,7 +112,7 @@ function knownProficiencies(i: PickInput): { skills: Set<string>; tools: Set<str
 }
 
 /**
- * The buttons of one choice. Skills and languages the character already has stay in the list, marked as taken. Expertise lists only
+ * The buttons of one choice, best total first then by name, with taken ones last (languages keep their list order). Skills and languages the character already has stay in the list, marked as taken. Expertise lists only
  * what the character is proficient in. A stored pick that is not offered any more (flagged) is still listed, so it can be seen and removed.
  */
 export function pickOptions(i: PickInput, c: BuilderChoice): PickOption[] {
@@ -122,6 +122,8 @@ export function pickOptions(i: PickInput, c: BuilderChoice): PickOption[] {
   const known = c.kind === "expertise" ? knownProficiencies(i) : null;
   const values = [...c.options, ...picks.filter((p) => !c.options.includes(p))];
   const out: PickOption[] = [];
+  /** What each skill option would give, as a number, for ordering. */
+  const worth = new Map<string, number>();
   for (const value of values) {
     const offered = c.options.includes(value);
     const takenBy = taken.get(norm(value));
@@ -143,6 +145,7 @@ export function pickOptions(i: PickInput, c: BuilderChoice): PickOption[] {
     }
     if (c.kind === "expertise" && !picks.includes(value) && !known?.skills.has(norm(value))) continue;
     const mod = i.mods?.[ability];
+    if (mod !== undefined) worth.set(value, mod + bonus + (c.kind === "expertise" || c.expertise ? bonus : 0));
     let total: string | undefined;
     if (mod !== undefined) {
       if (c.kind === "expertise") total = `${formatModifier(mod + bonus)} → ${formatModifier(mod + 2 * bonus)}`;
@@ -150,7 +153,16 @@ export function pickOptions(i: PickInput, c: BuilderChoice): PickOption[] {
     }
     out.push({ value, label: skillName(skill), sub: abilityName(ability), ...(total ? { total } : {}), ...(takenBy ? { takenBy } : {}) });
   }
-  return out;
+  if (c.kind === "language") return out;
+  // Best total first, then by name; what the character already has goes after everything pickable. Stored picks that are not
+  // options (flagged) stay at the end, as listed.
+  const rank = (o: PickOption) => [o.takenBy !== undefined ? 1 : 0, worth.has(o.value) ? 0 : 1, -(worth.get(o.value) ?? 0)] as const;
+  const sorted = out.filter((o) => c.options.includes(o.value)).sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2] || a.label.localeCompare(b.label);
+  });
+  return [...sorted, ...out.filter((o) => !c.options.includes(o.value))];
 }
 
 /** A sentence for a flagged pick, naming who now gives it when that is why. */
