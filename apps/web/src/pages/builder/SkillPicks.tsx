@@ -3,6 +3,8 @@ import type { BuilderChoice } from "@table-forge/core";
 import { choiceTitle, pickOptions, problemText, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
+import { SKILL_HINTS } from "./skillHints.js";
+import { useHint } from "./Hint.js";
 
 /**
  * The Skills and languages step: one group of buttons per choice (skills, expertise, languages), each headed with a tag naming where
@@ -36,44 +38,19 @@ function PickGroup({ input, choice: c, onChange, onPreview }: { input: PickInput
   const options = pickOptions(input, c);
   const standard = options.filter((o) => !o.exotic);
   const exotic = options.filter((o) => o.exotic);
-  const button = (o: PickOption) => {
-    const on = picks.includes(o.value);
-    const taken = o.takenBy !== undefined;
-    const next = after(o.value, taken);
-    const disabled = !on && (taken || (full && c.count > 1));
-    return (
-      <button
-        key={o.value}
-        type="button"
-        className={`b-btn tool-btn pick-btn${bad.has(o.value) ? " is-bad" : ""}${taken ? " is-taken" : ""}`}
-        aria-pressed={on}
-        disabled={disabled}
-        onClick={() => {
-          if (next) onChange(next);
-          onPreview?.(null);
-        }}
-        onMouseEnter={() => next && onPreview?.(next)}
-        onMouseLeave={() => onPreview?.(null)}
-        onFocus={() => next && onPreview?.(next)}
-        onBlur={() => onPreview?.(null)}
-      >
-        <span className="pick-line">
-          <span className="pick-name">{o.label}</span>
-          {o.total && <span className="pick-total">{o.total}</span>}
-        </span>
-        <span className="pick-sub">
-          {taken ? (
-            <>
-              Have {"·"} {o.takenBy}
-              {o.sub && <span className="sr-only">, {o.sub}</span>}
-            </>
-          ) : (
-            (o.sub ?? (o.exotic ? "Exotic" : "Standard"))
-          )}
-        </span>
-      </button>
-    );
-  };
+  const button = (o: PickOption) => (
+    <PickButton
+      key={o.value}
+      o={o}
+      c={c}
+      picks={picks}
+      full={full}
+      bad={bad.has(o.value)}
+      next={after(o.value, o.takenBy !== undefined)}
+      onChange={onChange}
+      onPreview={onPreview}
+    />
+  );
   return (
     <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[c.ownerRole]]}`} role="group" aria-labelledby={headId}>
       <div className="pick-head">
@@ -99,5 +76,80 @@ function PickGroup({ input, choice: c, onChange, onPreview }: { input: PickInput
         </ul>
       )}
     </div>
+  );
+}
+
+/** One option button. Skills also show a beginner hint on hover or focus; the sheet preview still follows hover and focus. */
+function PickButton({
+  o,
+  c,
+  picks,
+  full,
+  bad,
+  next,
+  onChange,
+  onPreview,
+}: {
+  o: PickOption;
+  c: BuilderChoice;
+  picks: string[];
+  full: boolean;
+  bad: boolean;
+  next: string[] | null;
+  onChange: (picks: string[]) => void;
+  onPreview?: (picks: string[] | null) => void;
+}) {
+  const on = picks.includes(o.value);
+  const taken = o.takenBy !== undefined;
+  const disabled = !on && (taken || (full && c.count > 1));
+  // A disabled option never previews: only its hint shows.
+  const preview = disabled ? null : next;
+  const isSkill = c.kind !== "language" && Object.hasOwn(SKILL_HINTS, o.value);
+  const hint = useHint(o.label, isSkill ? SKILL_HINTS[o.value as keyof typeof SKILL_HINTS] : undefined);
+  return (
+    <>
+      <button
+        ref={hint.ref}
+        type="button"
+        className={`b-btn tool-btn pick-btn${bad ? " is-bad" : ""}${taken ? " is-taken" : ""}`}
+        aria-pressed={on}
+        aria-describedby={hint.props["aria-describedby"]}
+        aria-disabled={disabled || undefined}
+        onClick={() => {
+          if (disabled) return;
+          if (next) onChange(next);
+          onPreview?.(null);
+        }}
+        onPointerEnter={hint.props.onPointerEnter}
+        onPointerLeave={hint.props.onPointerLeave}
+        onPointerDown={hint.props.onPointerDown}
+        onMouseEnter={() => preview && onPreview?.(preview)}
+        onMouseLeave={() => onPreview?.(null)}
+        onFocus={(ev) => {
+          hint.props.onFocus?.(ev);
+          if (preview) onPreview?.(preview);
+        }}
+        onBlur={() => {
+          hint.props.onBlur?.();
+          onPreview?.(null);
+        }}
+      >
+        <span className="pick-line">
+          <span className="pick-name">{o.label}</span>
+          {o.total && <span className="pick-total">{o.total}</span>}
+        </span>
+        <span className="pick-sub">
+          {taken ? (
+            <>
+              Have {"·"} {o.takenBy}
+              {o.sub && <span className="sr-only">, {o.sub}</span>}
+            </>
+          ) : (
+            (o.sub ?? (o.exotic ? "Exotic" : "Standard"))
+          )}
+        </span>
+      </button>
+      {hint.tip}
+    </>
   );
 }

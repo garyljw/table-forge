@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useCallback, useId } from "react";
 import { ABILITY_ORDER } from "@table-forge/core";
 import { NONE, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
 import { Why } from "./Why.js";
@@ -6,14 +6,39 @@ import { Prompt } from "./parts.js";
 import { STEP_CLASS } from "./StepBar.js";
 import type { StepId } from "../builderSteps.js";
 import { Tags, useExplain } from "./sheetView.js";
+import { hintForKey } from "./skillHints.js";
+import { useHint } from "./Hint.js";
 
 /** One row: a proficiency marker (filled or hollow, with hidden text so colour is not the only cue), the name, the total, where it comes from, and the "Where from?" button. */
 function ProfRow({ entry }: { entry: SheetEntry }) {
   const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
+  const hintInfo = hintForKey(entry.key);
+  const hint = useHint(entry.short ?? entry.label, hintInfo?.text);
+  const hostRef = boxProps.ref as unknown;
+  const hintRef = hint.ref;
+  const setRef = useCallback(
+    (n: HTMLElement | null) => {
+      if (typeof hostRef === "function") hostRef(n);
+      else if (hostRef && typeof hostRef === "object") (hostRef as { current: HTMLElement | null }).current = n;
+      hintRef(n);
+    },
+    [hostRef, hintRef],
+  );
+  // Every handler the box and the hint both define runs, box first.
+  const box: Record<string, unknown> = { ...boxProps };
+  delete box.ref;
+  const both = <T extends unknown[]>(a?: (...args: T) => void, b?: (...args: T) => void) => (a && b ? (...args: T) => (a(...args), b(...args)) : (a ?? b));
+  const merged: Record<string, unknown> = { ...box, ...hint.props };
+  for (const k of Object.keys(box)) {
+    const x = box[k], y = (hint.props as Record<string, unknown>)[k];
+    if (typeof x === "function" && typeof y === "function") merged[k] = both(x as (...a: unknown[]) => void, y as (...a: unknown[]) => void);
+  }
   const proficient = entry.proficient === true;
   const expert = entry.expert === true;
   return (
-    <li className={`prof-row${proficient ? " is-prof" : ""}${className ? ` ${className}` : ""}`} {...boxProps}>
+    <li className={`prof-row${proficient ? " is-prof" : ""}${className ? ` ${className}` : ""}`} {...merged}
+      ref={setRef}
+    >
       <span className={`prof-dot${proficient ? " on" : ""}${expert ? " expert" : ""}`} aria-hidden="true" />
       <span className="prof-name">
         {entry.short ?? entry.label}
@@ -29,10 +54,11 @@ function ProfRow({ entry }: { entry: SheetEntry }) {
       <span className="prof-total">{entry.text}</span>
       {view.was !== null && <span className="was">was {view.was}</span>}
       <Tags entry={entry} isNew={view.isNewTag} />
-      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} comes from`} {...buttonProps}>
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} comes from`} aria-describedby={hint.props["aria-describedby"]} {...buttonProps}>
         Where from?
       </button>
       {pop}
+      {hint.tip}
     </li>
   );
 }

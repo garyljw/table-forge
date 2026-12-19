@@ -2326,13 +2326,13 @@ describe("skills and languages step", () => {
     const panel = within(await openSkills());
     const dup = panel.getByRole("group", { name: DUP });
     const insight = opt(dup, "Insight");
-    expect(insight.disabled).toBe(true);
+    expect(insight.getAttribute("aria-disabled")).toBe("true");
     expect(insight.textContent).toContain("Have · Wayfarer and Keenfolk");
-    expect(opt(dup, "Athletics").disabled).toBe(false);
+    expect(opt(dup, "Athletics").getAttribute("aria-disabled")).not.toBe("true");
     const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
-    expect(opt(lang, "Dwarvish").disabled).toBe(true);
+    expect(opt(lang, "Dwarvish").getAttribute("aria-disabled")).toBe("true");
     expect(opt(lang, "Dwarvish").textContent).toContain("Have · Keenfolk");
-    expect(opt(lang, "Common").disabled).toBe(false);
+    expect(opt(lang, "Common").getAttribute("aria-disabled")).not.toBe("true");
     // Standard languages first, then the exotic ones under their own heading.
     expect(names(lang).slice(0, 8)).toEqual(["Common", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"]);
     expect(within(lang).getByRole("heading", { name: "Exotic — ask your DM" })).toBeTruthy();
@@ -2340,7 +2340,7 @@ describe("skills and languages step", () => {
     // A skill taken by a pick in another choice is taken here too.
     fireEvent.click(opt(dup, "Athletics"));
     const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
-    expect(opt(brawler, "Athletics").disabled).toBe(true);
+    expect(opt(brawler, "Athletics").getAttribute("aria-disabled")).toBe("true");
     expect(opt(brawler, "Athletics").textContent).toContain("Have · Wayfarer");
   });
 
@@ -2360,7 +2360,7 @@ describe("skills and languages step", () => {
     expect(stepBtn("Skills and languages").textContent).not.toContain("Done");
     // At most the count: the third option is now disabled, and clicking a pressed one puts it back.
     fireEvent.click(opt(brawler, "History"));
-    expect(opt(brawler, "Nature").disabled).toBe(true);
+    expect(opt(brawler, "Nature").getAttribute("aria-disabled")).toBe("true");
     expect(summary("Skills and languages")).toBe("All picked");
     expect(stepBtn("Skills and languages").textContent).toContain("Done");
     fireEvent.click(opt(brawler, "History"));
@@ -2422,14 +2422,14 @@ describe("skills and languages step", () => {
     const group = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
     expect(within(group).getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
     expect(opt(group, "Athletics").getAttribute("aria-pressed")).toBe("true");
-    expect(opt(group, "Athletics").disabled).toBe(false);
+    expect(opt(group, "Athletics").getAttribute("aria-disabled")).not.toBe("true");
     expect(stored().pk).toContain("athletics");
     expect(stepBtn("Skills and languages").textContent).not.toContain("Done");
     // Only the valid pick counts.
     expect(summary("Skills and languages")).toBe("1 of 2 picked");
     fireEvent.click(opt(group, "Athletics"));
     expect(within(group).queryByRole("alert")).toBeNull();
-    expect(opt(group, "Athletics").disabled).toBe(true);
+    expect(opt(group, "Athletics").getAttribute("aria-disabled")).toBe("true");
     expect(stored().pk).not.toContain("athletics");
   });
 
@@ -2508,6 +2508,167 @@ describe("skills and languages step", () => {
       expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
       expect(opt(group, "Athletics").getAttribute("aria-pressed")).toBe("true");
       expect(stored().pk).toContain("athletics");
+    });
+  });
+
+  describe("beginner hints", () => {
+    const tip = () => document.querySelector('[role="tooltip"]');
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    let focusSpy: { mockRestore: () => void } | undefined;
+    afterEach(() => {
+      vi.useRealTimers();
+      focusSpy?.mockRestore();
+      focusSpy = undefined;
+    });
+    // jsdom cannot tell keyboard focus from other focus, so say every focus is the keyboard's.
+    const keyboardFocus = () => {
+      const real = Element.prototype.matches;
+      focusSpy = vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, q: string) {
+        return q === ":focus-visible" ? true : real.call(this, q);
+      });
+    };
+
+    it("shows after the pointer rests on a skill row, with the right text, and hides on leave", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(100);
+      expect(tip()).toBeNull();
+      wait(250);
+      expect(tip()!.textContent).toContain("Sneaking past guards or hiding without being noticed.");
+      expect(tip()!.textContent).toContain("Stealth");
+      expect(row.getAttribute("aria-describedby")).toBe(tip()!.id);
+      fireEvent.pointerLeave(row, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      expect(row.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("shows on keyboard focus of a saving throw row and Escape hides it", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      keyboardFocus();
+      const row = rowOf("Saving throws", "Dexterity");
+      act(() => within(row).getByRole("button", { name: /Where/ }).focus());
+      expect(tip()!.textContent).toContain("Diving out of the way of a fireball, a trap or a falling rock.");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(tip()).toBeNull();
+    });
+
+    it("stands down while a Where from? pop-up is open, and the pop-up leads with the hint", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).not.toBeNull();
+      fireEvent.click(within(row).getByRole("button", { name: /Where/ }));
+      expect(tip()).toBeNull();
+      const pop = document.querySelector(".explain-pop")!;
+      expect(pop.firstElementChild!.textContent).toBe("Sneaking past guards or hiding without being noticed.");
+      // With a pop-up open a resting pointer shows nothing.
+      const other = rowOf("Skills", "Arcana");
+      fireEvent.pointerEnter(other, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).toBeNull();
+    });
+
+    it("a skill pick button shows its hint on hover and focus and still previews the sheet", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+      const btn = opt(brawler, "Athletics");
+      keyboardFocus();
+      vi.useFakeTimers();
+      fireEvent.mouseEnter(btn);
+      fireEvent.pointerEnter(btn, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()!.textContent).toContain("Raw muscle");
+      expect(btn.getAttribute("aria-describedby")).toBe(tip()!.id);
+      expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
+      fireEvent.mouseLeave(btn);
+      fireEvent.pointerLeave(btn, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      act(() => btn.focus());
+      expect(tip()!.textContent).toContain("Raw muscle");
+      act(() => btn.blur());
+      expect(tip()).toBeNull();
+      // Languages have no hint.
+      const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
+      act(() => opt(lang, "Common").focus());
+      expect(tip()).toBeNull();
+    });
+
+    it("a mouse press does not show or keep the hint, and focus that is not from the keyboard shows nothing", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).not.toBeNull();
+      fireEvent.pointerDown(row, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      // Focus the browser does not call keyboard focus (a tap, a mouse click) shows nothing.
+      const btn = within(row).getByRole("button", { name: /Where/ });
+      fireEvent.focus(btn);
+      expect(tip()).toBeNull();
+    });
+
+    it("does not appear just because a pop-up closed while the pointer rested on a row", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.click(within(rowOf("Skills", "Arcana")).getByRole("button", { name: /Where/ }));
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).toBeNull();
+      act(() => closeAllPopups());
+      wait(400);
+      expect(tip()).toBeNull();
+    });
+
+    it("hovering or focusing a disabled option leaves the sheet unchanged", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+      fireEvent.click(opt(brawler, "Athletics"));
+      fireEvent.click(opt(brawler, "History"));
+      const nature = opt(brawler, "Nature");
+      expect(nature.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.mouseEnter(nature);
+      expect(document.querySelector(".prof-row.is-preview")).toBeNull();
+      const dup = panel.getByRole("group", { name: DUP });
+      fireEvent.mouseEnter(opt(dup, "Insight"));
+      act(() => opt(dup, "Insight").focus());
+      expect(document.querySelector(".prof-row.is-preview")).toBeNull();
+    });
+
+    it("a click on the row still opens its pop-up alongside the hint handlers", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      fireEvent.click(within(row).getByText("Stealth", { selector: ".prof-name" }));
+      expect(document.querySelector(".explain-pop")).not.toBeNull();
+    });
+
+    it("taken and full options still show the hint but cannot be picked", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const dup = panel.getByRole("group", { name: DUP });
+      const insight = opt(dup, "Insight");
+      expect(insight.getAttribute("aria-disabled")).toBe("true");
+      vi.useFakeTimers();
+      fireEvent.pointerEnter(insight, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()!.textContent).toContain("Reading people");
+      fireEvent.click(insight);
+      expect(insight.getAttribute("aria-pressed")).toBe("false");
+      expect(within(dup).getByText("0 of 1 picked")).toBeTruthy();
     });
   });
 });
