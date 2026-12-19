@@ -244,6 +244,17 @@ describe("character builder", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("puts Saving throws before the Hit die box, with About this character at the bottom", async () => {
+    renderAt("/builder?name=Ada");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "Mystic" })).toBeNull());
+    const saves = sheet().getByRole("region", { name: "Saving throws" });
+    const hit = sheet().getByRole("region", { name: "Hit die" });
+    expect(saves.compareDocumentPosition(hit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hit.closest(".sheet-about")).not.toBeNull();
+  });
+
   it("picking a class closes the selector and fills the Class box and the sheet", async () => {
     renderAt("/builder?name=Ada");
     await openPick("Class");

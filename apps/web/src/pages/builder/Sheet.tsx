@@ -96,18 +96,25 @@ export function SheetBody({
 
   return (
     <>
-      {taglines.length > 0 && (
-        <div className="sheet-taglines">
-          {taglines.map((t) => (
-            <div key={t.role} className="sheet-tagline-group">
-              {t.text !== null && <p className="sheet-tagline">{t.text}</p>}
-              {t.goodFor && <p className="sheet-tagline sheet-goodfor">Good for: {joinList(t.goodFor, "and")}</p>}
-            </div>
-          ))}
-        </div>
-      )}
       <div className="sheet-body">
         {part === "all" && abilityArea}
+        <div className="sheet-profs">
+          <SavesBox display={display} />
+          <SkillsBox display={display} />
+        </div>
+      </div>
+      <section className="sheet-about" aria-labelledby="sheet-about-title">
+        <h3 id="sheet-about-title" className="sheet-about-title">About this character</h3>
+        {taglines.length > 0 && (
+          <div className="sheet-taglines">
+            {taglines.map((t) => (
+              <div key={t.role} className="sheet-tagline-group">
+                {t.text !== null && <p className="sheet-tagline">{t.text}</p>}
+                {t.goodFor && <p className="sheet-tagline sheet-goodfor">Good for: {joinList(t.goodFor, "and")}</p>}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="sheet-boxes">
           <Box title="Hit die" entry={display.hitDie} why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
             {shown("hitDie") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>)}
@@ -195,11 +202,7 @@ export function SheetBody({
           )}
           <BackgroundBox background={background} display={display} />
         </div>
-        <div className="sheet-profs">
-          <SavesBox display={display} />
-          <SkillsBox display={display} />
-        </div>
-      </div>
+      </section>
     </>
   );
 }

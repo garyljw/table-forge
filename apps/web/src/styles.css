@@ -322,7 +322,9 @@ thead th { background: var(--tag-bg); }
 .ab-step { min-width: 44px; padding: 0; font-size: 1.2rem; }
 .ab-step:disabled { opacity: 0.4; cursor: not-allowed; }
 .ab-select, .ab-input { min-height: 44px; max-width: 100%; width: 100%; box-sizing: border-box; font: inherit; text-align: center; }
-.sheet-boxes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sheet-about { margin-top: 18px; padding-top: 12px; border-top: 2px solid var(--parchment-border); }
+.sheet-about-title { margin: 0 0 4px; font-size: 1rem; color: var(--rule); }
+.sheet-boxes { display: grid; gap: 10px; align-items: start; margin-top: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .sheet-box { padding: 8px 12px 6px; background: var(--surface); border: 1px solid var(--parchment-border); border-radius: 8px; min-width: 0; }
 .sheet-box h2 { margin: 0 0 2px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--rule); }
 .sheet-value { font-size: 1.05rem; overflow-wrap: anywhere; }
