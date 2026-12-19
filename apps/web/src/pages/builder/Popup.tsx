@@ -18,6 +18,10 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+/** Whether any pop-up is open, and a subscription to that (the hover hints stand down while one is). */
+export const anyPopupOpen = () => openId !== null;
+export const subscribePopups = subscribe;
+
 /** Closes whichever pop-up is open (used when the open step changes). */
 export function closeAllPopups() {
   setOpenId(null);

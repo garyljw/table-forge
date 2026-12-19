@@ -10,9 +10,9 @@ const facts: BackgroundFact[] = [
   { kind: "skillProficiency", skill: "sleightOfHand", source: s("Skill Proficiencies") },
   { kind: "skillProficiency", skill: "insight", source: s("Skill Proficiencies") },
   { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: s("Tool Proficiencies") },
-  { kind: "toolChoice", count: 1, category: "gamingSet", source: s("Tool Proficiencies") },
-  { kind: "toolChoice", count: 2, category: "artisansTools", source: s("Tool Proficiencies") },
-  { kind: "toolChoice", count: 1, category: "musicalInstrument", source: s("Tool Proficiencies") },
+  { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: s("Tool Proficiencies") },
+  { kind: "toolChoice", count: 2, categories: ["artisansTools"], source: s("Tool Proficiencies") },
+  { kind: "toolChoice", count: 1, categories: ["musicalInstrument"], source: s("Tool Proficiencies") },
   { kind: "languageChoice", count: 2, source: s("Languages") },
 ];
 
@@ -50,6 +50,29 @@ describe("background facts", () => {
     ]);
     expect(lines.tools.map((l) => l.pending)).toEqual([false, true, true, true]);
     expect(lines.languages).toEqual([{ text: "2 of your choice — picked later", from: "Languages", pending: true }]);
+  });
+  it("shows fixed languages, and several tool categories with the count written once", () => {
+    const lines = backgroundSheetLines([
+      { kind: "language", name: "Zorpish", source: s("Languages") },
+      { kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], source: s("Tool Proficiencies") },
+      { kind: "toolChoice", count: 2, categories: ["artisansTools", "musicalInstrument"], source: s("Tool Proficiencies") },
+    ]);
+    expect(lines.languages).toEqual([{ text: "Zorpish", from: "Languages", pending: false }]);
+    expect(lines.tools.map((l) => l.text)).toEqual([
+      "1 artisan's tool or musical instrument of your choice — picked later",
+      "2 artisan's tools or musical instruments of your choice — picked later",
+    ]);
+  });
+  it("shows picked languages instead of 'picked later', and what is still to pick", () => {
+    const f = [{ kind: "languageChoice" as const, count: 2, source: s("Languages") }];
+    expect(backgroundSheetLines(f, undefined, () => ["Dwarvish", "Elvish"]).languages).toEqual([
+      { text: "Dwarvish", from: "Languages", pending: false },
+      { text: "Elvish", from: "Languages", pending: false },
+    ]);
+    expect(backgroundSheetLines(f, undefined, () => ["Elvish"]).languages.map((l) => [l.text, l.pending])).toEqual([
+      ["Elvish", false],
+      ["1 of your choice — picked later", true],
+    ]);
   });
   it("gives empty lines for no facts", () => {
     expect(backgroundSheetLines(null)).toEqual({ skills: [], tools: [], languages: [] });

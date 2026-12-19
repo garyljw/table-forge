@@ -1,3 +1,4 @@
+import { toolChoicePhrase } from "./tools.js";
 import type { BackgroundFact, SkillKey } from "@table-forge/shared";
 
 /** A background fact that states a rule (everything except the builder's own `tagline` and `goodFor` descriptions). */
@@ -47,23 +48,15 @@ export interface BackgroundSheetLines {
   languages: BackgroundLine[];
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-function toolChoiceText(count: number, category: "artisansTools" | "gamingSet" | "musicalInstrument"): string {
-  switch (category) {
-    case "artisansTools":
-      return plural(count, "type of artisan's tools", "types of artisan's tools");
-    case "gamingSet":
-      return plural(count, "gaming set", "gaming sets");
-    case "musicalInstrument":
-      return plural(count, "musical instrument", "musical instruments");
-  }
-}
-
 /** The sheet's Background lines, from recorded facts only. Taglines and "good for" lists are not lines. */
-export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined): BackgroundSheetLines {
+export function backgroundSheetLines(
+  facts: readonly BackgroundFact[] | null | undefined,
+  toolPicks?: (factIndex: number) => readonly string[],
+  languagePicks?: (factIndex: number) => readonly string[],
+): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
-  for (const f of backgroundRuleFacts(facts)) {
+  (facts ?? []).forEach((f, index) => {
+    if (f.kind === "tagline" || f.kind === "goodFor") return;
     switch (f.kind) {
       case "skillProficiency":
         out.skills.push({ text: skillName(f.skill), from: f.source.name, pending: false });
@@ -71,13 +64,26 @@ export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | u
       case "toolProficiency":
         out.tools.push({ text: f.name, from: f.source.name, pending: false });
         break;
-      case "toolChoice":
-        out.tools.push({ text: `${toolChoiceText(f.count, f.category)} of your choice — picked later`, from: f.source.name, pending: true });
+      case "toolChoice": {
+        // The player's picks (when the caller has them) replace the "picked later" line; fewer picks than the choice allows leave a line for the rest.
+        const picked = toolPicks?.(index) ?? [];
+        for (const name of picked) out.tools.push({ text: name, from: f.source.name, pending: false });
+        const left = f.count - picked.length;
+        if (left > 0) out.tools.push({ text: `${toolChoicePhrase(left, f.categories)} of your choice — picked later`, from: f.source.name, pending: true });
         break;
-      case "languageChoice":
-        out.languages.push({ text: `${f.count} of your choice — picked later`, from: f.source.name, pending: true });
+      }
+      case "language":
+        out.languages.push({ text: f.name, from: f.source.name, pending: false });
         break;
+      case "languageChoice": {
+        // Like tools: picked names replace the "picked later" line, and any still to pick keep one.
+        const picked = languagePicks?.(index) ?? [];
+        for (const name of picked) out.languages.push({ text: name, from: f.source.name, pending: false });
+        const left = f.count - picked.length;
+        if (left > 0) out.languages.push({ text: `${left} of your choice — picked later`, from: f.source.name, pending: true });
+        break;
+      }
     }
-  }
+  });
   return out;
 }

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { diffSheets, NONE, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
 import { Popup, usePopup } from "./Popup.js";
 import { STEP_CLASS } from "./StepBar.js";
+import { hintForKey } from "./skillHints.js";
 
 /** What the sheet needs to show a preview, a glow and an explanation: the committed sheet to compare against, and the interaction state. */
 export interface SheetView {
@@ -52,8 +53,11 @@ export function useExplain(entry: SheetEntry | undefined) {
   const popup = usePopup<HTMLButtonElement>();
   const className = [view.className, popup.open ? "is-explained" : ""].filter(Boolean).join(" ");
   const text = entry ? (v.committed?.[entry.key]?.explain ?? entry.explain) : "";
+  // Skills and saving throws lead with their beginner hint (phones have no hover).
+  const hint = entry ? hintForKey(entry.key) : undefined;
   const pop: ReactNode = entry ? (
     <Popup popup={popup} label={`Where ${entry.label.toLowerCase()} comes from`} className="explain-pop">
+      {hint && <p className="ab-pop-text ab-pop-hint">{hint.text}</p>}
       <p className="ab-pop-text">{text}</p>
     </Popup>
   ) : null;

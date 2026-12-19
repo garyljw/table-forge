@@ -151,8 +151,10 @@ describe("BackgroundFact", () => {
     { kind: "skillProficiency", skill: "sleightOfHand", source: bsrc },
     { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: bsrc },
     { kind: "toolProficiency", name: "Glowsmith's tools", itemId: "zz_glowsmith-tools", source: bsrc },
-    { kind: "toolChoice", count: 1, category: "gamingSet", source: bsrc },
+    { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: bsrc },
+    { kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], source: bsrc },
     { kind: "languageChoice", count: 2, source: bsrc },
+    { kind: "language", name: "Zorpish", source: bsrc },
     { kind: "tagline", text: "A zz wanderer of the glow roads." },
   ];
   it.each(good)("accepts $kind", (fact) => {
@@ -164,10 +166,13 @@ describe("BackgroundFact", () => {
     { kind: "toolProficiency", name: "", itemId: null, source: bsrc },
     { kind: "toolProficiency", name: "x".repeat(81), itemId: null, source: bsrc },
     { kind: "toolProficiency", name: "Tools", source: bsrc },
-    { kind: "toolChoice", count: 0, category: "gamingSet", source: bsrc },
-    { kind: "toolChoice", count: 5, category: "gamingSet", source: bsrc },
-    { kind: "toolChoice", count: 1.5, category: "gamingSet", source: bsrc },
-    { kind: "toolChoice", count: 1, category: "weapons", source: bsrc },
+    { kind: "toolChoice", count: 0, categories: ["gamingSet"], source: bsrc },
+    { kind: "toolChoice", count: 5, categories: ["gamingSet"], source: bsrc },
+    { kind: "toolChoice", count: 1.5, categories: ["gamingSet"], source: bsrc },
+    { kind: "toolChoice", count: 1, categories: ["weapons"], source: bsrc },
+    { kind: "toolChoice", count: 1, categories: [], source: bsrc },
+    { kind: "toolChoice", count: 1, category: "gamingSet", source: bsrc },
+    { kind: "language", name: "", source: bsrc },
     { kind: "languageChoice", count: 0, source: bsrc },
     { kind: "languageChoice", count: 5, source: bsrc },
     { kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: bsrc },
@@ -184,5 +189,67 @@ describe("BackgroundFact", () => {
     const summary = { id: "zz_wanderer", documentKey: "zz-doc", name: "Wanderer" };
     expect(BuilderOptionsResponse.safeParse({ classes: [], species: [], backgrounds: [{ summary, facts: null }, { summary, facts: good }] }).success).toBe(true);
     expect(BuilderOptionsResponse.safeParse({ classes: [], species: [] }).success).toBe(false);
+  });
+});
+
+describe("skill, tool and language facts", () => {
+  const cs = { level: 1, source: { featureId: null, name: "Proficiencies" } };
+  const ss = { featureId: null, name: "Zorp Training" };
+  const classGood = [
+    { kind: "savingThrowProficiency", ability: "strength", ...cs },
+    { kind: "skillProficiency", skill: "perception", ...cs },
+    { kind: "skillChoice", count: 2, from: ["arcana", "history", "nature"], expertise: true, ...cs },
+    { kind: "skillChoice", count: 3, from: "any", expertise: false, ...cs },
+    { kind: "expertiseChoice", count: 2, includeThievesTools: true, ...cs },
+    { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, ...cs },
+    { kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], ...cs },
+    { kind: "language", name: "Zorpish", ...cs },
+    { kind: "languageChoice", count: 1, ...cs },
+  ];
+  const speciesGood = [
+    { kind: "skillProficiency", skill: "stealth", source: ss },
+    { kind: "skillChoice", count: 1, from: ["stealth", "survival"], expertise: false, source: ss },
+    { kind: "toolProficiency", name: "Zorp kit", itemId: "zz_zorp-kit", source: ss },
+    { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: ss },
+    {
+      kind: "toolChoiceFromList",
+      count: 1,
+      options: [
+        { name: "Glowsmith's tools", itemId: null },
+        { name: "Zorp kit", itemId: null },
+        { name: "Brine set", itemId: null },
+      ],
+      source: ss,
+    },
+    { kind: "language", name: "Zorpish", source: ss },
+    { kind: "languageChoice", count: 1, source: ss },
+  ];
+  it.each(classGood)("class accepts $kind", (f) => expect(ClassFact.safeParse(f).success).toBe(true));
+  it.each(speciesGood)("species accepts $kind", (f) => expect(SpeciesFact.safeParse(f).success).toBe(true));
+  it.each([
+    { kind: "skillChoice", count: 2, from: [], expertise: false, ...cs },
+    { kind: "skillChoice", count: 2, from: ["arcana"], expertise: false, ...cs },
+    { kind: "skillChoice", count: 0, from: "any", expertise: false, ...cs },
+    { kind: "skillChoice", count: 2, from: ["arcana", "luck"], expertise: false, ...cs },
+    { kind: "skillChoice", count: 2, from: "any", ...cs },
+    { kind: "toolChoice", count: 1, categories: [], ...cs },
+    { kind: "language", name: "", ...cs },
+    { kind: "expertiseChoice", count: 5, includeThievesTools: false, ...cs },
+    { kind: "languageChoice", count: 0, ...cs },
+    { kind: "savingThrowProficiency", ability: "strength", source: cs.source },
+    { kind: "skillProficiency", skill: "perception", level: 1 },
+  ])("class rejects %j", (f) => expect(ClassFact.safeParse(f).success).toBe(false));
+  it.each([
+    { kind: "toolChoiceFromList", count: 1, options: [{ name: "Zorp kit", itemId: null }], source: ss },
+    { kind: "skillChoice", count: 2, from: [], expertise: false, source: ss },
+    { kind: "toolChoice", count: 1, categories: [], source: ss },
+    { kind: "language", name: "", source: ss },
+    { kind: "savingThrowProficiency", ability: "strength", ...cs },
+    { kind: "expertiseChoice", count: 1, includeThievesTools: false, source: ss },
+  ])("species rejects %j", (f) => expect(SpeciesFact.safeParse(f).success).toBe(false));
+  it("rejects a class-only kind in a species list", () => {
+    const rf = { table: "species", recordId: "zz_glow-folk", documentKey: "zz-doc", facts: [{ kind: "savingThrowProficiency", ability: "strength", source: ss }] };
+    expect(RecordFacts.safeParse(rf).success).toBe(false);
+    expect(RecordFacts.safeParse({ ...rf, facts: speciesGood }).success).toBe(true);
   });
 });

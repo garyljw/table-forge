@@ -1,0 +1,41 @@
+import type { AbilityKey, SkillKey } from "@table-forge/shared";
+
+/** One plain sentence per skill for a complete beginner: what it is used for at the table. */
+export const SKILL_HINTS: Record<SkillKey, string> = {
+  acrobatics: "Staying on your feet: balancing on a ledge, tumbling past an enemy, or swinging across a gap.",
+  animalHandling: "Calming a spooked horse, befriending a wild animal, or guessing what a beast is about to do.",
+  arcana: "Knowing about magic: spotting a spell's effect, magic items, glowing runes and other planes.",
+  athletics: "Raw muscle: climbing a wall, swimming a river, jumping a pit or shoving a door open.",
+  deception: "Lying convincingly: bluffing a guard, wearing a disguise or keeping a straight face.",
+  history: "Remembering the past: old wars, famous kings, ancient ruins and who built what.",
+  insight: "Reading people: telling when someone is lying or hiding something.",
+  intimidation: "Scaring people into doing what you want with threats, a glare or a show of force.",
+  investigation: "Searching carefully: finding a hidden lever, working out how a trap works or piecing clues together.",
+  medicine: "Patching up the dying: stabilising a friend at zero hit points or working out what killed someone.",
+  nature: "Knowing the wild: plants, weather, animals and the lay of the land.",
+  perception: "Noticing things: spotting an ambush, hearing a whisper behind a door or seeing something hidden.",
+  performance: "Entertaining a crowd with song, a story, a joke, a dance or a trick on an instrument.",
+  persuasion: "Winning people over politely: haggling, asking a favour or talking your way past a gate.",
+  religion: "Knowing about gods and faith: holy symbols, rituals, undead and what temples believe.",
+  sleightOfHand: "Nimble fingers: picking a pocket, palming a coin or planting something on someone.",
+  stealth: "Sneaking past guards or hiding without being noticed.",
+  survival: "Getting by in the wilderness: following tracks, finding food and water, and not getting lost.",
+};
+
+/** One plain sentence per saving throw: what you are resisting. */
+export const SAVE_HINTS: Record<AbilityKey, string> = {
+  strength: "Holding firm against brute force: not being shoved, knocked flat or crushed by something huge.",
+  dexterity: "Diving out of the way of a fireball, a trap or a falling rock.",
+  constitution: "Toughing out poison, disease, or keeping your focus on a spell when you're hurt.",
+  intelligence: "Seeing through a clever illusion or shrugging off a spell that scrambles your thinking.",
+  wisdom: "Resisting mind tricks: staying calm against fear, charm or a spell that tries to control you.",
+  charisma: "Holding on to who you are when something tries to banish you, possess you or twist your will.",
+};
+
+/** The beginner hint for a sheet row key such as "skill.stealth" or "save.dexterity", or undefined for anything else. */
+export function hintForKey(key: string): { name: string; text: string } | undefined {
+  const [kind, id] = key.split(".");
+  if (kind === "skill" && id && Object.hasOwn(SKILL_HINTS, id)) return { name: id, text: SKILL_HINTS[id as SkillKey] };
+  if (kind === "save" && id && Object.hasOwn(SAVE_HINTS, id)) return { name: id, text: SAVE_HINTS[id as AbilityKey] };
+  return undefined;
+}

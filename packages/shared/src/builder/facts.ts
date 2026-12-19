@@ -26,6 +26,43 @@ export const FactSource = z.object({
 });
 export type FactSource = z.infer<typeof FactSource>;
 
+/** The 18 skills, in camelCase. Skill names are generic game terms. */
+export const SkillKey = z.enum([
+  "acrobatics",
+  "animalHandling",
+  "arcana",
+  "athletics",
+  "deception",
+  "history",
+  "insight",
+  "intimidation",
+  "investigation",
+  "medicine",
+  "nature",
+  "perception",
+  "performance",
+  "persuasion",
+  "religion",
+  "sleightOfHand",
+  "stealth",
+  "survival",
+]);
+export type SkillKey = z.infer<typeof SkillKey>;
+
+/** The kinds of tool a player may be asked to pick from. Generic game terms. */
+export const ToolCategory = z.enum(["artisansTools", "gamingSet", "musicalInstrument"]);
+export type ToolCategory = z.infer<typeof ToolCategory>;
+
+/** A language's name as written, for example "Zorpish". Language names are generic game terms, not prose. */
+export const LanguageName = z.string().trim().min(1).max(40);
+export type LanguageName = z.infer<typeof LanguageName>;
+
+/** One tool as written, with the id of its record in the items table when known (see `toolProficiency`). */
+const ToolOption = z.object({ name: z.string().min(1).max(80), itemId: z.string().min(1).nullable() });
+
+/** The choice of skills in a `skillChoice` fact: a list of at least two, or "any" skill. */
+const SkillChoiceFrom = z.union([z.literal("any"), z.array(SkillKey).min(2)]);
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -127,6 +164,52 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */
   z.object({ kind: z.literal("subclassChoice"), ...classFactBase }),
+  /**
+   * One saving throw the class is proficient in. ONE fact per saving throw: "Strength, Constitution" is two facts.
+   * Facts from the Proficiencies block have `featureId: null` and source name "Proficiencies".
+   * Example: `{ kind: "savingThrowProficiency", ability: "wisdom", level: 1, source: { featureId: null, name: "Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("savingThrowProficiency"), ability: AbilityKey, ...classFactBase }),
+  /**
+   * One fixed skill a class or subclass feature makes the character proficient in. ONE fact per skill.
+   * Example: an invented feature "Zorp Senses: you gain proficiency in Perception" records
+   * `{ kind: "skillProficiency", skill: "perception", level: 3, source: { featureId: "zz_brawler_zorp-senses", name: "Zorp Senses" } }`.
+   */
+  z.object({ kind: z.literal("skillProficiency"), skill: SkillKey, ...classFactBase }),
+  /**
+   * "Choose N skills from this list" (or "any skills"). `count` is how many are picked; `from` is the allowed skills, or `"any"`.
+   * `expertise` is true when the same feature also doubles the proficiency bonus for the skills picked.
+   * Example: an invented subclass feature "gain two skills from Arcana, History or Nature, and your proficiency bonus is doubled for them" records
+   * `{ kind: "skillChoice", count: 2, from: ["arcana", "history", "nature"], expertise: true, level: 3, source: { featureId: "zz_brawler_zorp-lore", name: "Zorp Lore" } }`.
+   */
+  z.object({ kind: z.literal("skillChoice"), count: z.number().int().min(1).max(6), from: SkillChoiceFrom, expertise: z.boolean(), ...classFactBase }),
+  /**
+   * "Pick N skills you are proficient in; your proficiency bonus is doubled for them." `includeThievesTools` is true when
+   * thieves' tools proficiency may be one of the picks.
+   * Example: `{ kind: "expertiseChoice", count: 2, includeThievesTools: true, level: 1, source: { featureId: "zz_brawler_zorp-mastery", name: "Zorp Mastery" } }`.
+   */
+  z.object({ kind: z.literal("expertiseChoice"), count: z.number().int().min(1).max(4), includeThievesTools: z.boolean(), ...classFactBase }),
+  /**
+   * One specific tool, kit or set of vehicles the class or subclass grants proficiency with. `name` is the tool as written; `itemId` is the
+   * id of the record in the items table when known, otherwise null. ONE fact per tool.
+   * Example: `{ kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, level: 1, source: { featureId: null, name: "Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("toolProficiency"), ...ToolOption.shape, ...classFactBase }),
+  /**
+   * Tools of the player's choice. `count` is how many are picked; `categories` are the kinds they may come from.
+   * "One artisan's tool or one musical instrument" is `count: 1` with `categories: ["artisansTools", "musicalInstrument"]`.
+   * Example: `{ kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], level: 1, source: { featureId: null, name: "Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("toolChoice"), count: z.number().int().min(1).max(4), categories: z.array(ToolCategory).min(1), ...classFactBase }),
+  /**
+   * A fixed language the class or subclass grants (including a secret class language). ONE fact per language.
+   * Example: `{ kind: "language", name: "Zorpish", level: 1, source: { featureId: "zz_brawler_zorp-tongue", name: "Zorp Tongue" } }`.
+   */
+  z.object({ kind: z.literal("language"), name: LanguageName, ...classFactBase }),
+  /**
+   * Languages of the player's choice: "one language of your choice" is `{ kind: "languageChoice", count: 1, level: 1, source: ... }`.
+   */
+  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -146,32 +229,44 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * `count`: how many different abilities the player picks; `amount`: the increase for each; `excludes`: abilities that cannot be picked (empty when any can).
    */
   z.object({ kind: z.literal("abilityScoreChoice"), count: z.number().int().min(1).max(6), amount: z.number().int().min(1).max(2), excludes: z.array(AbilityKey), source: FactSource }),
+  /**
+   * One fixed skill the species makes the character proficient in. ONE fact per skill.
+   * Example: `{ kind: "skillProficiency", skill: "perception", source: { featureId: null, name: "Zorp Senses" } }`.
+   */
+  z.object({ kind: z.literal("skillProficiency"), skill: SkillKey, source: FactSource }),
+  /**
+   * "Choose N skills from this list" (or "any"); same fields as the class fact. `expertise` is true when the proficiency bonus is also doubled for them.
+   * Example: `{ kind: "skillChoice", count: 1, from: ["stealth", "survival"], expertise: false, source: { featureId: null, name: "Zorp Skill" } }`.
+   */
+  z.object({ kind: z.literal("skillChoice"), count: z.number().int().min(1).max(6), from: SkillChoiceFrom, expertise: z.boolean(), source: FactSource }),
+  /**
+   * One specific tool the species grants proficiency with. `itemId` is the items-table id when known, otherwise null.
+   * Example: `{ kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: { featureId: null, name: "Zorp Training" } }`.
+   */
+  z.object({ kind: z.literal("toolProficiency"), ...ToolOption.shape, source: FactSource }),
+  /**
+   * Tools of the player's choice from the listed categories (same as the class fact).
+   * Example: `{ kind: "toolChoice", count: 1, categories: ["artisansTools"], source: { featureId: null, name: "Zorp Training" } }`.
+   */
+  z.object({ kind: z.literal("toolChoice"), count: z.number().int().min(1).max(4), categories: z.array(ToolCategory).min(1), source: FactSource }),
+  /**
+   * Tools of the player's choice from a short fixed list of named tools. `count` is how many are picked.
+   * Example: an invented race "proficiency with one of glowsmith's tools, zorp kit or brine set" records
+   * `{ kind: "toolChoiceFromList", count: 1, options: [{ name: "Glowsmith's tools", itemId: null }, { name: "Zorp kit", itemId: null }, { name: "Brine set", itemId: null }], source: { featureId: null, name: "Zorp Training" } }`.
+   */
+  z.object({ kind: z.literal("toolChoiceFromList"), count: z.number().int().min(1).max(4), options: z.array(ToolOption).min(2), source: FactSource }),
+  /**
+   * A fixed language the species speaks. ONE fact per language.
+   * Example: `{ kind: "language", name: "Zorpish", source: { featureId: null, name: "Languages" } }`.
+   */
+  z.object({ kind: z.literal("language"), name: LanguageName, source: FactSource }),
+  /**
+   * Languages of the player's choice: "one extra language of your choice" is `{ kind: "languageChoice", count: 1, source: { featureId: null, name: "Languages" } }`.
+   */
+  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), source: FactSource }),
   taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
-
-/** The 18 skills, in camelCase. Skill names are generic game terms. */
-export const SkillKey = z.enum([
-  "acrobatics",
-  "animalHandling",
-  "arcana",
-  "athletics",
-  "deception",
-  "history",
-  "insight",
-  "intimidation",
-  "investigation",
-  "medicine",
-  "nature",
-  "perception",
-  "performance",
-  "persuasion",
-  "religion",
-  "sleightOfHand",
-  "stealth",
-  "survival",
-]);
-export type SkillKey = z.infer<typeof SkillKey>;
 
 /**
  * A fact recorded on a background record. `source` names the benefit block it was read from
@@ -190,19 +285,20 @@ export const BackgroundFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("toolProficiency"), name: z.string().min(1).max(80), itemId: z.string().min(1).nullable(), source: FactSource }),
   /**
-   * "One type of artisan's tools / gaming set / musical instrument of your choice". `count` is how many are picked; `category` which kind.
-   * Example: `{ kind: "toolChoice", count: 1, category: "gamingSet", source: { featureId: null, name: "Tool Proficiencies" } }`.
+   * "One type of artisan's tools / gaming set / musical instrument of your choice". `count` is how many are picked; `categories` which kinds they may come from
+   * (more than one when the player may pick from several, for example artisan's tools or a musical instrument).
+   * Example: `{ kind: "toolChoice", count: 1, categories: ["gamingSet"], source: { featureId: null, name: "Tool Proficiencies" } }`.
    */
-  z.object({
-    kind: z.literal("toolChoice"),
-    count: z.number().int().min(1).max(4),
-    category: z.enum(["artisansTools", "gamingSet", "musicalInstrument"]),
-    source: FactSource,
-  }),
+  z.object({ kind: z.literal("toolChoice"), count: z.number().int().min(1).max(4), categories: z.array(ToolCategory).min(1), source: FactSource }),
   /**
    * Languages of the player's choice: "two languages of your choice" is `{ kind: "languageChoice", count: 2, source: { featureId: null, name: "Languages" } }`.
    */
   z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), source: FactSource }),
+  /**
+   * A fixed language the background grants. ONE fact per language.
+   * Example: `{ kind: "language", name: "Zorpish", source: { featureId: null, name: "Languages" } }`.
+   */
+  z.object({ kind: z.literal("language"), name: LanguageName, source: FactSource }),
   taglineFact,
   goodForFact,
 ]);

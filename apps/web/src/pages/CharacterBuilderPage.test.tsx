@@ -29,6 +29,9 @@ const OPTIONS = {
         { kind: "abilityUse", abilities: ["strength"], mode: "all", use: "attack", level: 1, source: src("Heavy Fists") },
         { kind: "attackStyle", style: "meleeWeapon", level: 1, source: src("Heavy Fists") },
         { kind: "subclassChoice", level: 3, source: src("Path") },
+        { kind: "savingThrowProficiency", ability: "strength", level: 1, source: src("Proficiencies") },
+        { kind: "savingThrowProficiency", ability: "constitution", level: 1, source: src("Proficiencies") },
+        { kind: "skillChoice", count: 2, from: ["athletics", "history", "nature"], expertise: false, level: 1, source: src("Proficiencies") },
         { kind: "tagline", text: "A zz bruiser who hits first." },
       ],
     },
@@ -54,6 +57,7 @@ const OPTIONS = {
         { kind: "spellcastingAbility", ability: "wisdom", level: 1, source: src("Spellcasting") },
         { kind: "spellSlots", slots: 5, recovery: "longRest", level: 3, source: src("Spellcasting") },
         { kind: "cantripsKnown", count: 3, level: 1, source: src("Spellcasting") },
+        { kind: "savingThrowProficiency", ability: "wisdom", level: 1, source: src("Proficiencies") },
       ],
     },
     { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
@@ -77,7 +81,7 @@ const OPTIONS = {
         { kind: "skillProficiency", skill: "sleightOfHand", source: src("Skill Proficiencies") },
         { kind: "skillProficiency", skill: "insight", source: src("Skill Proficiencies") },
         { kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: src("Tool Proficiencies") },
-        { kind: "toolChoice", count: 1, category: "gamingSet", source: src("Tool Proficiencies") },
+        { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: src("Tool Proficiencies") },
         { kind: "languageChoice", count: 2, source: src("Languages") },
         { kind: "tagline", text: "A zz road wanderer." },
         { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] },
@@ -240,6 +244,17 @@ describe("character builder", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
+  it("puts Saving throws before the Hit die box, with About this character at the bottom", async () => {
+    renderAt("/builder?name=Ada");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "Mystic" })).toBeNull());
+    const saves = sheet().getByRole("region", { name: "Saving throws" });
+    const hit = sheet().getByRole("region", { name: "Hit die" });
+    expect(saves.compareDocumentPosition(hit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hit.closest(".sheet-about")).not.toBeNull();
+  });
+
   it("picking a class closes the selector and fills the Class box and the sheet", async () => {
     renderAt("/builder?name=Ada");
     await openPick("Class");
@@ -367,7 +382,7 @@ describe("character builder", () => {
     renderAt("/builder?name=Ada&class=zz_brawler");
     await screen.findByRole("button", { name: /Brawler.*Class$/ });
     expect((screen.getByLabelText("Character name") as HTMLInputElement).value).toBe("Ada");
-    expect(sheet().getAllByText("Strength, Constitution").length).toBe(2);
+    expect(sheet().getAllByText("Strength, Constitution").length).toBe(1);
     expect(sheet().getByText("melee weapons")).toBeTruthy();
     expect(sheet().queryByText(/weight/)).toBeNull();
     expect(sheet().queryByText(/The die you roll for hit points/)).toBeNull();
@@ -1150,6 +1165,10 @@ describe("background", () => {
     renderAt("/builder");
     await openPick("Background");
     fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    // The background has a gaming set to pick, so its panel stays open until that is done.
+    expect(await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" })).toBeTruthy();
+    expect(bgBox().getByText("1 gaming set of your choice \u2014 picked later")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dice set" }));
     await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
     expect(document.activeElement).toBe(pickBtn("Background"));
     expect(pickBtn("Background").textContent).toContain("Wayfarer");
@@ -1157,13 +1176,13 @@ describe("background", () => {
     expect(bgBox().getByText("Sleight of Hand")).toBeTruthy();
     expect(bgBox().getByText("Insight")).toBeTruthy();
     expect(bgBox().getByText("Glowsmith's tools")).toBeTruthy();
-    expect(bgBox().getByText("1 gaming set of your choice \u2014 picked later")).toBeTruthy();
+    expect(bgBox().getByText("Dice set")).toBeTruthy();
     expect(bgBox().getByText("2 of your choice \u2014 picked later")).toBeTruthy();
     // One tag per group (skills, tools, languages), in the background colour.
     expect(bgBox().getAllByText("Wayfarer")).toHaveLength(3);
     expect(bgBox().getAllByText("Wayfarer").every((t) => t.classList.contains("st-bg"))).toBe(true);
     expect(sheet().getByText("A zz road wanderer.")).toBeTruthy();
-    await waitFor(() => expect(stored().values).toEqual({ background: "zz_wayfarer" }));
+    await waitFor(() => expect(stored().values).toEqual({ background: "zz_wayfarer", pk: "zz_wayfarer%233=Dice%20set" }));
   });
 
   it("says so when the background has no recorded facts", async () => {
@@ -1291,17 +1310,18 @@ describe("step boxes on a wide screen", () => {
   const hasNext = (label: string) => wrap(label).querySelector(".step-next") !== null;
   const isOpen = (label: string) => stepBtn(label).getAttribute("aria-expanded") === "true";
 
-  it("has no step bar, but the name box then four numbered step boxes in order, each with a value", async () => {
+  it("has no step bar, but the name box then five numbered step boxes in order, each with a value", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
     expect(screen.queryByRole("navigation", { name: "Character steps" })).toBeNull();
-    expect(screen.queryByText(/^Step \d of 4/)).toBeNull();
+    expect(screen.queryByText(/^Step \d of 5/)).toBeNull();
     expect(screen.queryByRole("group", { name: "Show" })).toBeNull();
     const boxes = [...document.querySelectorAll(".sheet-head .sheet-step")];
-    expect(boxes.map((b) => b.querySelector(".sheet-label")!.textContent)).toEqual(["Class", "Race", "Ability scores", "Background"]);
-    expect(boxes.map((b) => b.querySelector(".step-num")!.textContent)).toEqual(["1", "2", "3", "4"]);
+    expect(boxes.map((b) => b.querySelector(".sheet-label")!.textContent)).toEqual(["Class", "Race", "Ability scores", "Background", "Skills and languages"]);
+    expect(boxes.map((b) => b.querySelector(".step-num")!.textContent)).toEqual(["1", "2", "3", "4", "5"]);
     expect(summary("Class")).toBe("Choose\u2026");
     expect(summary("Ability scores")).toBe("27 points left");
+    expect(summary("Skills and languages")).toBe("After class, race, background");
     expect(isOpen("Class")).toBe(true);
     expect(isOpen("Race")).toBe(false);
     // Class is open, so the first unfinished step that is not open is Race.
@@ -1346,9 +1366,10 @@ describe("step boxes on a wide screen", () => {
   });
 
   it("opens nothing on load when every step is done", async () => {
-    renderAt("/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8");
+    // Hermit's language is picked in the saved draft.
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
     await screen.findByLabelText("Character name");
-    for (const l of ["Class", "Race", "Ability scores", "Background"]) {
+    for (const l of ["Class", "Race", "Ability scores", "Background", "Skills and languages"]) {
       expect(isOpen(l)).toBe(false);
       expect(hasNext(l)).toBe(false);
       expect(num(l)).toBe("\u2713");
@@ -1373,6 +1394,9 @@ describe("step boxes on a wide screen", () => {
     expect(area.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
     expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBe(sheet().getByRole("region", { name: "Ability scores" }).id);
     fireEvent.click(area.getByRole("button", { name: "Next: Background \u2192" }));
+    // Background's Next leads to Skills and languages, which is the last step and has none.
+    fireEvent.click(screen.getByRole("button", { name: "Next: Skills and languages \u2192" }));
+    expect(isOpen("Skills and languages")).toBe(true);
     expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
     expect(sheet().queryByRole("button", { name: "Increase Strength" })).toBeNull();
     expect(sheet().queryByRole("button", { name: "Point buy" })).toBeNull();
@@ -1593,10 +1617,10 @@ describe("phone layout", () => {
     expect(document.querySelectorAll(".ab-box")).toHaveLength(6);
   });
 
-  it("shows 'Step N of 4', and flips between the choices and the sheet", async () => {
+  it("shows 'Step N of 5', and flips between the choices and the sheet", async () => {
     renderAt("/builder");
     await screen.findByRole("radio", { name: "Brawler" });
-    expect(screen.getByText("Step 1 of 4: Class")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 5: Class")).toBeTruthy();
     // Choices showing: no name box.
     expect(screen.queryByLabelText("Character name")).toBeNull();
     expect(screen.getByRole("button", { name: "Choose" }).getAttribute("aria-pressed")).toBe("true");
@@ -1615,7 +1639,7 @@ describe("phone layout", () => {
     expect(screen.getByRole("button", { name: "Sheet" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(phoneStepBtn("Race"));
     expect(screen.getByRole("radio", { name: "Skyfolk" })).toBeTruthy();
-    expect(screen.getByText("Step 2 of 4: Race")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 5: Race")).toBeTruthy();
   });
 
   it("shows the ability controls on the Choose view and only the scores on the Sheet view", async () => {
@@ -1630,6 +1654,65 @@ describe("phone layout", () => {
   });
 });
 
+describe("proficiency bonus, saving throws and skills on the sheet", () => {
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const rowOf = (box: string, name: string) => within(boxOf(box)).getByText(name, { selector: ".prof-name" }).closest("li") as HTMLElement;
+
+  it("shows the proficiency bonus, six saves in ability order and 18 skills A-Z with accessible proficiency markers", async () => {
+    renderAt("/builder?class=zz_brawler&background=zz_wayfarer&abp=14,8,12,8,8,8");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Proficiency bonus").textContent).toContain("+2");
+    const saves = [...boxOf("Saving throws").querySelectorAll(".prof-row")];
+    expect(saves.map((r) => r.querySelector(".prof-name")!.firstChild!.textContent)).toEqual(["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"]);
+    // Strength 14 (+2) + 2; Dexterity 8 (-1); Constitution 12 (+1) + 2.
+    expect(rowOf("Saving throws", "Strength").querySelector(".prof-total")!.textContent).toBe("+4");
+    expect(rowOf("Saving throws", "Strength").textContent).toContain("proficient");
+    expect(rowOf("Saving throws", "Strength").textContent).not.toContain("not proficient");
+    expect(rowOf("Saving throws", "Strength").querySelector(".prof-dot")!.classList.contains("on")).toBe(true);
+    expect(rowOf("Saving throws", "Strength").querySelector(".tag.st-class")!.textContent).toBe("Brawler");
+    expect(rowOf("Saving throws", "Dexterity").querySelector(".prof-total")!.textContent).toBe("\u22121");
+    expect(rowOf("Saving throws", "Dexterity").textContent).toContain("not proficient");
+    expect(rowOf("Saving throws", "Dexterity").querySelector(".prof-dot")!.classList.contains("on")).toBe(false);
+    expect(rowOf("Saving throws", "Constitution").querySelector(".prof-total")!.textContent).toBe("+3");
+    const skills = [...boxOf("Skills").querySelectorAll(".prof-row")];
+    expect(skills).toHaveLength(18);
+    const names = skills.map((r) => r.querySelector(".prof-name")!.firstChild!.textContent);
+    expect(names).toEqual([...names].sort((a, b) => a!.localeCompare(b!)));
+    // Sleight of Hand (Dexterity -1) + 2 from the background; Athletics (Strength +2) not proficient.
+    expect(rowOf("Skills", "Sleight of Hand").querySelector(".prof-total")!.textContent).toBe("+1");
+    expect(rowOf("Skills", "Sleight of Hand").querySelector(".tag.st-bg")!.textContent).toBe("Wayfarer");
+    expect(rowOf("Skills", "Sleight of Hand").textContent).toContain("(Dexterity)");
+    expect(rowOf("Skills", "Athletics").querySelector(".prof-total")!.textContent).toBe("+2");
+    expect(rowOf("Skills", "Athletics").textContent).toContain("not proficient");
+  });
+
+  it("says which skill choices are still to make, with the source tag, as a button that opens the Skills and languages step", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await screen.findByLabelText("Character name");
+    const open = within(boxOf("Skills")).getByRole("button", { name: "Brawler: choose 2 skills" });
+    const note = open.closest("li")!;
+    expect(note.querySelector(".tag.st-class")!.textContent).toBe("Brawler");
+    fireEvent.click(open);
+    expect(stepBtn("Skills and languages").getAttribute("aria-expanded")).toBe("true");
+    expect(sheet().getByRole("region", { name: "Choose skills and languages" })).toBeTruthy();
+  });
+
+  it("previews a background's skills on hover and glows the changed rows after a pick", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await openPick("Background");
+    const card = (await screen.findByRole("radio", { name: "Wayfarer" })).closest(".b-card")!;
+    fireEvent.mouseEnter(card);
+    expect(rowOf("Skills", "Insight").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Skills", "Insight").textContent).toContain("was \u22121");
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(false);
+    fireEvent.mouseLeave(card);
+    expect(rowOf("Skills", "Insight").classList.contains("is-preview")).toBe(false);
+    fireEvent.click(radio("Wayfarer"));
+    await waitFor(() => expect(rowOf("Skills", "Insight").classList.contains("glow-a")).toBe(true));
+    expect(rowOf("Skills", "Insight").querySelector(".prof-total")!.textContent).toBe("+1");
+  });
+});
+
 describe("explaining a full-size ability box (phone layout)", () => {
   it("clicking a box opens a pop-up with where it comes from and marks it is-explained; the pop-up stays inside the window", async () => {
     vi.stubGlobal(
@@ -1637,7 +1720,7 @@ describe("explaining a full-size ability box (phone layout)", () => {
       vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
     );
     renderAt("/builder?race=zz_rockfolk&class=zz_brawler");
-    await screen.findByText(/Step \d of 4/);
+    await screen.findByText(/Step \d of 5/);
     if (!screen.queryByLabelText("Character name")) fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     fireEvent.click(box("CON"));
     const pop = screen.getByRole("region", { name: "Where constitution comes from" });
@@ -1654,31 +1737,34 @@ describe("explaining a full-size ability box (phone layout)", () => {
 
 describe("seeing where things come from", () => {
   const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  /** One row of the Saving throws or Skills box. */
+  const rowOf = (box: string, name: string) => within(boxOf(box)).getByText(name, { selector: ".prof-name" }).closest("li") as HTMLElement;
   const cardOf = (name: string) => radio(name).closest(".b-card")!;
 
   it("hovering a card previews its effect with a dashed outline and a 'was' note, and leaving clears it", async () => {
     renderAt("/builder");
     await screen.findByRole("radio", { name: "Mystic" });
     fireEvent.mouseEnter(cardOf("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(true);
-    expect(boxOf("Saving throws").textContent).toContain("Wisdom");
-    expect(boxOf("Saving throws").textContent).toContain("was —");
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").textContent).toContain("was −1");
+    expect(rowOf("Saving throws", "Wisdom").textContent).toContain("+1");
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-preview")).toBe(false);
     expect(boxOf("Hit die").textContent).toContain("d6");
     // Previewing commits nothing.
     expect(draftUrl()).toBe("/builder");
     // New source parts are drawn dashed.
     expect(boxOf("Hit die").querySelector(".tag.tnew")?.textContent).toBe("Mystic");
     fireEvent.mouseLeave(cardOf("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(false);
-    expect(boxOf("Saving throws").textContent).not.toContain("Wisdom");
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(false);
+    expect(rowOf("Saving throws", "Wisdom").textContent).not.toContain("+1");
   });
 
   it("focusing a card previews it too, and blurring clears it", async () => {
     renderAt("/builder");
     fireEvent.focus(await screen.findByRole("radio", { name: "Mystic" }));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(true);
     fireEvent.blur(radio("Mystic"));
-    expect(boxOf("Saving throws").classList.contains("is-preview")).toBe(false);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(false);
   });
 
   it("previews a race's effect on the scores, and does not change which card is selected", async () => {
@@ -1717,7 +1803,7 @@ describe("seeing where things come from", () => {
     expect(boxOf("Hit die").className).not.toMatch(/glow/);
     fireEvent.click(mystic);
     await waitFor(() => expect(boxOf("Hit die").classList.contains("glow-a")).toBe(true));
-    expect(boxOf("Saving throws").classList.contains("glow-a")).toBe(true);
+    expect(rowOf("Saving throws", "Wisdom").classList.contains("glow-a")).toBe(true);
     expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
@@ -1757,10 +1843,10 @@ describe("seeing where things come from", () => {
     expect(screen.getByText("Click any box on the sheet to see where it comes from.")).toBeTruthy();
     expect(screen.queryByText("Where it comes from:")).toBeNull();
     expect(document.querySelector(".explain-line")).toBeNull();
-    fireEvent.click(boxOf("Saving throws"));
-    const pop = screen.getByRole("region", { name: "Where saving throws comes from" });
-    expect(pop.textContent).toContain("Saving throws: Strength and Constitution, from Brawler. You add your proficiency bonus to these.");
-    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(true);
+    fireEvent.click(rowOf("Saving throws", "Strength"));
+    const pop = screen.getByRole("region", { name: "Where strength saving throw comes from" });
+    expect(pop.textContent).toContain("Strength −1, proficient (Brawler) +2 = +1.");
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(true);
     // The keyboard route: a real button in each box, with the disclosure attributes.
     const btn = screen.getByRole("button", { name: "Where hit die comes from" });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
@@ -1770,7 +1856,7 @@ describe("seeing where things come from", () => {
     expect(screen.getByRole("region", { name: "Where hit die comes from" }).textContent).toContain("Hit die d10, from Brawler.");
     // Only one at a time.
     expect(popups()).toHaveLength(1);
-    expect(boxOf("Saving throws").classList.contains("is-explained")).toBe(false);
+    expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(false);
     fireEvent.click(btn);
     expect(popups()).toHaveLength(0);
   });
@@ -1789,9 +1875,9 @@ describe("seeing where things come from", () => {
     expect(popups()).toHaveLength(1);
     expect(hit.getAttribute("aria-expanded")).toBe("false");
     // A Why? and a box explanation also exclude each other.
-    fireEvent.click(boxOf("Saving throws"));
+    fireEvent.click(rowOf("Saving throws", "Strength"));
     expect(popups()).toHaveLength(1);
-    expect(screen.getByRole("region", { name: "Where saving throws comes from" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Where strength saving throw comes from" })).toBeTruthy();
   });
 
   it("Escape closes a Why? pop-up and returns focus to its button; a click outside closes it too", async () => {
@@ -1961,7 +2047,7 @@ describe("phone tray", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     const t = within(tray());
     expect(t.getByText("If you choose Mystic, your sheet changes:")).toBeTruthy();
-    expect(t.getByText("Saving throws: — → Wisdom")).toBeTruthy();
+    expect(t.getByText("Wisdom saving throw −1 → +1")).toBeTruthy();
     expect(t.getByText("Hit die: — → d6")).toBeTruthy();
     expect(draftUrl()).toBe("/builder");
     expect(document.activeElement).toBe(tray());
@@ -2016,5 +2102,573 @@ describe("phone tray", () => {
     fireEvent.mouseEnter(radio("Mystic").closest(".b-card")!);
     expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
     expect(document.querySelector(".is-preview")).toBeNull();
+  });
+});
+
+describe("tool picks inside their step", () => {
+  const MORE = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      { summary: cls("zz_minstrel", "Minstrel"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 3, categories: ["musicalInstrument"], level: 1, source: src("Proficiencies") }] },
+      { summary: cls("zz_ascetic", "Ascetic"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], level: 1, source: src("Proficiencies") }] },
+    ],
+    species: [
+      ...OPTIONS.species,
+      {
+        summary: sp("zz_deepfolk", "Deepfolk"),
+        facts: [{ kind: "toolChoiceFromList", count: 1, options: [{ name: "Zz kit", itemId: null }, { name: "Brine set", itemId: null }, { name: "Salt tools", itemId: null }], source: src("Zz Training") }],
+      },
+    ],
+  };
+  const stored = () => {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as { values: Record<string, string> }).values : {};
+  };
+  const pk = (o: Record<string, string[]>) => `&pk=${encodeURIComponent(Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${v.map(encodeURIComponent).join(",")}`).join(";"))}`;
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(MORE))));
+  });
+
+  it("a background with a gaming set is done only after one is picked, and the sheet then names it", async () => {
+    renderAt("/builder?class=zz_mystic&race=zz_skyfolk");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    expect(within(group).getByText(/0 of 1 picked/)).toBeTruthy();
+    expect(stepBtn("Background").textContent).not.toContain("Done");
+    fireEvent.click(within(group).getByRole("button", { name: "Playing card set" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: /choose/ })).toBeNull());
+    expect(stepBtn("Background").textContent).toContain("Done");
+    const tools = sheet().getByRole("region", { name: "Tools" });
+    expect(within(tools).getByText("Playing card set")).toBeTruthy();
+    expect(within(tools).getByText("Glowsmith's tools")).toBeTruthy();
+    expect(within(tools).getAllByText("Wayfarer").every((t) => t.classList.contains("st-bg"))).toBe(true);
+    expect(stored().pk).toBeTruthy();
+  });
+
+  it("a race with a list of tools shows exactly those, and a click on another swaps the single pick", async () => {
+    renderAt("/builder");
+    await openPick("Race");
+    fireEvent.click(await screen.findByRole("radio", { name: "Deepfolk" }));
+    const group = await screen.findByRole("group", { name: "Deepfolk: choose 1 of these" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Zz kit", "Brine set", "Salt tools"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Brine set" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: /choose/ })).toBeNull());
+    expect(stepBtn("Race").textContent).toContain("Done");
+    await openPick("Race");
+    const again = await screen.findByRole("group", { name: "Deepfolk: choose 1 of these" });
+    expect(within(again).getByRole("button", { name: "Brine set" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(again).getByRole("button", { name: "Salt tools" }));
+    expect(within(again).getByRole("button", { name: "Brine set" }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(again).getByRole("button", { name: "Salt tools" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a class that allows two kinds of tool offers both lists, and one pick finishes it", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Ascetic" }));
+    const group = await screen.findByRole("group", { name: "Ascetic: choose 1 artisan's tool or musical instrument" });
+    expect(within(group).getByRole("button", { name: "Smith's tools" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "Lute" })).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Lute" }));
+    await waitFor(() => expect(stepBtn("Class").textContent).toContain("Done"));
+  });
+
+  it("a class with three instruments allows at most three, and finishes on the third", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Minstrel" }));
+    const group = await screen.findByRole("group", { name: "Minstrel: choose 3 musical instruments" });
+    for (const n of ["Lute", "Drum"]) fireEvent.click(within(group).getByRole("button", { name: n }));
+    expect(stepBtn("Class").textContent).not.toContain("Done");
+    expect(within(group).getByText(/2 of 3 picked/)).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Viol" }));
+    await waitFor(() => expect(stepBtn("Class").textContent).toContain("Done"));
+    await openPick("Class");
+    const full = await screen.findByRole("group", { name: "Minstrel: choose 3 musical instruments" });
+    expect((within(full).getByRole("button", { name: "Flute" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("changing the background removes its pick", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Dice set"] })}`);
+    await screen.findByLabelText("Character name");
+    expect(stored().pk).toContain("Dice");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Hermit" }));
+    await waitFor(() => expect(stored().pk).toBeUndefined());
+  });
+
+  it("a bad pick on a choice that still exists is kept and flagged", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Lute"] })}`);
+    await openPick("Background");
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    expect(within(group).getByRole("alert").textContent).toContain("Lute is not one of the options");
+    expect(within(group).getByRole("button", { name: "Lute" }).getAttribute("aria-pressed")).toBe("true");
+    expect(stored().pk).toContain("Lute");
+    expect(stepBtn("Background").textContent).not.toContain("Done");
+  });
+
+  it("a saved draft with picks survives a render before the options load, and when loading fails", async () => {
+    const draft = `/builder?class=zz_mystic&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Dice set"] })}`;
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((res) => (release = res))));
+    renderAt(draft);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stored().pk).toContain("Dice");
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })));
+    renderRaw("/builder");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stored().pk).toContain("Dice");
+    release(new Response(JSON.stringify(MORE)));
+  });
+
+  it("a pick builds on the latest stored picks, not the ones this render saw", async () => {
+    renderAt("/builder?class=zz_mystic&race=zz_skyfolk");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    // Another tab saves a pick of its own before this click is handled.
+    const raw = JSON.parse(localStorage.getItem(DRAFT_KEY)!);
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    fireEvent.click(within(group).getByRole("button", { name: "Dice set" }));
+    await waitFor(() => expect(stored().pk).toContain("Dice"));
+    expect(raw.values.background).toBe("zz_wayfarer");
+  });
+
+  it("Start again clears the tool picks", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Ascetic" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lute" }));
+    await waitFor(() => expect(stored().pk).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(stored().pk).toBeUndefined());
+    expect(draftUrl()).toBe("/builder");
+  });
+});
+
+describe("skills and languages step", () => {
+  // Invented records. Brawler: skills #5. Keenfolk: Insight (#0), Dwarvish (#1), a language to pick (#2). Wayfarer: Sleight of Hand, Insight, a gaming set (#3), two languages (#4).
+  const SK = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_shadow", "Shadow"),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [
+          { kind: "skillProficiency", skill: "stealth", level: 1, source: src("Proficiencies") },
+          { kind: "toolProficiency", name: "Thieves' tools", itemId: null, level: 1, source: src("Proficiencies") },
+          { kind: "expertiseChoice", count: 2, includeThievesTools: true, level: 1, source: src("Mastery") },
+        ],
+      },
+      { summary: cls("zz_loremaster", "Loremaster"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "skillChoice", count: 2, from: ["arcana", "history"], expertise: true, level: 1, source: src("Lore") }] },
+    ],
+    species: [
+      ...OPTIONS.species,
+      {
+        summary: sp("zz_keenfolk", "Keenfolk"),
+        facts: [
+          { kind: "skillProficiency", skill: "insight", source: src("Keen Senses") },
+          { kind: "language", name: "Dwarvish", source: src("Languages") },
+          { kind: "languageChoice", count: 1, source: src("Languages") },
+        ],
+      },
+    ],
+    backgrounds: [...OPTIONS.backgrounds, { summary: bgSummary("zz_drill", "Drillhand"), facts: [{ kind: "skillProficiency", skill: "athletics", source: src("Skill Proficiencies") }] }],
+  };
+  const stored = () => {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as { values: Record<string, string> }).values : {};
+  };
+  const pk = (o: Record<string, string[]>) => `&pk=${encodeURIComponent(Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${v.map(encodeURIComponent).join(",")}`).join(";"))}`;
+  const BASE = "/builder?class=zz_brawler&race=zz_keenfolk&background=zz_wayfarer&abp=14,8,12,8,10,8";
+  const DUP = "Wayfarer and Keenfolk both give Insight: choose another skill";
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const rowOf = (box: string, name: string) => within(boxOf(box)).getByText(name, { selector: ".prof-name" }).closest("li") as HTMLElement;
+  const names = (group: HTMLElement) => within(group).getAllByRole("button").map((b) => b.querySelector(".pick-name")!.textContent);
+  const opt = (group: HTMLElement, name: string) => within(group).getByRole("button", { name: new RegExp(`^${name}`) }) as HTMLButtonElement;
+  const summary = (label: string) => stepBtn(label).querySelector(".sheet-pick-value")!.textContent!.replace(/^Done: /, "");
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(SK))));
+  });
+  const openSkills = async () => {
+    await screen.findByLabelText("Character name");
+    if (stepBtn("Skills and languages").getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn("Skills and languages"));
+    return screen.findByRole("region", { name: "Choose skills and languages" });
+  };
+
+  it("shows one group per choice in order, with the duplicate-skill replacement, source tags in the owner's colour, and counts", async () => {
+    renderAt(BASE);
+    const panel = within(await openSkills());
+    const groups = panel.getAllByRole("group").map((g) => g.querySelector("h3")!.textContent);
+    expect(groups).toEqual(["Brawler: choose 2 skills", "Keenfolk: choose 1 language", "Wayfarer: choose 2 languages", DUP]);
+    const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+    expect(brawler.querySelector(".tag")!.closest(".st-class")).toBeTruthy();
+    expect(panel.getByRole("group", { name: "Keenfolk: choose 1 language" }).classList.contains("st-race")).toBe(true);
+    expect(panel.getByRole("group", { name: DUP }).classList.contains("st-bg")).toBe(true);
+    // Only the options in that choice's list, with the ability and the total it would give (Strength 14 is +2, plus the +2 bonus).
+    expect(names(brawler)).toEqual(["Athletics", "History", "Nature"]);
+    expect(opt(brawler, "Athletics").textContent).toContain("Strength");
+    expect(opt(brawler, "Athletics").textContent).toContain("+4");
+    expect(within(brawler).getByText("0 of 2 picked")).toBeTruthy();
+    expect(summary("Skills and languages")).toBe("0 of 6 picked");
+    expect(stepBtn("Skills and languages").querySelector(".step-num")!.textContent).toBe("5");
+    expect(stepBtn("Skills and languages").parentElement!.classList.contains("st-skills")).toBe(true);
+  });
+
+  it("marks what the character already has as taken: disabled, in words", async () => {
+    renderAt(BASE);
+    const panel = within(await openSkills());
+    const dup = panel.getByRole("group", { name: DUP });
+    const insight = opt(dup, "Insight");
+    expect(insight.getAttribute("aria-disabled")).toBe("true");
+    expect(insight.textContent).toContain("Have · Wayfarer and Keenfolk");
+    expect(opt(dup, "Athletics").getAttribute("aria-disabled")).not.toBe("true");
+    const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
+    expect(opt(lang, "Dwarvish").getAttribute("aria-disabled")).toBe("true");
+    expect(opt(lang, "Dwarvish").textContent).toContain("Have · Keenfolk");
+    expect(opt(lang, "Common").getAttribute("aria-disabled")).not.toBe("true");
+    // Standard languages first, then the exotic ones under their own heading.
+    expect(names(lang).slice(0, 8)).toEqual(["Common", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"]);
+    expect(within(lang).getByRole("heading", { name: "Exotic — ask your DM" })).toBeTruthy();
+    expect(names(lang)[8]).toBe("Abyssal");
+    // A skill taken by a pick in another choice is taken here too.
+    fireEvent.click(opt(dup, "Athletics"));
+    const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+    expect(opt(brawler, "Athletics").getAttribute("aria-disabled")).toBe("true");
+    expect(opt(brawler, "Athletics").textContent).toContain("Have · Wayfarer");
+  });
+
+  it("picking fills the sheet totals and markers, glows the row, and the step ticks when every pick is made", async () => {
+    renderAt(`${BASE}${pk({ "zz_keenfolk#2": ["Common"], "zz_wayfarer#4": ["Elvish", "Giant"], "dup#insight": ["perception"] })}`);
+    const panel = within(await openSkills());
+    expect(summary("Skills and languages")).toBe("4 of 6 picked");
+    const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+    expect(within(brawler).getByText("0 of 2 picked")).toBeTruthy();
+    fireEvent.click(opt(brawler, "Athletics"));
+    await waitFor(() => expect(rowOf("Skills", "Athletics").classList.contains("glow-a") || rowOf("Skills", "Athletics").classList.contains("glow-b")).toBe(true));
+    expect(rowOf("Skills", "Athletics").querySelector(".prof-total")!.textContent).toBe("+4");
+    expect(rowOf("Skills", "Athletics").querySelector(".prof-dot")!.classList.contains("on")).toBe(true);
+    expect(rowOf("Skills", "Athletics").querySelector(".tag.st-class")!.textContent).toBe("Brawler");
+    expect(opt(brawler, "Athletics").getAttribute("aria-pressed")).toBe("true");
+    expect(summary("Skills and languages")).toBe("5 of 6 picked");
+    expect(stepBtn("Skills and languages").textContent).not.toContain("Done");
+    // At most the count: the third option is now disabled, and clicking a pressed one puts it back.
+    fireEvent.click(opt(brawler, "History"));
+    expect(opt(brawler, "Nature").getAttribute("aria-disabled")).toBe("true");
+    expect(summary("Skills and languages")).toBe("All picked");
+    expect(stepBtn("Skills and languages").textContent).toContain("Done");
+    fireEvent.click(opt(brawler, "History"));
+    expect(opt(brawler, "History").getAttribute("aria-pressed")).toBe("false");
+    expect(summary("Skills and languages")).toBe("5 of 6 picked");
+    expect(stored().pk).toContain("athletics");
+    // The "Still to choose" note names what is left, and is gone once everything is picked.
+    expect(within(boxOf("Skills")).getByRole("button", { name: "Brawler: choose 2 skills" })).toBeTruthy();
+    fireEvent.click(opt(brawler, "History"));
+    expect(within(boxOf("Skills")).queryByText("Still to choose")).toBeNull();
+  });
+
+  it("language picks show in the Languages box with their source, and the Background box shows the picked names", async () => {
+    renderAt(`${BASE}${pk({ "zz_keenfolk#2": ["Common"], "zz_wayfarer#4": ["Elvish"] })}`);
+    await screen.findByLabelText("Character name");
+    const langs = within(boxOf("Languages"));
+    expect(langs.getByText("Dwarvish").closest("li")!.querySelector(".tag.st-race")!.textContent).toBe("Keenfolk");
+    expect(langs.getByText("Common").closest("li")!.querySelector(".tag.st-race")!.textContent).toBe("Keenfolk");
+    expect(langs.getByText("Elvish").closest("li")!.querySelector(".tag.st-bg")!.textContent).toBe("Wayfarer");
+    // One language of Wayfarer's two is still to pick.
+    const bg = within(boxOf("Background"));
+    expect(bg.getByText("Elvish")).toBeTruthy();
+    expect(bg.getByText("1 of your choice — picked later")).toBeTruthy();
+    expect(langs.getByRole("button", { name: "Wayfarer: choose 2 languages" })).toBeTruthy();
+  });
+
+  it("expertise offers only skills the character is proficient in (and thieves' tools), shows current and doubled totals, and doubles the sheet row", async () => {
+    renderAt("/builder?class=zz_shadow&race=zz_skyfolk&background=zz_wayfarer&abp=8,14,8,8,8,8");
+    const panel = within(await openSkills());
+    const group = panel.getByRole("group", { name: "Shadow: choose 2 for expertise" });
+    expect(names(group)).toEqual(["Sleight of Hand", "Stealth", "Insight", "Thieves' tools"]);
+    // Dexterity 14 is +2, plus +2 proficiency, doubled to +6.
+    expect(opt(group, "Stealth").textContent).toContain("+4 → +6");
+    fireEvent.click(opt(group, "Stealth"));
+    const row = rowOf("Skills", "Stealth");
+    expect(row.querySelector(".prof-total")!.textContent).toBe("+6");
+    expect(row.querySelector(".prof-dot")!.classList.contains("expert")).toBe(true);
+    expect(row.textContent).toContain("expertise");
+    expect(row.querySelectorAll(".tag").length).toBeGreaterThan(0);
+    expect([...row.querySelectorAll(".tag")].map((t) => t.textContent)).toEqual(["Shadow"]);
+  });
+
+  it("a class skill choice that doubles proficiency says so and gives expertise", async () => {
+    renderAt("/builder?class=zz_loremaster&race=zz_skyfolk&background=zz_wayfarer&abp=8,8,8,14,8,8");
+    const panel = within(await openSkills());
+    const group = panel.getByRole("group", { name: "Loremaster: choose 2 skills (double proficiency)" });
+    fireEvent.click(opt(group, "Arcana"));
+    // Intelligence 14 is +2; proficiency +2 twice.
+    expect(rowOf("Skills", "Arcana").querySelector(".prof-total")!.textContent).toBe("+6");
+    expect(rowOf("Skills", "Arcana").querySelector(".prof-dot")!.classList.contains("expert")).toBe(true);
+  });
+
+  it("a later change that makes a pick invalid keeps it, flags it with an alert, and lets the player put it back", async () => {
+    renderAt(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_wayfarer&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
+    await screen.findByLabelText("Character name");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Drillhand" }));
+    const panel = within(await openSkills());
+    const group = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+    expect(within(group).getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
+    expect(opt(group, "Athletics").getAttribute("aria-pressed")).toBe("true");
+    expect(opt(group, "Athletics").getAttribute("aria-disabled")).not.toBe("true");
+    expect(stored().pk).toContain("athletics");
+    expect(stepBtn("Skills and languages").textContent).not.toContain("Done");
+    // Only the valid pick counts.
+    expect(summary("Skills and languages")).toBe("1 of 2 picked");
+    fireEvent.click(opt(group, "Athletics"));
+    expect(within(group).queryByRole("alert")).toBeNull();
+    expect(opt(group, "Athletics").getAttribute("aria-disabled")).toBe("true");
+    expect(stored().pk).not.toContain("athletics");
+  });
+
+  it("hovering an option previews the skill row, and leaving clears it", async () => {
+    renderAt(BASE);
+    const panel = within(await openSkills());
+    const btn = opt(panel.getByRole("group", { name: "Brawler: choose 2 skills" }), "Athletics");
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(false);
+    fireEvent.mouseEnter(btn);
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
+    expect(rowOf("Skills", "Athletics").textContent).toContain("was +2");
+    expect(rowOf("Skills", "Athletics").querySelector(".prof-total")!.textContent).toBe("+4");
+    expect(stored().pk).toBeUndefined();
+    fireEvent.mouseLeave(btn);
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(false);
+    fireEvent.focus(btn);
+    expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
+    fireEvent.blur(btn);
+    expect(document.querySelector(".is-preview")).toBeNull();
+  });
+
+  it("clicking an option commits it and clears the preview", async () => {
+    renderAt(BASE);
+    const panel = within(await openSkills());
+    const btn = opt(panel.getByRole("group", { name: "Brawler: choose 2 skills" }), "Athletics");
+    fireEvent.focus(btn);
+    expect(document.querySelector(".is-preview")).not.toBeNull();
+    fireEvent.click(btn);
+    expect(document.querySelector(".is-preview")).toBeNull();
+    expect(stored().pk).toContain("athletics");
+  });
+
+  it("a single pick swaps when another option is clicked", async () => {
+    renderAt(`${BASE}`);
+    const panel = within(await openSkills());
+    const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
+    fireEvent.click(opt(lang, "Common"));
+    fireEvent.click(opt(lang, "Giant"));
+    expect(opt(lang, "Common").getAttribute("aria-pressed")).toBe("false");
+    expect(opt(lang, "Giant").getAttribute("aria-pressed")).toBe("true");
+    expect(within(lang).getByText(/1 of 1 picked/)).toBeTruthy();
+  });
+
+  it("Start again clears the skill and language picks", async () => {
+    renderAt(`${BASE}${pk({ "zz_keenfolk#2": ["Common"] })}`);
+    await screen.findByLabelText("Character name");
+    expect(stored().pk).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(stored().pk).toBeUndefined());
+    expect(draftUrl()).toBe("/builder");
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+      );
+    });
+    it("ends with a Done button that closes the panel and shows the sheet", async () => {
+      renderAt(BASE);
+      await screen.findByText(/Step \d of 5/);
+      fireEvent.click(phoneStepBtn("Skills and languages"));
+      fireEvent.click(await screen.findByRole("button", { name: "Done \u2014 back to the sheet" }));
+      expect(screen.queryByRole("region", { name: "Choose skills and languages" })).toBeNull();
+      expect(screen.getByLabelText("Character name")).toBeTruthy();
+    });
+    it("is the fifth step of the bar, and a pick commits straight away without the tray", async () => {
+      renderAt(BASE);
+      await screen.findByText(/Step \d of 5/);
+      fireEvent.click(phoneStepBtn("Skills and languages"));
+      expect(screen.getByText("Step 5 of 5: Skills and languages")).toBeTruthy();
+      const group = await screen.findByRole("group", { name: "Brawler: choose 2 skills" });
+      fireEvent.click(opt(group, "Athletics"));
+      expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
+      expect(opt(group, "Athletics").getAttribute("aria-pressed")).toBe("true");
+      expect(stored().pk).toContain("athletics");
+    });
+  });
+
+  describe("beginner hints", () => {
+    const tip = () => document.querySelector('[role="tooltip"]');
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    let focusSpy: { mockRestore: () => void } | undefined;
+    afterEach(() => {
+      vi.useRealTimers();
+      focusSpy?.mockRestore();
+      focusSpy = undefined;
+    });
+    // jsdom cannot tell keyboard focus from other focus, so say every focus is the keyboard's.
+    const keyboardFocus = () => {
+      const real = Element.prototype.matches;
+      focusSpy = vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, q: string) {
+        return q === ":focus-visible" ? true : real.call(this, q);
+      });
+    };
+
+    it("shows after the pointer rests on a skill row, with the right text, and hides on leave", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(100);
+      expect(tip()).toBeNull();
+      wait(250);
+      expect(tip()!.textContent).toContain("Sneaking past guards or hiding without being noticed.");
+      expect(tip()!.textContent).toContain("Stealth");
+      expect(row.getAttribute("aria-describedby")).toBe(tip()!.id);
+      fireEvent.pointerLeave(row, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      expect(row.hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("shows on keyboard focus of a saving throw row and Escape hides it", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      keyboardFocus();
+      const row = rowOf("Saving throws", "Dexterity");
+      act(() => within(row).getByRole("button", { name: /Where/ }).focus());
+      expect(tip()!.textContent).toContain("Diving out of the way of a fireball, a trap or a falling rock.");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(tip()).toBeNull();
+    });
+
+    it("stands down while a Where from? pop-up is open, and the pop-up leads with the hint", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).not.toBeNull();
+      fireEvent.click(within(row).getByRole("button", { name: /Where/ }));
+      expect(tip()).toBeNull();
+      const pop = document.querySelector(".explain-pop")!;
+      expect(pop.firstElementChild!.textContent).toBe("Sneaking past guards or hiding without being noticed.");
+      // With a pop-up open a resting pointer shows nothing.
+      const other = rowOf("Skills", "Arcana");
+      fireEvent.pointerEnter(other, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).toBeNull();
+    });
+
+    it("a skill pick button shows its hint on hover and focus and still previews the sheet", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+      const btn = opt(brawler, "Athletics");
+      keyboardFocus();
+      vi.useFakeTimers();
+      fireEvent.mouseEnter(btn);
+      fireEvent.pointerEnter(btn, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()!.textContent).toContain("Raw muscle");
+      expect(btn.getAttribute("aria-describedby")).toBe(tip()!.id);
+      expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
+      fireEvent.mouseLeave(btn);
+      fireEvent.pointerLeave(btn, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      act(() => btn.focus());
+      expect(tip()!.textContent).toContain("Raw muscle");
+      act(() => btn.blur());
+      expect(tip()).toBeNull();
+      // Languages have no hint.
+      const lang = panel.getByRole("group", { name: "Keenfolk: choose 1 language" });
+      act(() => opt(lang, "Common").focus());
+      expect(tip()).toBeNull();
+    });
+
+    it("a mouse press does not show or keep the hint, and focus that is not from the keyboard shows nothing", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).not.toBeNull();
+      fireEvent.pointerDown(row, { pointerType: "mouse" });
+      expect(tip()).toBeNull();
+      // Focus the browser does not call keyboard focus (a tap, a mouse click) shows nothing.
+      const btn = within(row).getByRole("button", { name: /Where/ });
+      fireEvent.focus(btn);
+      expect(tip()).toBeNull();
+    });
+
+    it("does not appear just because a pop-up closed while the pointer rested on a row", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      vi.useFakeTimers();
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.click(within(rowOf("Skills", "Arcana")).getByRole("button", { name: /Where/ }));
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()).toBeNull();
+      act(() => closeAllPopups());
+      wait(400);
+      expect(tip()).toBeNull();
+    });
+
+    it("hovering or focusing a disabled option leaves the sheet unchanged", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const brawler = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
+      fireEvent.click(opt(brawler, "Athletics"));
+      fireEvent.click(opt(brawler, "History"));
+      const nature = opt(brawler, "Nature");
+      expect(nature.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.mouseEnter(nature);
+      expect(document.querySelector(".prof-row.is-preview")).toBeNull();
+      const dup = panel.getByRole("group", { name: DUP });
+      fireEvent.mouseEnter(opt(dup, "Insight"));
+      act(() => opt(dup, "Insight").focus());
+      expect(document.querySelector(".prof-row.is-preview")).toBeNull();
+    });
+
+    it("a click on the row still opens its pop-up alongside the hint handlers", async () => {
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      const row = rowOf("Skills", "Stealth");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      fireEvent.click(within(row).getByText("Stealth", { selector: ".prof-name" }));
+      expect(document.querySelector(".explain-pop")).not.toBeNull();
+    });
+
+    it("taken and full options still show the hint but cannot be picked", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const dup = panel.getByRole("group", { name: DUP });
+      const insight = opt(dup, "Insight");
+      expect(insight.getAttribute("aria-disabled")).toBe("true");
+      vi.useFakeTimers();
+      fireEvent.pointerEnter(insight, { pointerType: "mouse" });
+      wait(400);
+      expect(tip()!.textContent).toContain("Reading people");
+      fireEvent.click(insight);
+      expect(insight.getAttribute("aria-pressed")).toBe("false");
+      expect(within(dup).getByText("0 of 1 picked")).toBeTruthy();
+    });
   });
 });

@@ -55,7 +55,7 @@ describe("backgroundFitForScores", () => {
       [
         skill("stealth"),
         { kind: "toolProficiency", name: "Zz tools", itemId: null, source: src },
-        { kind: "toolChoice", count: 1, category: "gamingSet", source: src },
+        { kind: "toolChoice", count: 1, categories: ["gamingSet"], source: src },
         { kind: "languageChoice", count: 2, source: src },
         { kind: "tagline", text: "A zz tag." },
       ],

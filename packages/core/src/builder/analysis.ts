@@ -106,8 +106,17 @@ export function analyseClassAbilities(input: ClassAbilityInput): AbilityRankEntr
           add("dexterity", reason(half, text));
         }
         break;
+      // Saving throws, skills, tools and languages are recorded for later; the ability analysis ignores them for now.
       case "weaponTrainingSpecific":
       case "subclassChoice":
+      case "savingThrowProficiency":
+      case "skillProficiency":
+      case "skillChoice":
+      case "expertiseChoice":
+      case "toolProficiency":
+      case "toolChoice":
+      case "language":
+      case "languageChoice":
         break;
     }
   }

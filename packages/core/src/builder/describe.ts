@@ -1,4 +1,6 @@
-import type { AbilityKey, AbilityUseKind, ClassFact, SpeciesFact } from "@table-forge/shared";
+import type { AbilityKey, AbilityUseKind, ClassFact, SkillKey, SpeciesFact, ToolCategory } from "@table-forge/shared";
+import { skillName } from "./background.js";
+import { joinOr, toolChoicePhrase } from "./tools.js";
 
 /** The one place ability names are turned into display text. */
 export const ABILITY_ORDER: readonly AbilityKey[] = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
@@ -12,6 +14,15 @@ function joinNames(abilities: readonly AbilityKey[], word: "and" | "or"): string
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} ${word} ${names[names.length - 1]}`;
 }
+
+const countOf = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+function skillChoiceText(count: number, from: "any" | readonly SkillKey[], expertise: boolean): string {
+  const base = from === "any" ? `Choose ${countOf(count, "skill")}` : `Choose ${countOf(count, "skill")} from: ${from.map(skillName).join(", ")}`;
+  return expertise ? `${base} (proficiency bonus doubled for them)` : base;
+}
+
+const toolChoiceText = (count: number, categories: readonly ToolCategory[]) => `Choose ${toolChoicePhrase(count, categories)}`;
 
 const USE_LABEL: Record<AbilityUseKind, { all: string; either: string }> = {
   armorClass: { all: "Armour class uses", either: "Armour class uses" },
@@ -56,6 +67,22 @@ export function describeClassFact(fact: ClassFact): string {
     }
     case "subclassChoice":
       return `Subclass chosen at level ${fact.level}`;
+    case "savingThrowProficiency":
+      return `Saving throw: ${abilityName(fact.ability)}`;
+    case "skillProficiency":
+      return `Skill: ${skillName(fact.skill)}`;
+    case "skillChoice":
+      return skillChoiceText(fact.count, fact.from, fact.expertise);
+    case "expertiseChoice":
+      return `Double your proficiency bonus for ${countOf(fact.count, "skill")} you know${fact.includeThievesTools ? " (or thieves' tools)" : ""}`;
+    case "toolProficiency":
+      return `Tool: ${fact.name}`;
+    case "toolChoice":
+      return toolChoiceText(fact.count, fact.categories);
+    case "language":
+      return `Language: ${fact.name}`;
+    case "languageChoice":
+      return `Choose ${countOf(fact.count, "language")}`;
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;
@@ -71,6 +98,20 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       const base = `+${fact.amount} to ${fact.count === 1 ? "one ability" : `${fact.count} different abilities`} of your choice`;
       return fact.excludes.length > 0 ? `${base} (not ${joinNames(fact.excludes, "or")})` : base;
     }
+    case "skillProficiency":
+      return `Skill: ${skillName(fact.skill)}`;
+    case "skillChoice":
+      return skillChoiceText(fact.count, fact.from, fact.expertise);
+    case "toolProficiency":
+      return `Tool: ${fact.name}`;
+    case "toolChoice":
+      return toolChoiceText(fact.count, fact.categories);
+    case "toolChoiceFromList":
+      return `Choose ${fact.count} of: ${joinOr(fact.options.map((o) => o.name))}`;
+    case "language":
+      return `Language: ${fact.name}`;
+    case "languageChoice":
+      return `Choose ${countOf(fact.count, "language")}`;
     case "tagline":
       return fact.text;
   }

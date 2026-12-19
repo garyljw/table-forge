@@ -1,5 +1,33 @@
-import { ABILITY_ORDER, abilityName, backgroundSheetLines, choiceBonuses, parseChoicePicks, speciesAbilityIncreases, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
+import {
+  ABILITY_ORDER,
+  abilityName,
+  backgroundSheetLines,
+  builderChoices,
+  checkPicks,
+  choiceBonuses,
+  fixedGrants,
+  fixedLanguageGrants,
+  fixedToolGrants,
+  parseChoicePicks,
+  parsePicks,
+  pickedSkills,
+  pruneOrphans,
+  proficiencyBonus,
+  savingThrows,
+  SKILL_ABILITY,
+  skillName,
+  skillTotals,
+  speciesAbilityIncreases,
+  type BuilderChoice,
+  type CheckedChoice,
+  type ChoicePicks,
+  type ChoicePicksMap,
+  type ChoiceSources,
+  type GrantFrom,
+  type OwnerRole,
+  type SpeciesIncreases,
+} from "@table-forge/core";
+import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -18,6 +46,7 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
+import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -31,7 +60,25 @@ export interface Selection {
   abilities: AbilityState;
   picks: ChoicePicks;
   increases: SpeciesIncreases | null;
+  /** Every pick the chosen records ask for (tools now; skills and languages next). */
+  choices: BuilderChoice[];
+  /** The player's picks per choice id. Picks of choices that no longer exist are gone; invalid picks of existing choices are kept. */
+  choicePicks: ChoicePicksMap;
+  /** `choicePicks` checked against the choices, by choice id. */
+  checked: Record<string, CheckedChoice>;
 }
+
+/** The character's level. The builder has no level picker yet, so every sheet is level 1. */
+export const BUILDER_LEVEL = 1;
+
+/** The chosen records as the sources `builderChoices` reads. */
+export function choiceSources(s: Pick<Selection, "cls" | "subclass" | "race" | "subrace" | "background">): ChoiceSources {
+  const of = <T extends { summary: { id: string; name: string }; facts: unknown }>(r: T | null) => (r ? { id: r.summary.id, name: r.summary.name, facts: r.facts as never } : null);
+  return { cls: of(s.cls), subclass: of(s.subclass), race: of(s.race), subrace: of(s.subrace), background: of(s.background) };
+}
+
+/** The step a pick's owner belongs to, for its tag colour. */
+export const STEP_OF_ROLE: Record<OwnerRole, StepId> = { class: "class", subclass: "class", race: "race", subrace: "race", background: "background" };
 
 /** Reads a draft (as `get(key)`) into a Selection. Picks that do not match the data are ignored. */
 export function deriveSelection(options: BuilderOptionsResponse, get: (key: string) => string | null): Selection {
@@ -42,6 +89,10 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   // A subclass only counts for a class that has one at level 1; a stored value for any other class is ignored here, so it cannot leak anywhere.
   const subclass = cls && subclassAtLevel1(cls) ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === get("subclass")) ?? null) : null;
   const background = allowedBackgrounds(options).find((b) => b.summary.id === get("background")) ?? null;
+  const sources = choiceSources({ cls, subclass, race, subrace, background });
+  const choices = builderChoices(sources, BUILDER_LEVEL);
+  // Only picks of choices that no longer exist are removed. A bad pick of a choice that is still there is kept, so it can be shown as a problem.
+  const choicePicks = pruneOrphans(choices, parsePicks(get("pk")));
   return {
     cls,
     subclass,
@@ -52,6 +103,9 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     abilities: parseAbilityState(get),
     picks: parseChoicePicks(get("abc")),
     increases: increasesFor(race, subrace),
+    choices,
+    choicePicks,
+    checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
   };
 }
 
@@ -86,6 +140,15 @@ export interface SheetEntry {
   explain: string;
   /** Ability entries only. */
   modifier?: number | null;
+  /** Saving throw and skill entries: true when proficient. */
+  proficient?: boolean;
+  /** Skill entries: true when expertise doubles the proficiency bonus. */
+  expert?: boolean;
+  /** Saving throw and skill entries: the name on its own ("Stealth"); `sub` is the muted part ("Dexterity"). */
+  short?: string;
+  sub?: string;
+  /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
+  itemTags?: SourceTag[][];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -98,11 +161,7 @@ const METHOD_NAME: Record<AbilityMethod, string> = {
 };
 const SIGN = (n: number) => (n < 0 ? "−" : "+");
 
-/** "a", "a and b", "a, b and c". */
-export function joinAnd(list: readonly string[]): string {
-  if (list.length <= 1) return list.join("");
-  return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
-}
+export { joinAnd };
 
 export const abilityKey = (a: string) => `ability.${a}`;
 
@@ -187,17 +246,6 @@ export function buildSheetModel(s: Selection): SheetModel {
   const hit = c?.summary.hitDice ? c.summary.hitDice.toLowerCase() : null;
   add(entry("hitDie", "Hit die", hit, hit ? clsTags : [], !c ? noClass("The hit die") : hit ? `Hit die ${hit}, from ${clsName}. You roll it for hit points when you gain a level.` : `The hit die is not recorded for ${clsName}.`));
 
-  const saves = c && c.savingThrows.length > 0 ? c.savingThrows.join(", ") : null;
-  add(
-    entry(
-      "saves",
-      "Saving throws",
-      saves,
-      saves ? clsTags : [],
-      !c ? noClass("Saving throws") : saves ? `Saving throws: ${joinAnd(c.savingThrows)}, from ${clsName}. You add your proficiency bonus to these.` : `Saving throws are not recorded for ${clsName}.`,
-    ),
-  );
-
   const fighting = c ? classFighting(c, s.subclass) : null;
   const fights = fighting ? fightsText(fighting) : null;
   add(
@@ -227,7 +275,7 @@ export function buildSheetModel(s: Selection): SheetModel {
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
-  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts) : null;
+  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts, (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? [], (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? []) : null;
   const groups = [
     ["bg.skills", "Skills", lines?.skills ?? []],
     ["bg.tools", "Tools", lines?.tools ?? []],
@@ -246,7 +294,147 @@ export function buildSheetModel(s: Selection): SheetModel {
       ),
     );
   }
+  for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
+  add(toolsEntry(s));
+  add(languagesEntry(s));
   return m;
+}
+
+/** Every tool the character has: those the records give outright, then the player's picks, each tagged with where it came from. */
+function toolsEntry(s: Selection): SheetEntry {
+  const items: string[] = [];
+  const itemTags: SourceTag[][] = [];
+  const from: string[] = [];
+  const add = (name: string, owner: string, role: OwnerRole, feature: string) => {
+    items.push(name);
+    itemTags.push([{ text: owner, step: STEP_OF_ROLE[role] }]);
+    from.push(`${name} (${owner}, ${feature})`);
+  };
+  for (const t of fixedToolGrants(choiceSources(s), BUILDER_LEVEL)) add(t.name, t.ownerName, t.ownerRole, t.sourceName);
+  for (const c of s.choices) if (c.kind === "tool") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  const tags: SourceTag[] = [];
+  for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
+  return {
+    key: "tools",
+    label: "Tools",
+    kind: "text",
+    text: items.length > 0 ? items.join(", ") : NONE,
+    items,
+    itemTags,
+    tags,
+    explain: items.length > 0 ? `Tools: ${joinAnd(from)}.` : "No tools yet. Your class, race and background can give tools or let you pick some.",
+  };
+}
+
+/** Every language the character knows: those the records give outright, then the player's picks, each tagged with where it came from. */
+function languagesEntry(s: Selection): SheetEntry {
+  // One item per language, however many records give it; every giver is a tag on it.
+  const byName = new Map<string, { tags: SourceTag[]; from: string[] }>();
+  const add = (name: string, owner: string, role: OwnerRole, feature: string) => {
+    const e = byName.get(name) ?? { tags: [], from: [] };
+    byName.set(name, e);
+    if (!e.tags.some((t) => t.text === owner)) e.tags.push({ text: owner, step: STEP_OF_ROLE[role] });
+    e.from.push(`${owner}, ${feature}`);
+  };
+  for (const l of fixedLanguageGrants(choiceSources(s), BUILDER_LEVEL)) add(l.name, l.ownerName, l.ownerRole, l.sourceName);
+  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  const items = [...byName.keys()];
+  const itemTags = items.map((n) => byName.get(n)!.tags);
+  const tags: SourceTag[] = [];
+  for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
+  return {
+    key: "languages",
+    label: "Languages",
+    kind: "text",
+    text: items.length > 0 ? items.join(", ") : NONE,
+    items,
+    itemTags,
+    tags,
+    explain: items.length > 0 ? `Languages: ${joinAnd(items.map((n) => `${n} (${byName.get(n)!.from.join("; ")})`))}.` : "No languages yet. Your race and background can give languages or let you pick some.",
+  };
+}
+
+/** What the Skills and languages step needs: the choices, their checks, who gives what, and the final modifiers. */
+export function pickInput(s: Selection, mods: Record<AbilityKey, number> | null): PickInput {
+  return { choices: s.choices, checked: s.checked, proficiency: proficiencySources(s), sources: choiceSources(s), level: BUILDER_LEVEL, mods };
+}
+
+/** The records that can give skills, as `skillTotals` reads them. */
+export function proficiencySources(s: Selection) {
+  return {
+    background: s.background ? { name: s.background.summary.name, facts: s.background.facts } : null,
+    species: [s.race, s.subrace].flatMap((r) => (r ? [{ name: r.summary.name, facts: r.facts }] : [])),
+    classes: [s.cls, s.subclass].flatMap((c) => (c ? [{ name: c.summary.name, facts: c.facts }] : [])),
+  };
+}
+
+/** Every skill with its ability, A-Z, so the rows exist before any ability has a score. */
+const ALL_SKILLS = Object.entries(SKILL_ABILITY)
+  .map(([skill, ability]) => ({ skill: skill as SkillKey, ability }))
+  .sort((a, b) => a.skill.localeCompare(b.skill));
+
+const STEP_OF: Record<GrantFrom, StepId> = { class: "class", species: "race", background: "background" };
+const signed = (n: number) => formatModifier(n);
+
+/** The proficiency bonus, six saving throws, 18 skill totals and the choices still to make. `mods` is null while any ability has no score. */
+function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | null): SheetEntry[] {
+  const level = BUILDER_LEVEL;
+  const bonus = proficiencyBonus(level);
+  const out: SheetEntry[] = [];
+  const clsName = s.cls?.summary.name ?? null;
+  out.push({ key: "profBonus", label: "Proficiency bonus", kind: "number", text: signed(bonus), tags: [], explain: `Level ${level} character: ${signed(bonus)}. It grows as the character gains levels.` });
+
+  const saves = mods ? savingThrows(mods, s.cls?.facts, level) : null;
+  for (const a of ABILITY_ORDER) {
+    const name = abilityName(a);
+    const r = saves?.find((x) => x.ability === a);
+    const label = `${name} saving throw`;
+    let explain: string;
+    if (!r) explain = `${name} has no score yet, so its saving throw cannot be worked out. Choose how to set your base scores in the Ability scores step.`;
+    else if (r.proficient) explain = `${name} ${signed(r.modifier)}, proficient (${clsName}) ${signed(bonus)} = ${signed(r.total)}.`;
+    else {
+      const why = !s.cls ? " Pick a class to see which saving throws you are proficient in." : s.cls.facts === null ? ` The saving throws of ${clsName} are not recorded yet.` : "";
+      explain = `${name} modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.${why}`;
+    }
+    out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
+  }
+
+  const sources = proficiencySources(s);
+  const skills = mods ? skillTotals(mods, sources, level, pickedSkills(s.choices, s.checked)) : null;
+  for (const k of ALL_SKILLS) {
+    const r = skills?.find((x) => x.skill === k.skill);
+    const name = skillName(k.skill);
+    const ab = abilityName(k.ability);
+    const owners = [...new Set((r?.sources ?? []).map((g) => g.owner))];
+    const exOwners = [...new Set((r?.expertiseSources ?? []).map((g) => g.owner))];
+    const tags: SourceTag[] = [];
+    for (const g of [...(r?.sources ?? []), ...(r?.expertiseSources ?? [])]) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
+    let explain: string;
+    if (!r) explain = `${name} uses ${ab}, which has no score yet. Choose how to set your base scores in the Ability scores step.`;
+    else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)}${r.expert ? `, expertise (${joinAnd(exOwners)}) ${signed(bonus)}` : ""} = ${signed(r.total)}.`;
+    else explain = `${name} uses ${ab}: modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.`;
+    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, expert: r?.expert ?? false, tags, explain });
+  }
+
+  // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
+  const input = pickInput(s, mods);
+  const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
+  const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
+    const items = list.map((c) => choiceTitle(input, c));
+    return {
+      key,
+      label,
+      kind: "text",
+      text: items.length > 0 ? items.join("; ") : NONE,
+      items,
+      itemTags: list.map((c) => [{ text: c.ownerName, step: STEP_OF_ROLE[c.ownerRole] }]),
+      tags: [],
+      explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. Pick them in the Skills and languages step.` : none,
+    };
+  };
+  out.push(pendingEntry("skillChoices", "Skills to choose", waiting(["skill", "expertise"]), "No skill choices are waiting."));
+  out.push(pendingEntry("languageChoices", "Languages to choose", waiting(["language"]), "No language choices are waiting."));
+  return out;
 }
 
 /** One entry that differs between two sheets. */
