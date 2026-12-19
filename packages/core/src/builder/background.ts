@@ -49,9 +49,10 @@ export interface BackgroundSheetLines {
 }
 
 /** The sheet's Background lines, from recorded facts only. Taglines and "good for" lists are not lines. */
-export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined): BackgroundSheetLines {
+export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | undefined, toolPicks?: (factIndex: number) => readonly string[]): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
-  for (const f of backgroundRuleFacts(facts)) {
+  (facts ?? []).forEach((f, index) => {
+    if (f.kind === "tagline" || f.kind === "goodFor") return;
     switch (f.kind) {
       case "skillProficiency":
         out.skills.push({ text: skillName(f.skill), from: f.source.name, pending: false });
@@ -59,9 +60,14 @@ export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | u
       case "toolProficiency":
         out.tools.push({ text: f.name, from: f.source.name, pending: false });
         break;
-      case "toolChoice":
-        out.tools.push({ text: `${toolChoicePhrase(f.count, f.categories)} of your choice — picked later`, from: f.source.name, pending: true });
+      case "toolChoice": {
+        // The player's picks (when the caller has them) replace the "picked later" line; fewer picks than the choice allows leave a line for the rest.
+        const picked = toolPicks?.(index) ?? [];
+        for (const name of picked) out.tools.push({ text: name, from: f.source.name, pending: false });
+        const left = f.count - picked.length;
+        if (left > 0) out.tools.push({ text: `${toolChoicePhrase(left, f.categories)} of your choice — picked later`, from: f.source.name, pending: true });
         break;
+      }
       case "language":
         out.languages.push({ text: f.name, from: f.source.name, pending: false });
         break;
@@ -69,6 +75,6 @@ export function backgroundSheetLines(facts: readonly BackgroundFact[] | null | u
         out.languages.push({ text: `${f.count} of your choice — picked later`, from: f.source.name, pending: true });
         break;
     }
-  }
+  });
   return out;
 }

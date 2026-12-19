@@ -1165,6 +1165,10 @@ describe("background", () => {
     renderAt("/builder");
     await openPick("Background");
     fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    // The background has a gaming set to pick, so its panel stays open until that is done.
+    expect(await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" })).toBeTruthy();
+    expect(bgBox().getByText("1 gaming set of your choice \u2014 picked later")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dice set" }));
     await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
     expect(document.activeElement).toBe(pickBtn("Background"));
     expect(pickBtn("Background").textContent).toContain("Wayfarer");
@@ -1172,13 +1176,13 @@ describe("background", () => {
     expect(bgBox().getByText("Sleight of Hand")).toBeTruthy();
     expect(bgBox().getByText("Insight")).toBeTruthy();
     expect(bgBox().getByText("Glowsmith's tools")).toBeTruthy();
-    expect(bgBox().getByText("1 gaming set of your choice \u2014 picked later")).toBeTruthy();
+    expect(bgBox().getByText("Dice set")).toBeTruthy();
     expect(bgBox().getByText("2 of your choice \u2014 picked later")).toBeTruthy();
     // One tag per group (skills, tools, languages), in the background colour.
     expect(bgBox().getAllByText("Wayfarer")).toHaveLength(3);
     expect(bgBox().getAllByText("Wayfarer").every((t) => t.classList.contains("st-bg"))).toBe(true);
     expect(sheet().getByText("A zz road wanderer.")).toBeTruthy();
-    await waitFor(() => expect(stored().values).toEqual({ background: "zz_wayfarer" }));
+    await waitFor(() => expect(stored().values).toEqual({ background: "zz_wayfarer", pk: "zz_wayfarer%233=Dice%20set" }));
   });
 
   it("says so when the background has no recorded facts", async () => {
@@ -2090,5 +2094,149 @@ describe("phone tray", () => {
     fireEvent.mouseEnter(radio("Mystic").closest(".b-card")!);
     expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
     expect(document.querySelector(".is-preview")).toBeNull();
+  });
+});
+
+describe("tool picks inside their step", () => {
+  const MORE = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      { summary: cls("zz_minstrel", "Minstrel"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 3, categories: ["musicalInstrument"], level: 1, source: src("Proficiencies") }] },
+      { summary: cls("zz_ascetic", "Ascetic"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], level: 1, source: src("Proficiencies") }] },
+    ],
+    species: [
+      ...OPTIONS.species,
+      {
+        summary: sp("zz_deepfolk", "Deepfolk"),
+        facts: [{ kind: "toolChoiceFromList", count: 1, options: [{ name: "Zz kit", itemId: null }, { name: "Brine set", itemId: null }, { name: "Salt tools", itemId: null }], source: src("Zz Training") }],
+      },
+    ],
+  };
+  const stored = () => {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as { values: Record<string, string> }).values : {};
+  };
+  const pk = (o: Record<string, string[]>) => `&pk=${encodeURIComponent(Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${v.map(encodeURIComponent).join(",")}`).join(";"))}`;
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(MORE))));
+  });
+
+  it("a background with a gaming set is done only after one is picked, and the sheet then names it", async () => {
+    renderAt("/builder?class=zz_mystic&race=zz_skyfolk");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    expect(within(group).getByText(/0 of 1 picked/)).toBeTruthy();
+    expect(stepBtn("Background").textContent).not.toContain("Done");
+    fireEvent.click(within(group).getByRole("button", { name: "Playing card set" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: /choose/ })).toBeNull());
+    expect(stepBtn("Background").textContent).toContain("Done");
+    const tools = sheet().getByRole("region", { name: "Tools" });
+    expect(within(tools).getByText("Playing card set")).toBeTruthy();
+    expect(within(tools).getByText("Glowsmith's tools")).toBeTruthy();
+    expect(within(tools).getAllByText("Wayfarer").every((t) => t.classList.contains("st-bg"))).toBe(true);
+    expect(stored().pk).toBeTruthy();
+  });
+
+  it("a race with a list of tools shows exactly those, and a click on another swaps the single pick", async () => {
+    renderAt("/builder");
+    await openPick("Race");
+    fireEvent.click(await screen.findByRole("radio", { name: "Deepfolk" }));
+    const group = await screen.findByRole("group", { name: "Deepfolk: choose 1 of these" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Zz kit", "Brine set", "Salt tools"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Brine set" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: /choose/ })).toBeNull());
+    expect(stepBtn("Race").textContent).toContain("Done");
+    await openPick("Race");
+    const again = await screen.findByRole("group", { name: "Deepfolk: choose 1 of these" });
+    expect(within(again).getByRole("button", { name: "Brine set" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(again).getByRole("button", { name: "Salt tools" }));
+    expect(within(again).getByRole("button", { name: "Brine set" }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(again).getByRole("button", { name: "Salt tools" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a class that allows two kinds of tool offers both lists, and one pick finishes it", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Ascetic" }));
+    const group = await screen.findByRole("group", { name: "Ascetic: choose 1 artisan's tool or musical instrument" });
+    expect(within(group).getByRole("button", { name: "Smith's tools" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "Lute" })).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Lute" }));
+    await waitFor(() => expect(stepBtn("Class").textContent).toContain("Done"));
+  });
+
+  it("a class with three instruments allows at most three, and finishes on the third", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Minstrel" }));
+    const group = await screen.findByRole("group", { name: "Minstrel: choose 3 musical instruments" });
+    for (const n of ["Lute", "Drum"]) fireEvent.click(within(group).getByRole("button", { name: n }));
+    expect(stepBtn("Class").textContent).not.toContain("Done");
+    expect(within(group).getByText(/2 of 3 picked/)).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Viol" }));
+    await waitFor(() => expect(stepBtn("Class").textContent).toContain("Done"));
+    await openPick("Class");
+    const full = await screen.findByRole("group", { name: "Minstrel: choose 3 musical instruments" });
+    expect((within(full).getByRole("button", { name: "Flute" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("changing the background removes its pick", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Dice set"] })}`);
+    await screen.findByLabelText("Character name");
+    expect(stored().pk).toContain("Dice");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Hermit" }));
+    await waitFor(() => expect(stored().pk).toBeUndefined());
+  });
+
+  it("a bad pick on a choice that still exists is kept and flagged", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Lute"] })}`);
+    await openPick("Background");
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    expect(within(group).getByRole("alert").textContent).toContain("Lute is not one of the options");
+    expect(within(group).getByRole("button", { name: "Lute" }).getAttribute("aria-pressed")).toBe("true");
+    expect(stored().pk).toContain("Lute");
+    expect(stepBtn("Background").textContent).not.toContain("Done");
+  });
+
+  it("a saved draft with picks survives a render before the options load, and when loading fails", async () => {
+    const draft = `/builder?class=zz_mystic&background=zz_wayfarer${pk({ "zz_wayfarer#3": ["Dice set"] })}`;
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((res) => (release = res))));
+    renderAt(draft);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stored().pk).toContain("Dice");
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 500 })));
+    renderRaw("/builder");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stored().pk).toContain("Dice");
+    release(new Response(JSON.stringify(MORE)));
+  });
+
+  it("a pick builds on the latest stored picks, not the ones this render saw", async () => {
+    renderAt("/builder?class=zz_mystic&race=zz_skyfolk");
+    await openPick("Background");
+    fireEvent.click(await screen.findByRole("radio", { name: "Wayfarer" }));
+    // Another tab saves a pick of its own before this click is handled.
+    const raw = JSON.parse(localStorage.getItem(DRAFT_KEY)!);
+    const group = await screen.findByRole("group", { name: "Wayfarer: choose 1 gaming set" });
+    fireEvent.click(within(group).getByRole("button", { name: "Dice set" }));
+    await waitFor(() => expect(stored().pk).toContain("Dice"));
+    expect(raw.values.background).toBe("zz_wayfarer");
+  });
+
+  it("Start again clears the tool picks", async () => {
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Ascetic" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lute" }));
+    await waitFor(() => expect(stored().pk).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    await waitFor(() => expect(stored().pk).toBeUndefined());
+    expect(draftUrl()).toBe("/builder");
   });
 });

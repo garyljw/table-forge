@@ -44,8 +44,9 @@ export function useBuilderDraft(keys: readonly string[]) {
     navigate(qs === "" ? location : `${location}?${qs}`, { replace: true });
   }, []);
 
-  const update = useCallback((patch: ParamPatch) => {
-    const next = applyDraftPatch(latest.current, patch, keysRef.current);
+  /** Applies a patch. A function is given the latest stored values and returns the patch, so a change never builds on a stale render. */
+  const update = useCallback((patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
+    const next = applyDraftPatch(latest.current, typeof patch === "function" ? patch(latest.current) : patch, keysRef.current);
     latest.current = next;
     setSaveFailed(!writeDraft(browserStorage(), next, keysRef.current));
     setValues(next);

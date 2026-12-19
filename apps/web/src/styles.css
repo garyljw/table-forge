@@ -217,6 +217,18 @@ thead th { background: var(--tag-bg); }
 .b-quiet, .builder-quiet, .muted { color: var(--muted); font-size: 0.88rem; }
 .b-hint, .builder-note { font-size: 0.92rem; color: var(--muted); margin: 0.2rem 0 0.6rem; }
 .b-step-title { font-size: 1rem; margin: 1.2rem 0 0.2rem; }
+.tool-pick { margin-top: 14px; padding-top: 4px; border-top: 1px dashed var(--c, var(--parchment-border)); }
+.tool-pick .b-step-title { margin-top: 6px; color: var(--c, inherit); }
+.tool-list { margin: 0; padding-left: 18px; }
+.tool-list .tag { margin-left: 6px; }
+.tool-count { margin: 0 0 6px; }
+.tool-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-btn { min-height: 40px; padding: 0 12px; }
+.tool-btn[aria-pressed="true"] { border-color: var(--c, var(--accent)); border-width: 2px; background: var(--c, var(--accent)); color: var(--c-ink, #fff); font-weight: 700; }
+.tool-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.tool-btn.is-bad { border-style: dashed; border-color: #b3261e; }
+.tool-problems { margin: 6px 0 0; padding-left: 18px; color: #b3261e; }
+@media (prefers-color-scheme: dark) { .tool-problems, .tool-btn.is-bad { color: #ff9a92; border-color: #ff9a92; } .tool-btn[aria-pressed="true"].is-bad { color: var(--c-ink, #000); } }
 .b-group-title { font-size: 0.9rem; margin: 0.8rem 0 0.4rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .b-btn { min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .b-btn:hover { border-color: var(--accent); }

@@ -2,17 +2,29 @@ import {
   ABILITY_ORDER,
   abilityName,
   backgroundSheetLines,
+  builderChoices,
+  checkPicks,
   choiceBonuses,
+  fixedGrants,
+  fixedToolGrants,
   parseChoicePicks,
+  parsePicks,
   pendingSkillChoices,
+  pickedSkills,
+  pruneOrphans,
   proficiencyBonus,
   savingThrows,
   SKILL_ABILITY,
   skillName,
   skillTotals,
   speciesAbilityIncreases,
+  type BuilderChoice,
+  type CheckedChoice,
   type ChoicePicks,
+  type ChoicePicksMap,
+  type ChoiceSources,
   type GrantFrom,
+  type OwnerRole,
   type SpeciesIncreases,
 } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
@@ -47,7 +59,25 @@ export interface Selection {
   abilities: AbilityState;
   picks: ChoicePicks;
   increases: SpeciesIncreases | null;
+  /** Every pick the chosen records ask for (tools now; skills and languages next). */
+  choices: BuilderChoice[];
+  /** The player's picks per choice id. Picks of choices that no longer exist are gone; invalid picks of existing choices are kept. */
+  choicePicks: ChoicePicksMap;
+  /** `choicePicks` checked against the choices, by choice id. */
+  checked: Record<string, CheckedChoice>;
 }
+
+/** The character's level. The builder has no level picker yet, so every sheet is level 1. */
+export const BUILDER_LEVEL = 1;
+
+/** The chosen records as the sources `builderChoices` reads. */
+export function choiceSources(s: Pick<Selection, "cls" | "subclass" | "race" | "subrace" | "background">): ChoiceSources {
+  const of = <T extends { summary: { id: string; name: string }; facts: unknown }>(r: T | null) => (r ? { id: r.summary.id, name: r.summary.name, facts: r.facts as never } : null);
+  return { cls: of(s.cls), subclass: of(s.subclass), race: of(s.race), subrace: of(s.subrace), background: of(s.background) };
+}
+
+/** The step a pick's owner belongs to, for its tag colour. */
+export const STEP_OF_ROLE: Record<OwnerRole, StepId> = { class: "class", subclass: "class", race: "race", subrace: "race", background: "background" };
 
 /** Reads a draft (as `get(key)`) into a Selection. Picks that do not match the data are ignored. */
 export function deriveSelection(options: BuilderOptionsResponse, get: (key: string) => string | null): Selection {
@@ -58,6 +88,10 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   // A subclass only counts for a class that has one at level 1; a stored value for any other class is ignored here, so it cannot leak anywhere.
   const subclass = cls && subclassAtLevel1(cls) ? (subclassesOf(options, cls.summary.id).find((c) => c.summary.id === get("subclass")) ?? null) : null;
   const background = allowedBackgrounds(options).find((b) => b.summary.id === get("background")) ?? null;
+  const sources = choiceSources({ cls, subclass, race, subrace, background });
+  const choices = builderChoices(sources, BUILDER_LEVEL);
+  // Only picks of choices that no longer exist are removed. A bad pick of a choice that is still there is kept, so it can be shown as a problem.
+  const choicePicks = pruneOrphans(choices, parsePicks(get("pk")));
   return {
     cls,
     subclass,
@@ -68,6 +102,9 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     abilities: parseAbilityState(get),
     picks: parseChoicePicks(get("abc")),
     increases: increasesFor(race, subrace),
+    choices,
+    choicePicks,
+    checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
   };
 }
 
@@ -239,7 +276,7 @@ export function buildSheetModel(s: Selection): SheetModel {
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
-  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts) : null;
+  const lines = bg && bg.facts !== null ? backgroundSheetLines(bg.facts, (i) => s.checked[`${bg.summary.id}#${i}`]?.valid ?? []) : null;
   const groups = [
     ["bg.skills", "Skills", lines?.skills ?? []],
     ["bg.tools", "Tools", lines?.tools ?? []],
@@ -259,11 +296,35 @@ export function buildSheetModel(s: Selection): SheetModel {
     );
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
+  add(toolsEntry(s));
   return m;
 }
 
-/** The character's level. The builder has no level picker yet, so every sheet is level 1. */
-export const BUILDER_LEVEL = 1;
+/** Every tool the character has: those the records give outright, then the player's picks, each tagged with where it came from. */
+function toolsEntry(s: Selection): SheetEntry {
+  const items: string[] = [];
+  const itemTags: SourceTag[][] = [];
+  const from: string[] = [];
+  const add = (name: string, owner: string, role: OwnerRole, feature: string) => {
+    items.push(name);
+    itemTags.push([{ text: owner, step: STEP_OF_ROLE[role] }]);
+    from.push(`${name} (${owner}, ${feature})`);
+  };
+  for (const t of fixedToolGrants(choiceSources(s), BUILDER_LEVEL)) add(t.name, t.ownerName, t.ownerRole, t.sourceName);
+  for (const c of s.choices) if (c.kind === "tool") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  const tags: SourceTag[] = [];
+  for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
+  return {
+    key: "tools",
+    label: "Tools",
+    kind: "text",
+    text: items.length > 0 ? items.join(", ") : NONE,
+    items,
+    itemTags,
+    tags,
+    explain: items.length > 0 ? `Tools: ${joinAnd(from)}.` : "No tools yet. Your class, race and background can give tools or let you pick some.",
+  };
+}
 
 /** Every skill with its ability, A-Z, so the rows exist before any ability has a score. */
 const ALL_SKILLS = Object.entries(SKILL_ABILITY)
@@ -301,7 +362,7 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
     species: [s.race, s.subrace].flatMap((r) => (r ? [{ name: r.summary.name, facts: r.facts }] : [])),
     classes: [s.cls, s.subclass].flatMap((c) => (c ? [{ name: c.summary.name, facts: c.facts }] : [])),
   };
-  const skills = mods ? skillTotals(mods, sources, level) : null;
+  const skills = mods ? skillTotals(mods, sources, level, pickedSkills(s.choices, s.checked)) : null;
   for (const k of ALL_SKILLS) {
     const r = skills?.find((x) => x.skill === k.skill);
     const name = skillName(k.skill);

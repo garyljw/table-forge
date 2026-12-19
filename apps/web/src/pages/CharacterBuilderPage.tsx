@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "wouter";
+import { encodePicks, parsePicks } from "@table-forge/core";
+import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
@@ -18,11 +20,12 @@ import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
 import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, withPatch } from "./builderSheet.js";
-import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, type StepId } from "./builderSteps.js";
+import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
 import { SheetBody } from "./builder/Sheet.js";
+import { ToolPicks } from "./builder/ToolPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ",". */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools (and later skills and languages), encoded by core `encodePicks`. */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -68,7 +71,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
 
   // Picks from the saved draft are only used when they match the data (and each other).
   const sel = deriveSelection(options, (k) => params.get(k));
-  const { race, subrace, subraceNone, cls, subclass, background, abilities, picks, increases } = sel;
+  const { race, subrace, subraceNone, cls, subclass, background, abilities, picks, increases, choices, checked, choicePicks } = sel;
 
   const ranking = cls ? classRanking(cls, subclass) : null;
   const raceSubs = race ? subspeciesOf(options, race.summary.id) : [];
@@ -95,6 +98,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     abilities,
     increases,
     picks,
+    toolsDone: toolChoicesDone(choices, checked),
   };
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
@@ -135,9 +139,34 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   }, [narrow]);
   useEffect(() => setPreview(null), [openId]);
   /** Commits a change to the draft: the preview is over. */
-  const commit = (patch: ParamPatch) => {
+  const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
     setPreview(null);
     update(patch);
+  };
+  // Picks of choices that are gone (the background changed, say) are removed from the draft too, so they cannot come back.
+  // This component only exists once the builder options have loaded, so a pick is never judged against missing data.
+  const storedPicks = params.get("pk") ?? "";
+  const cleanPicks = encodePicks(choicePicks);
+  useEffect(() => {
+    if (storedPicks !== cleanPicks) update({ pk: cleanPicks === "" ? undefined : cleanPicks });
+  }, [storedPicks, cleanPicks, update]);
+  /** True when committing `patch` would leave this step with a tool pick still to make. */
+  const toolsPendingAfter = (patch: ParamPatch, step: PickerId) => {
+    const next = deriveSelection(options, withPatch(get, patch));
+    return !toolChoicesDone(next.choices, next.checked)[step];
+  };
+  /** A change to one tool choice. The step closes when this pick finishes it (and nothing else in the step is waiting). */
+  const setToolPick = (step: PickerId, choiceId: string, next: string[]) => {
+    // The new value builds on the latest stored picks, not on this render's.
+    const merged = (cur: DraftValues): ParamPatch => ({ pk: encodePicks({ ...parsePicks(cur.pk), [choiceId]: next }) || undefined });
+    const wasDone = toolChoicesDone(choices, checked)[step];
+    const after2 = deriveSelection(options, withPatch(get, { pk: encodePicks({ ...choicePicks, [choiceId]: next }) || undefined }));
+    commit(merged);
+    if (!wasDone && toolChoicesDone(after2.choices, after2.checked)[step] && !(step === "class" && subclassPending) && !(step === "race" && subracePending)) after(step, false);
+  };
+  const toolPicks = (step: PickerId) => {
+    const list = choices.filter((c) => c.kind === "tool" && c.step === step);
+    return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={(id, next) => setToolPick(step, id, next)} />;
   };
   /** A pick from a card: on a phone it opens the tray first, elsewhere it commits at once. */
   const pick = (cardName: string, patch: ParamPatch, then: () => void) => {
@@ -353,14 +382,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <h2>Choose a class</h2>
               {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary)))} />
+              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || toolsPendingAfter(classPatch(c), "class")))} />
               {cls && clsSubs.length > 0 && (
                 <>
                   <h3 className="b-step-title">Subclass</h3>
                   <p className="b-hint">{cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.</p>
-                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, () => after("class", false))} />
+                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", toolsPendingAfter(subclassPatch(c), "class")))} />
                 </>
               )}
+              {toolPicks("class")}
               <div className="b-foot">
                 {cls && (
                   <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined })}>
@@ -375,7 +405,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
               <h2>Choose a race</h2>
               {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
-              <CardGroup label="Race" name="race" cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0))} />
+              <CardGroup label="Race" name="race" cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0 || toolsPendingAfter(racePatch(c), "race")))} />
               {race && raceSubs.length > 0 && (
                 <>
                   <h3 className="b-step-title">Subrace</h3>
@@ -385,10 +415,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     heading="h4"
                     cards={withAlone(races.subs, aloneCard(options, ranking, race))}
                     isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
-                    {...cardProps(subracePatch, () => after("race", false))}
+                    {...cardProps(subracePatch, (c) => after("race", toolsPendingAfter(subracePatch(c), "race")))}
                   />
                 </>
               )}
+              {toolPicks("race")}
               <div className="b-foot">
                 {race && (
                   <button
@@ -413,7 +444,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
               <h2>Choose a background</h2>
               {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
-              <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, () => after("background", false))} />
+              <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, (c) => after("background", toolsPendingAfter(backgroundPatch(c), "background")))} />
+              {toolPicks("background")}
               <div className="b-foot">
                 {background && (
                   <button type="button" className="b-btn b-clear" onClick={() => commit({ background: undefined })}>
@@ -455,6 +487,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               subracePending={subracePending}
               abilities={abilities}
               picks={picks}
+              checked={checked}
               onAbilities={commit}
               display={previewModel ?? committedModel}
               onPreview={narrow ? undefined : setPreview}

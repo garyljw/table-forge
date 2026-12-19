@@ -75,8 +75,23 @@ export interface SkillResult {
   modifier: number;
   proficient: boolean;
   total: number;
-  /** Every fixed grant of this skill. A skill granted twice is proficient once; both grants are listed. */
+  /** Every grant of this skill: fixed ones, then picked ones. A skill granted twice is proficient once; all grants are listed. */
   sources: SkillGrant[];
+  /** True when proficient and a pick gave expertise: the proficiency bonus counts twice. */
+  expert: boolean;
+  /** The picks that gave expertise (empty unless `expert`). */
+  expertiseSources: SkillGrant[];
+}
+
+/** A skill the player picked (or chose expertise in), with the choice it came from. */
+export interface PickedSkillGrant extends SkillGrant {
+  skill: SkillKey;
+}
+
+/** Picks to add to the fixed grants: skills that give proficiency, and skills that get expertise (which only counts for a skill the character is proficient in). */
+export interface SkillPicks {
+  skills?: readonly PickedSkillGrant[];
+  expertise?: readonly PickedSkillGrant[];
 }
 
 /** The fixed skill grants (no choices) at or below `level`, in the order: background, species, class. */
@@ -95,16 +110,19 @@ function fixedGrants(src: ProficiencySources, level: number): Map<SkillKey, Skil
   return out;
 }
 
-/** All 18 skills in A-Z order of their key, with modifier, proficiency and total. Only FIXED grants count here; picks come later. */
-export function skillTotals(mods: Modifiers, sources: ProficiencySources, level: number): SkillResult[] {
+/** All 18 skills in A-Z order of their key, with modifier, proficiency and total. Fixed grants plus any `picks`; expertise doubles the bonus of a proficient skill. */
+export function skillTotals(mods: Modifiers, sources: ProficiencySources, level: number, picks: SkillPicks = {}): SkillResult[] {
   const bonus = proficiencyBonus(level);
   const grants = fixedGrants(sources, level);
   return [...SkillKeySchema.options].sort().map((skill) => {
-    const list = grants.get(skill) ?? [];
+    const list: SkillGrant[] = [...(grants.get(skill) ?? [])];
+    for (const p of picks.skills ?? []) if (p.skill === skill) list.push({ from: p.from, owner: p.owner, feature: p.feature });
     const ability = SKILL_ABILITY[skill];
     const modifier = mods[ability];
     const proficient = list.length > 0;
-    return { skill, ability, modifier, proficient, total: modifier + (proficient ? bonus : 0), sources: list };
+    const expertiseSources = proficient ? (picks.expertise ?? []).filter((p) => p.skill === skill).map((p) => ({ from: p.from, owner: p.owner, feature: p.feature })) : [];
+    const expert = expertiseSources.length > 0;
+    return { skill, ability, modifier, proficient, total: modifier + (proficient ? bonus : 0) + (expert ? bonus : 0), sources: list, expert, expertiseSources };
   });
 }
 

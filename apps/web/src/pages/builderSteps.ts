@@ -1,4 +1,4 @@
-import { pointBuyLeft, validateChoicePicks, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { pointBuyLeft, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
 
 /** The four guided steps, in the order suggested to a beginner. The character's name is not a step. */
@@ -26,6 +26,16 @@ export interface StepInputs {
   /** The picked race's recorded increases, if any. */
   increases: SpeciesIncreases | null;
   picks: ChoicePicks;
+  /** Whether each step's tool choices (if any) all have their full, valid picks. */
+  toolsDone: ToolsDone;
+}
+
+export type ToolsDone = Record<"class" | "race" | "background", boolean>;
+
+/** For each step that has tool choices, whether every one is complete. A step with none counts as done. */
+export function toolChoicesDone(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>): ToolsDone {
+  const done = (step: BuilderChoice["step"]) => choices.filter((c) => c.kind === "tool" && c.step === step).every((c) => checked[c.id]?.complete === true);
+  return { class: done("class"), race: done("race"), background: done("background") };
 }
 
 /** True when the chosen method has given every ability a base score (and, for point buy, spent every point). */
@@ -47,13 +57,13 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked, and a subclass when the class chooses one at level 1. Race: picked, and a subrace (or "just the race") when it has subraces. */
+/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. */
 export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return {
-    class: i.className !== null && !i.subclassPending,
-    race: i.raceName !== null && !i.subracePending,
+    class: i.className !== null && !i.subclassPending && i.toolsDone.class,
+    race: i.raceName !== null && !i.subracePending && i.toolsDone.race,
     abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
-    background: i.backgroundName !== null,
+    background: i.backgroundName !== null && i.toolsDone.background,
   };
 }
 

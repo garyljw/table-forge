@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SpeciesIncreases } from "@table-forge/core";
 import { parseAbilityState } from "./abilityScoreState.js";
-import { choicesComplete, firstUnfinished, methodComplete, nextStep, stepAfter, stepSummary, stepsDone, type StepInputs } from "./builderSteps.js";
+import { toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, stepAfter, stepSummary, stepsDone, type StepInputs } from "./builderSteps.js";
 
 const state = (qs: string) => {
   const p = new URLSearchParams(qs);
@@ -19,6 +19,7 @@ const none: StepInputs = {
   abilities: state(""),
   increases: null,
   picks: [],
+  toolsDone: { class: true, race: true, background: true },
 };
 const choice = (count: number): SpeciesIncreases => ({
   fixed: [],
@@ -45,6 +46,21 @@ describe("step completeness", () => {
 
   it("background is done once picked", () => {
     expect(stepsDone({ ...none, backgroundName: "Gamma" }).background).toBe(true);
+  });
+
+  it("a step with an unfinished tool pick is not done", () => {
+    const open = { class: false, race: false, background: false };
+    expect(stepsDone({ ...none, className: "Zed", toolsDone: { ...open, class: false, race: true, background: true } }).class).toBe(false);
+    expect(stepsDone({ ...none, raceName: "Alpha", toolsDone: { ...open, race: false, class: true, background: true } }).race).toBe(false);
+    expect(stepsDone({ ...none, backgroundName: "Gamma", toolsDone: { ...open, background: false, class: true, race: true } }).background).toBe(false);
+  });
+
+  it("works out which steps have all their tool picks", () => {
+    const mk = (id: string, step: "class" | "race" | "background", kind: "tool" | "skill" = "tool") => ({ id, step, kind, count: 1, options: ["x"], ownerName: "O", ownerRole: step, sourceName: "S" }) as never;
+    const choices = [mk("a", "background"), mk("b", "class"), mk("c", "race", "skill")];
+    const checked = { a: { picks: ["x"], problems: [], valid: ["x"], complete: true }, b: { picks: [], problems: [], valid: [], complete: false } };
+    expect(toolChoicesDone(choices, checked)).toEqual({ class: false, race: true, background: true });
+    expect(toolChoicesDone([], {})).toEqual({ class: true, race: true, background: true });
   });
 
   it("point buy is complete only when every point is spent", () => {
