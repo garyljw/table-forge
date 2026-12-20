@@ -2786,3 +2786,149 @@ describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
     expect(boxOf("Speed").textContent).toContain("was 25 ft");
   });
 });
+
+describe("the armour and weapons boxes", () => {
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const items = (title: string) => [...boxOf(title).querySelectorAll(".tool-list li")].map((li) => li.textContent);
+  const weapon = (id: string, name: string, category: "simple" | "martial") => ({ id, documentKey: "phb-2014", name, category, kind: "melee", damageDice: "1d8", damageType: "slashing" });
+  const WEAPONS = { items: [weapon("zz_zorp-blade", "Zorp blade", "martial"), weapon("zz_brine-staff", "Brine staff", "simple")], page: 1, pageSize: 100, total: 2, totalPages: 1 };
+  const WITH_TRAINING = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_warden", "Warden", { hitDice: "D10" }),
+        savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null,
+        facts: [
+          { kind: "armorTraining", armor: "light", level: 1, source: src("Proficiencies") },
+          { kind: "armorTraining", armor: "medium", level: 1, source: src("Proficiencies") },
+          { kind: "armorTraining", armor: "shields", level: 1, source: src("Proficiencies") },
+          { kind: "weaponTraining", category: "simple", level: 1, source: src("Proficiencies") },
+          { kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") },
+        ],
+      },
+      {
+        summary: cls("zz_scholar", "Scholar", { hitDice: "D6" }),
+        savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null,
+        facts: [{ kind: "weaponTraining", category: "simple", level: 1, source: src("Proficiencies") }],
+      },
+    ],
+    species: [
+      ...OPTIONS.species,
+      { summary: sp("zz_stonefolk", "Stonefolk"), facts: [{ kind: "weaponTrainingSpecific", weaponId: null, name: "Zorp hammer", source: src("Stone Training") }] },
+      { summary: sp("zz_hillstone", "Hillstone", "zz_stonefolk"), facts: [{ kind: "armorTraining", armor: "medium", source: src("Hill Armor Training") }, { kind: "armorTraining", armor: "heavy", source: src("Hill Armor Training") }] },
+      {
+        summary: sp("zz_leaffolk", "Leaffolk"),
+        facts: [
+          { kind: "weaponTrainingSpecific", weaponId: "zz_zorp-blade", name: "Zorp blade", source: src("Leaf Training") },
+          { kind: "weaponTrainingSpecific", weaponId: "zz_brine-staff", name: "Brine staff", source: src("Leaf Training") },
+        ],
+      },
+    ],
+  };
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(JSON.stringify(String(url).startsWith("/api/rules/weapons") ? WEAPONS : WITH_TRAINING))),
+    );
+  });
+  const explain = (what: string) => {
+    fireEvent.click(sheet().getByRole("button", { name: `Where ${what} comes from` }));
+    return screen.getByRole("region", { name: `Where ${what} comes from` }).textContent;
+  };
+
+  it("lists a category once with both the class and the subrace as sources", async () => {
+    renderAt("/builder?class=zz_warden&race=zz_stonefolk&subrace=zz_hillstone");
+    await screen.findByLabelText("Character name");
+    expect(items("Armour").map((t) => t?.replace(/Warden|Hillstone/g, "").trim())).toEqual(["Light armour", "Medium armour", "Heavy armour", "Shields"]);
+    const medium = boxOf("Armour").querySelectorAll(".tool-list li")[1]!;
+    const tags = [...medium.querySelectorAll(".tag")];
+    expect(tags.map((t) => t.textContent)).toEqual(["Warden", "Hillstone"]);
+    expect(tags[0]!.classList.contains("st-class")).toBe(true);
+    expect(tags[1]!.classList.contains("st-race")).toBe(true);
+    expect(explain("armour")).toContain("Medium armour (Warden, Proficiencies; Hillstone, Hill Armor Training)");
+  });
+
+  it("marks a specific weapon as already covered when the class has its whole category (once the weapons load)", async () => {
+    renderAt("/builder?class=zz_warden&race=zz_leaffolk");
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(items("Weapons").join("|")).toContain("Zorp blade (already have: martial weapons)"));
+    const li = [...boxOf("Weapons").querySelectorAll(".tool-list li")];
+    expect(li.map((x) => x.textContent?.replace(/Warden|Leaffolk/g, ""))).toEqual([
+      "Simple weapons",
+      "Martial weapons",
+      "Zorp blade (already have: martial weapons)",
+      "Brine staff (already have: simple weapons)",
+    ]);
+    expect(li[2]!.classList.contains("is-covered")).toBe(true);
+    expect(li[3]!.classList.contains("is-covered")).toBe(true);
+    expect(explain("weapons")).toContain("already included in martial weapons");
+  });
+
+  it("covers only the weapons of a category the class has (simple but not martial)", async () => {
+    renderAt("/builder?class=zz_scholar&race=zz_leaffolk");
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(items("Weapons")).toHaveLength(3));
+    expect(items("Weapons").join("|")).toContain("Brine staff (already have: simple weapons)");
+    expect(items("Weapons").join("|")).not.toContain("Zorp blade (already");
+  });
+
+  it("has no covered marks when the weapons cannot be loaded, and a specific weapon with no id is never covered", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).startsWith("/api/rules/weapons") ? new Response("nope", { status: 500 }) : new Response(JSON.stringify(WITH_TRAINING)))));
+    renderAt("/builder?class=zz_warden&race=zz_leaffolk");
+    await screen.findByLabelText("Character name");
+    expect(items("Weapons").join("|")).toContain("Zorp blade");
+    expect(items("Weapons").join("|")).not.toContain("already have");
+    cleanup();
+    closeAllPopups();
+    renderAt("/builder?class=zz_warden&race=zz_stonefolk&subrace=none");
+    await screen.findByLabelText("Character name");
+    expect(items("Weapons").join("|")).toContain("Zorp hammer");
+    expect(items("Weapons").join("|")).not.toContain("already have");
+  });
+
+  it("says what is missing: nothing picked, nothing recorded, or no training", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(within(boxOf("Armour")).getByText("Pick a class or race to see this.")).toBeTruthy();
+    cleanup();
+    renderAt("/builder?class=zz_wanderer");
+    await screen.findByLabelText("Character name");
+    expect(within(boxOf("Weapons")).getByText("Not recorded.")).toBeTruthy();
+    cleanup();
+    renderAt("/builder?class=zz_scholar");
+    await screen.findByLabelText("Character name");
+    expect(within(boxOf("Armour")).getByText("None.")).toBeTruthy();
+    expect(within(boxOf("Armour")).queryByText("Not recorded.")).toBeNull();
+  });
+});
+
+describe("the arrival of weapon categories", () => {
+  it("does not make the Weapons box glow when the weapons finish loading", async () => {
+    const weapon = { id: "zz_zorp-blade", documentKey: "phb-2014", name: "Zorp blade", category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing" };
+    const OPT = {
+      ...OPTIONS,
+      classes: [{ summary: cls("zz_warden2", "Warden"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") }] }],
+      species: [{ summary: sp("zz_leaf2", "Leaffolk"), facts: [{ kind: "weaponTrainingSpecific", weaponId: "zz_zorp-blade", name: "Zorp blade", source: src("Leaf Training") }] }],
+    };
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).startsWith("/api/rules/weapons")) {
+          await gate;
+          return new Response(JSON.stringify({ items: [weapon], page: 1, pageSize: 100, total: 1, totalPages: 1 }));
+        }
+        return new Response(JSON.stringify(OPT));
+      }),
+    );
+    renderAt("/builder?class=zz_warden2&race=zz_leaf2");
+    await screen.findByLabelText("Character name");
+    const box = sheet().getByRole("region", { name: "Weapons" }) as HTMLElement;
+    expect(box.textContent).not.toContain("already have");
+    release();
+    await waitFor(() => expect(box.textContent).toContain("already have: martial weapons"));
+    expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+  });
+});

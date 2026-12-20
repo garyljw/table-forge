@@ -251,6 +251,18 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("skillChoice"), count: z.number().int().min(1).max(6), from: SkillChoiceFrom, expertise: z.boolean(), source: FactSource }),
   /**
+   * One category of armour the species makes the character proficient with. ONE fact per category: "light and medium armor" is two facts
+   * (`light`, `medium`). `source` is the trait as printed.
+   * Example: `{ kind: "armorTraining", armor: "medium", source: { featureId: null, name: "Zorp Armor Training" } }`.
+   */
+  z.object({ kind: z.literal("armorTraining"), armor: z.enum(["light", "medium", "heavy", "shields"]), source: FactSource }),
+  /**
+   * One individually named weapon the species makes the character proficient with. ONE fact per weapon: "the zorp axe and the brine bow" is two facts.
+   * `weaponId` is the id of the record in the weapons table when there is one (for example `zz_zorp-axe`), otherwise null; `name` is the weapon as written.
+   * Example: `{ kind: "weaponTrainingSpecific", weaponId: "zz_zorp-axe", name: "Zorp axe", source: { featureId: null, name: "Zorp Weapon Training" } }`.
+   */
+  z.object({ kind: z.literal("weaponTrainingSpecific"), weaponId: z.string().min(1).nullable(), name: z.string().min(1), source: FactSource }),
+  /**
    * One specific tool the species grants proficiency with. `itemId` is the items-table id when known, otherwise null.
    * Example: `{ kind: "toolProficiency", name: "Glowsmith's tools", itemId: null, source: { featureId: null, name: "Zorp Training" } }`.
    */

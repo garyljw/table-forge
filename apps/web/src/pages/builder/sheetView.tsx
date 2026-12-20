@@ -92,15 +92,19 @@ export function Tags({ entry, isNew }: { entry: SheetEntry | undefined; isNew: (
 }
 
 /** Notes which entries just changed so they can glow for a moment. Nothing glows on first show. Each new change flips the variant so the animation plays again. */
-export function useGlow(model: SheetModel): ReadonlyMap<string, "a" | "b"> {
+export function useGlow(model: SheetModel, quietOn?: unknown): ReadonlyMap<string, "a" | "b"> {
   const prev = useRef<SheetModel | null>(null);
+  const lastQuiet = useRef(quietOn);
   const count = useRef(0);
   const [glow, setGlow] = useState<ReadonlyMap<string, "a" | "b">>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     const before = prev.current;
     prev.current = model;
-    if (!before) return;
+    // A change in `quietOn` (data arriving, not a choice by the player) moves the baseline without glowing.
+    const quiet = lastQuiet.current !== quietOn;
+    lastQuiet.current = quietOn;
+    if (!before || quiet) return;
     const keys = diffSheets(before, model).map((c) => c.key);
     if (keys.length === 0) return;
     count.current += 1;

@@ -1,6 +1,6 @@
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, goodForOf, taglineOf, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { ReactNode, Ref } from "react";
-import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
+import { NONE, trainingEmptyText, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { classFighting, classRanking, subclassAtLevel1, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
@@ -10,6 +10,7 @@ import { Box, Meaning, Prompt } from "./parts.js";
 import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
 import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
+import { VITAL_HINTS } from "./skillHints.js";
 import { VitalsRow } from "./Vitals.js";
 import type { StepId } from "../builderSteps.js";
 
@@ -82,6 +83,9 @@ export function SheetBody({
   /** The displayed value of an entry, or null when it has none (the box then shows its prompt). */
   const shown = (key: string) => (display[key] && display[key].text !== NONE ? display[key].text : null);
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
+
+  // Armour and weapons: nothing to show means nothing is picked, a record has no recorded facts, or there is no training.
+  const trainingNone = trainingEmptyText({ cls, subclass, race, subrace });
 
   const abilityArea = (
     <AbilityScores
@@ -207,6 +211,8 @@ export function SheetBody({
             </Box>
           )}
           <ToolsBox display={display} />
+          <TrainingBox title="Armour" entry={display.armor} none={trainingNone} hint={VITAL_HINTS.armor} meaning="The kinds of armour you are trained in. Your class and race can give it." />
+          <TrainingBox title="Weapons" entry={display.weapons} none={trainingNone} hint={VITAL_HINTS.weapons} meaning="The weapons you are trained in: whole groups (simple, martial) and individual weapons. A weapon already in a group you have is dimmed." />
           <LanguagesBox display={display} onOpenStep={onOpenStep} />
           <BackgroundBox background={background} display={display} checked={checked} />
         </div>
@@ -264,16 +270,16 @@ function BackgroundBox({ background, display, checked }: { background: Backgroun
 }
 
 /** A box listing items with a source tag each (tools, languages). */
-function ListBox({ title, entry, meaning, none, children }: { title: string; entry: SheetEntry | undefined; meaning: string; none: string; children?: ReactNode }) {
+function ListBox({ title, entry, meaning, none, hint, children }: { title: string; entry: SheetEntry | undefined; meaning: string; none: string; hint?: string; children?: ReactNode }) {
   const items = entry?.items ?? [];
   return (
-    <Box title={title} entry={entry} why={items.length > 0 ? <Meaning meaning={meaning} /> : undefined}>
+    <Box title={title} entry={entry} hint={hint} why={items.length > 0 ? <Meaning meaning={meaning} /> : undefined}>
       {items.length === 0 ? (
         <Prompt>{none}</Prompt>
       ) : (
         <ul className="tool-list">
           {items.map((t, i) => (
-            <li key={`${t}-${i}`}>
+            <li key={`${t}-${i}`} className={entry?.itemDim?.[i] ? "is-covered" : undefined}>
               {t}
               {(entry?.itemTags?.[i] ?? []).map((tag) => (
                 <span key={`${tag.step}:${tag.text}`} className={`tag ${STEP_CLASS[tag.step]}`}>
@@ -292,6 +298,11 @@ function ListBox({ title, entry, meaning, none, children }: { title: string; ent
 /** Every tool the character has: what the records give outright and the player's picks, each with the colour of the step it came from. */
 function ToolsBox({ display }: { display: SheetModel }) {
   return <ListBox title="Tools" entry={display.tools} none="None yet." meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others." />;
+}
+
+/** Armour or weapon training, each item with the colour of the step it came from. */
+function TrainingBox({ title, entry, none, hint, meaning }: { title: string; entry: SheetEntry | undefined; none: string; hint?: string; meaning: string }) {
+  return <ListBox title={title} entry={entry} none={none} hint={hint} meaning={meaning} />;
 }
 
 /** Every language the character knows, fixed and picked, each with the colour of the step it came from; picks still to make link to step 5. */

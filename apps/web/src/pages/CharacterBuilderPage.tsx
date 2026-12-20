@@ -19,6 +19,7 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
+import { useWeaponCategories } from "./builder/useWeaponCategories.js";
 import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
@@ -127,12 +128,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const trayOpener = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const get = (k: string) => params.get(k);
-  const committedModel = buildSheetModel(sel);
-  const glow = useGlow(committedModel);
+  // Which weapons are simple or martial, for the "already have" marks. Not needed for anything else, so the sheet works without it.
+  const weaponCategories = useWeaponCategories();
+  const committedModel = buildSheetModel(sel, weaponCategories);
+  const glow = useGlow(committedModel, weaponCategories);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
-  const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview))) : null;
-  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch))) : null;
+  const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories) : null;
+  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch)), weaponCategories) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
   useEffect(() => {
     if (tray) trayRef.current?.focus();
