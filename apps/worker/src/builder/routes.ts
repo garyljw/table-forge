@@ -1,4 +1,4 @@
-import { BackgroundFact, BuilderOptionsResponse, ClassFact, RecordFacts, SpeciesFact } from "@table-forge/shared";
+import { BackgroundFact, BuilderOptionsResponse, ClassFact, PackFact, RecordFacts, SpeciesFact } from "@table-forge/shared";
 import { Hono } from "hono";
 import { documentScopeFor } from "../auth/permissions.js";
 import type { AppEnv } from "../env.js";
@@ -14,7 +14,7 @@ builderRoutes.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
 });
 
-type Table = "classes" | "species" | "backgrounds";
+type Table = "classes" | "species" | "backgrounds" | "item_sets";
 
 /**
  * Every record of `table` the caller can see (visibility AND whole-book masking, the same rule as the rules lists), by name,
@@ -36,7 +36,7 @@ async function selectVisible<Row>(db: D1Database, scope: DocumentScope, table: T
 }
 
 /** The stored facts for a record, or null when absent or malformed (never an error). Must be for `table` and `recordId`. */
-function parseFacts<F extends ClassFact | SpeciesFact | BackgroundFact>(raw: string | null, table: Table, recordId: string): F[] | null {
+function parseFacts<F extends ClassFact | SpeciesFact | BackgroundFact | PackFact>(raw: string | null, table: Table, recordId: string): F[] | null {
   if (raw === null) return null;
   try {
     const parsed = RecordFacts.safeParse(JSON.parse(raw));
@@ -51,6 +51,7 @@ builderRoutes.get("/options", async (c) => {
   const classRows = await selectVisible<ClassRow & { data_saving_throws: string | null; data_primary_abilities: string | null; data_primary_abilities_join: string | null }>(c.env.DB, scope, "classes", CLASS_COLUMNS, "json_extract(t.data, '$.savingThrows') AS data_saving_throws, json_extract(t.data, '$.primaryAbilities') AS data_primary_abilities, json_extract(t.data, '$.primaryAbilitiesJoin') AS data_primary_abilities_join,");
   const speciesRows = await selectVisible<SpeciesRow>(c.env.DB, scope, "species", SPECIES_COLUMNS, "");
   const backgroundRows = await selectVisible<{ id: string; document_key: string; name: string }>(c.env.DB, scope, "backgrounds", "t.id, t.document_key, t.name", "");
+  const packRows = await selectVisible<{ id: string; document_key: string; name: string; item_count: number }>(c.env.DB, scope, "item_sets", "t.id, t.document_key, t.name, t.item_count", "");
   const classSummaryList = await classSummaries(c.env.DB, scope, classRows);
   const speciesSummaryList = await speciesSummaries(c.env.DB, scope, speciesRows);
   const body = {
@@ -65,6 +66,10 @@ builderRoutes.get("/options", async (c) => {
     backgrounds: backgroundRows.map((r) => ({
       summary: { id: r.id, documentKey: r.document_key, name: r.name },
       facts: parseFacts<BackgroundFact>(r.facts_data, "backgrounds", r.id),
+    })),
+    packs: packRows.map((r) => ({
+      summary: { id: r.id, documentKey: r.document_key, name: r.name, itemCount: r.item_count },
+      facts: parseFacts<PackFact>(r.facts_data, "item_sets", r.id),
     })),
   };
   return c.json(BuilderOptionsResponse.parse(body));

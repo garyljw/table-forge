@@ -1,0 +1,54 @@
+import type { EquipmentTable } from "@table-forge/shared";
+import type { EquipmentData } from "./equipment.js";
+
+/**
+ * Short stat lines for weapons, armour and shields, shown beside their names in the Equipment step and box.
+ * Built only from the records' structured fields (never from description text). For armour, the structured fields win over the record's
+ * `acDisplay` wording: they are what the rules maths uses, and the wording is only a human-readable copy of them.
+ */
+
+/** The damage fields of a weapon record. */
+export interface WeaponDamage {
+  damageDice: string;
+  damageType: string | null;
+}
+
+/** The armour fields the stat line needs. */
+export interface ArmorStats {
+  category: "light" | "medium" | "heavy" | "shield";
+  /** Base AC; for a shield, the bonus it adds. */
+  acBase: number;
+  addsDexModifier: boolean;
+  /** The most Dexterity modifier that counts, or null for no cap. */
+  dexModifierCap: number | null;
+}
+
+/** "1d8 slashing". Dice only when the type is not recorded; null when the weapon does no damage ("0") or has no dice. */
+export function weaponStatLine(w: Partial<WeaponDamage>): string | null {
+  const dice = w.damageDice?.trim();
+  if (!dice || dice === "0") return null;
+  return w.damageType ? `${dice} ${w.damageType}` : dice;
+}
+
+/** "AC 11 + Dex", "AC 14 + Dex (max 2)", "AC 16", and "+2 AC" for a shield (its `acBase` is the bonus it adds). */
+export function armorStatLine(a: ArmorStats): string {
+  if (a.category === "shield") return `+${a.acBase} AC`;
+  // A cap of 0 means no Dexterity bonus counts at all, so it reads as a flat AC.
+  const dex = a.addsDexModifier && a.dexModifierCap !== 0;
+  if (!dex) return `AC ${a.acBase}`;
+  return a.dexModifierCap === null ? `AC ${a.acBase} + Dex` : `AC ${a.acBase} + Dex (max ${a.dexModifierCap})`;
+}
+
+/** The stat line of one item by its table and id, or null when it is not a weapon or armour, has no id, or its record is not loaded. */
+export function itemStatLine(ref: EquipmentTable | null, itemId: string | null, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
+  if (itemId === null) return null;
+  if (ref === "weapons") {
+    const w = data.weapons?.find((x) => x.id === itemId);
+    return w ? weaponStatLine(w) : null;
+  }
+  if (ref === "armor") {
+    const a = data.armorStatsOf?.(itemId);
+    return a ? armorStatLine(a) : null;
+  }
+  return null;
+}

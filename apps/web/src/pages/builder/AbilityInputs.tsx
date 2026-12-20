@@ -53,7 +53,7 @@ export const METHODS: { id: AbilityMethod; label: string; hint: string }[] = [
 ];
 
 /** A fair d6 source from the browser's secure random numbers. */
-const rollDie = dieRollerFromUint32(() => {
+export const rollDie = dieRollerFromUint32(() => {
   const a = new Uint32Array(1);
   crypto.getRandomValues(a);
   return a[0]!;

@@ -12,6 +12,7 @@ import { Tags, useExplain } from "./sheetView.js";
 import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
 import { VITAL_HINTS } from "./skillHints.js";
 import { VitalsRow } from "./Vitals.js";
+import { EquipmentBox } from "./EquipmentBox.js";
 import type { StepId } from "../builderSteps.js";
 
 export function SheetBody({
@@ -213,6 +214,7 @@ export function SheetBody({
           <ToolsBox display={display} />
           <TrainingBox title="Armour" entry={display.armor} none={trainingNone} hint={VITAL_HINTS.armor} meaning="The kinds of armour you are trained in. Your class and race can give it." />
           <TrainingBox title="Weapons" entry={display.weapons} none={trainingNone} hint={VITAL_HINTS.weapons} meaning="The weapons you are trained in: whole groups (simple, martial) and individual weapons. A weapon already in a group you have is dimmed." />
+          <EquipmentBox display={display} onOpenStep={onOpenStep} />
           <LanguagesBox display={display} onOpenStep={onOpenStep} />
           <BackgroundBox background={background} display={display} checked={checked} />
         </div>

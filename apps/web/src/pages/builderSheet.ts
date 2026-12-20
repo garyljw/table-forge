@@ -4,8 +4,21 @@ import {
   armorTraining,
   backgroundSheetLines,
   builderChoices,
+  backgroundToolPicks,
   checkPicks,
   choiceBonuses,
+  equipmentGroups,
+  goldEquipment,
+  parseBasket,
+  parseEquipmentPicks,
+  parseGoldRoll,
+  type BasketLine,
+  type GoldRoll,
+  pruneEquipmentOrphans,
+  startingEquipment,
+  type EquipmentData,
+  type EquipmentPicks,
+  type StartingEquipment,
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
@@ -57,6 +70,7 @@ import {
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
 import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
+import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -76,6 +90,13 @@ export interface Selection {
   choicePicks: ChoicePicksMap;
   /** `choicePicks` checked against the choices, by choice id. */
   checked: Record<string, CheckedChoice>;
+  /** The player's starting-equipment picks per group id. Picks of groups that no longer exist are gone; invalid picks of existing groups are kept. */
+  equipmentPicks: EquipmentPicks;
+  /**
+   * "Gold instead": `on` when the player takes gold in place of the class and background equipment, the roll (the dice, or the typed total) and what is
+   * being bought. All three are kept while `on` is false (the equipment picks are kept too), so switching back and forth loses nothing.
+   */
+  gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
 }
 
 /** The character's level. The builder has no level picker yet, so every sheet is level 1. */
@@ -103,6 +124,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const choices = builderChoices(sources, BUILDER_LEVEL);
   // Only picks of choices that no longer exist are removed. A bad pick of a choice that is still there is kept, so it can be shown as a problem.
   const choicePicks = pruneOrphans(choices, parsePicks(get("pk")));
+  const equipmentPicks = pruneEquipmentOrphans(equipmentGroups({ cls: sources.cls, background: sources.background }, BUILDER_LEVEL), parseEquipmentPicks(get("eq")));
   return {
     cls,
     subclass,
@@ -116,6 +138,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     choices,
     choicePicks,
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
+    equipmentPicks,
+    gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
   };
 }
 
@@ -161,8 +185,12 @@ export interface SheetEntry {
   sub?: string;
   /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
   itemTags?: SourceTag[][];
+  /** For the equipment list: each item's contents when it is a pack that opens, else null, in the same order as `items`. */
+  itemContents?: (string[] | null)[];
   /** For list entries: true for an item shown dimmed because something else already covers it, in the same order as `items`. */
   itemDim?: boolean[];
+  /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
+  itemStats?: (string | null)[];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -249,7 +277,7 @@ export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): st
 export type WeaponCategories = ReadonlyMap<string, WeaponCategory>;
 
 /** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
-export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories): SheetModel {
+export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV): SheetModel {
   const m: SheetModel = {};
   const add = (e: SheetEntry) => void (m[e.key] = e);
   for (const e of abilityEntries(s)) add(e);
@@ -313,7 +341,41 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
+  for (const e of equipmentEntries(equipmentOf(s, equipmentEnv), { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
   return m;
+}
+
+/** What the equipment step needs besides the picked records, worked out from the selection and the loaded rules data. */
+export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData {
+  const category = new Map((env.weapons ?? []).map((w) => [w.id, w.category] as const));
+  const training = trainingSources(s);
+  const sources = choiceSources(s);
+  const bg = sources.background;
+  return {
+    weapons: env.weapons,
+    armorCategoryOf: (id) => env.armors.get(id)?.category,
+    armorStatsOf: (id) => env.armors.get(id),
+    packs: env.packs,
+    groups: env.groups,
+    loadFailed: env.failed,
+    weaponTraining: weaponTraining(training, BUILDER_LEVEL, (id) => category.get(id)),
+    armorTraining: armorTraining(training, BUILDER_LEVEL),
+    backgroundTools: backgroundToolPicks(bg, (i) => s.checked[`${bg!.id}#${i}`]?.valid ?? []),
+  };
+}
+
+/**
+ * The character's starting equipment: the choice groups, the picks checked against them, the items and the pouch gold.
+ * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left.
+ */
+export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment {
+  const sources = choiceSources(s);
+  // Gold instead replaces the whole result (class and background items and pouch gold). A class with no recorded wealth cannot take gold, so it stays on equipment.
+  if (s.gold.on) {
+    const gold = goldEquipment({ sources: { cls: sources.cls, background: sources.background }, level: BUILDER_LEVEL, roll: s.gold.roll, basket: s.gold.basket, items: env.shop.items, itemsFailed: env.shop.failed });
+    if (gold) return gold;
+  }
+  return startingEquipment({ cls: sources.cls, background: sources.background }, equipmentDataOf(s, env), s.equipmentPicks, BUILDER_LEVEL);
 }
 
 const feet = (n: number) => `${n} ft`;

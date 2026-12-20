@@ -21,6 +21,7 @@ const none: StepInputs = {
   picks: [],
   toolsDone: { class: true, race: true, background: true },
   skills: { picked: 0, total: 0, complete: true },
+  equipment: { picked: 0, total: 0, complete: true },
 };
 const choice = (count: number): SpeciesIncreases => ({
   fixed: [],
@@ -29,7 +30,7 @@ const choice = (count: number): SpeciesIncreases => ({
 
 describe("step completeness", () => {
   it("starts with nothing done", () => {
-    expect(stepsDone(none)).toEqual({ class: false, race: false, abilities: false, background: false, skills: false });
+    expect(stepsDone(none)).toEqual({ class: false, race: false, abilities: false, background: false, skills: false, equipment: false });
   });
 
   it("class is done once picked, unless it needs a subclass that is not chosen yet", () => {
@@ -106,22 +107,34 @@ describe("step completeness", () => {
   });
 });
 
+describe("the equipment step is done", () => {
+  const full = { ...none, className: "Zed", backgroundName: "Gamma" };
+  it("needs a class and a background, and every group complete (the race does not matter)", () => {
+    expect(stepsDone(none).equipment).toBe(false);
+    expect(stepsDone({ ...none, className: "Zed" }).equipment).toBe(false);
+    expect(stepsDone({ ...none, backgroundName: "Gamma" }).equipment).toBe(false);
+    expect(stepsDone(full).equipment).toBe(true);
+    expect(stepsDone({ ...full, equipment: { picked: 1, total: 2, complete: false } }).equipment).toBe(false);
+  });
+});
+
 describe("which step is next", () => {
-  const done = { class: true, race: false, abilities: false, background: false, skills: false };
+  const done = { class: true, race: false, abilities: false, background: false, skills: false, equipment: false };
   it("is the first unfinished step that is not the open one", () => {
     expect(nextStep(done, null)).toBe("race");
     expect(nextStep(done, "race")).toBe("abilities");
-    expect(nextStep({ class: true, race: true, abilities: true, background: true, skills: true }, null)).toBeNull();
+    expect(nextStep({ class: true, race: true, abilities: true, background: true, skills: true, equipment: true }, null)).toBeNull();
   });
   it("opens the first unfinished step on load, or nothing when all are done", () => {
     expect(firstUnfinished(done)).toBe("race");
-    expect(firstUnfinished({ class: true, race: true, abilities: true, background: true, skills: true })).toBeNull();
+    expect(firstUnfinished({ class: true, race: true, abilities: true, background: true, skills: true, equipment: true })).toBeNull();
   });
   it("follows bar order for Next, and stops after the last step", () => {
     expect(stepAfter("class")).toBe("race");
     expect(stepAfter("abilities")).toBe("background");
     expect(stepAfter("background")).toBe("skills");
-    expect(stepAfter("skills")).toBeNull();
+    expect(stepAfter("skills")).toBe("equipment");
+    expect(stepAfter("equipment")).toBeNull();
   });
 });
 
@@ -139,6 +152,13 @@ describe("step summaries", () => {
     expect(stepSummary("skills", { ...all, skills: { picked: 5, total: 5, complete: true } }, true)).toBe("All picked");
     expect(stepSummary("skills", all, true)).toBe("Nothing to pick");
     expect(stepSummary("skills", none, false)).toBe("After class, race, background");
+  });
+  it("counts the equipment groups chosen, or says all chosen", () => {
+    const some = { ...none, className: "Zed", backgroundName: "Gamma" };
+    expect(stepSummary("equipment", { ...some, equipment: { picked: 1, total: 3, complete: false } }, false)).toBe("1 of 3 chosen");
+    expect(stepSummary("equipment", { ...some, equipment: { picked: 3, total: 3, complete: true } }, true)).toBe("All chosen");
+    expect(stepSummary("equipment", some, true)).toBe("Nothing to pick");
+    expect(stepSummary("equipment", { ...none, className: "Zed" }, false)).toBe("After class and background");
   });
   it("shows points left, or 'Scores set' when done", () => {
     expect(stepSummary("abilities", none, false)).toBe("27 points left");

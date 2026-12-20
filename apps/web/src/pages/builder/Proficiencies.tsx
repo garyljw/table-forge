@@ -105,8 +105,8 @@ export function SkillsBox({ display, onOpenStep }: { display: SheetModel; onOpen
   );
 }
 
-/** The picks of step 5 still to make, each a button that opens the Skills and languages step. */
-export function PendingChoices({ entry, label, onOpenStep, inBox = false }: { entry: SheetEntry; label: string; onOpenStep?: (id: StepId) => void; inBox?: boolean }) {
+/** The picks still to make (by default those of the Skills and languages step), each a button that opens the step that makes them. */
+export function PendingChoices({ entry, label, onOpenStep, inBox = false, step = "skills" }: { entry: SheetEntry; label: string; onOpenStep?: (id: StepId) => void; inBox?: boolean; step?: StepId }) {
   const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   // Inside a sheet box that explains itself on click, this note has no explanation of its own (the box's covers it).
   return (
@@ -115,7 +115,7 @@ export function PendingChoices({ entry, label, onOpenStep, inBox = false }: { en
       <ul>
         {(entry.items ?? []).map((t, i) => (
           <li key={i}>
-            <button type="button" className="b-link pending-open" onClick={() => onOpenStep?.("skills")}>
+            <button type="button" className="b-link pending-open" onClick={() => onOpenStep?.(step)}>
               {t}
             </button>
             {(entry.itemTags?.[i] ?? []).map((tag: SourceTag) => (

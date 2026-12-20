@@ -30,3 +30,7 @@ export * from "./srdLists.js";
 export { toolChoicePhrase } from "./tools.js";
 export * from "./vitals.js";
 export * from "./training.js";
+export * from "./factKinds.js";
+export * from "./equipment.js";
+export * from "./equipmentStats.js";
+export * from "./gold.js";
