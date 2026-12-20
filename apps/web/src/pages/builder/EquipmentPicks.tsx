@@ -1,11 +1,30 @@
 import { useId } from "react";
-import { describeEntry, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
+import { describeEntry, itemStatLine, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
+import type { BackgroundEquipmentEntry } from "@table-forge/shared";
 import { groupTitle, problemTexts } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 
 /** The sub-picks of a group as stored, read back from its checked slots (so what the player sees is what is kept). */
 const subsOf = (c: CheckedGroup): EquipmentPick["subs"] => c.slots.flatMap((s) => s.picks.map((p) => ({ slot: s.index, value: p.value, at: p.at })));
+
+/** The words for an option's entries, each followed by its stat line (a weapon's damage, armour's AC) when its record is loaded. */
+function EntryList({ entries, data }: { entries: readonly BackgroundEquipmentEntry[]; data: EquipmentData }) {
+  return (
+    <>
+      {entries.map((e, k) => {
+        const stats = e.kind === "item" ? itemStatLine(e.ref, e.itemId, data) : null;
+        return (
+          <span key={k}>
+            {k > 0 && ", "}
+            {describeEntry(e, data)}
+            {stats && <span className="eq-stat"> — {stats}</span>}
+          </span>
+        );
+      })}
+    </>
+  );
+}
 
 /**
  * The Equipment step: one section per starting-equipment group, headed with a tag naming where it comes from, in that record's step colour.
@@ -43,7 +62,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
   const { group } = c;
   const single = group.options.length === 1;
   const problems = problemTexts(c);
-  const text = (i: number) => group.options[i]!.entries.map((e) => describeEntry(e, data)).join(", ");
+  const text = (i: number) => <EntryList entries={group.options[i]!.entries} data={data} />;
   const subs = (i: number) =>
     c.option === i && c.slots.some((s) => s.slot.type === "pick" || s.slot.type === "tool") ? (
       <div className="eq-subs">
@@ -150,7 +169,7 @@ function SubPicks({ s, onSet }: { s: CheckedSlot; onSet: (n: number, value: stri
                 {picked && !picked.valid && <option value={picked.value}>{picked.label} (not available any more)</option>}
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {o.stats ? `${o.label} — ${o.stats}` : o.label}
                   </option>
                 ))}
               </select>

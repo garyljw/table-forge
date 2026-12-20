@@ -30,6 +30,7 @@ function EquipmentLine({ text, entry, index }: { text: string; entry: SheetEntry
   const [open, setOpen] = useState(false);
   const id = useId();
   const contents = entry.itemContents?.[index] ?? null;
+  const stats = entry.itemStats?.[index] ?? null;
   return (
     <li className={entry.itemDim?.[index] ? "is-covered" : undefined}>
       {contents ? (
@@ -42,6 +43,12 @@ function EquipmentLine({ text, entry, index }: { text: string; entry: SheetEntry
         </>
       ) : (
         text
+      )}
+      {stats && (
+        <>
+          {" "}
+          <span className="eq-stat">— {stats}</span>
+        </>
       )}
       {(entry.itemTags?.[index] ?? []).map((tag) => (
         <span key={`${tag.step}:${tag.text}`} className={`tag ${STEP_CLASS[tag.step]}`}>

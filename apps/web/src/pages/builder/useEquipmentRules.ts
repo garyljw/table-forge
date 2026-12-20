@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { EquipmentWeapon } from "@table-forge/core";
+import type { ArmorStats, EquipmentWeapon } from "@table-forge/core";
 import { getItemSet, listArmor, listWeapons } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { BUILDER_DOCUMENTS } from "../builderLogic.js";
@@ -13,20 +13,20 @@ async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listWeapons({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const w of r.items) out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind });
+      for (const w of r.items) out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType });
       if (page >= r.totalPages) break;
     }
   }
   return out;
 }
 
-/** Every armour record's category by id, from the builder's documents. */
-async function loadArmor(signal: AbortSignal): Promise<Map<string, "light" | "medium" | "heavy" | "shield">> {
-  const out = new Map<string, "light" | "medium" | "heavy" | "shield">();
+/** Every armour record's category and AC stats by id, from the builder's documents. */
+async function loadArmor(signal: AbortSignal): Promise<Map<string, ArmorStats>> {
+  const out = new Map<string, ArmorStats>();
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listArmor({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const a of r.items) out.set(a.id, a.category);
+      for (const a of r.items) out.set(a.id, { category: a.category, acBase: a.acBase, addsDexModifier: a.addsDexModifier, dexModifierCap: a.dexModifierCap });
       if (page >= r.totalPages) break;
     }
   }
@@ -67,11 +67,11 @@ export function weaponCategoriesOf(weapons: readonly EquipmentWeapon[] | null): 
   return new Map((weapons ?? []).map((w) => [w.id, w.category]));
 }
 
-const NO_ARMOR: ReadonlyMap<string, "light" | "medium" | "heavy" | "shield"> = new Map();
+const NO_ARMOR: ReadonlyMap<string, ArmorStats> = new Map();
 
-/** The armour categories by id, once loaded and only when `enabled` (nothing is fetched until then). */
-export function useArmorCategories(enabled: boolean): ReadonlyMap<string, "light" | "medium" | "heavy" | "shield"> {
-  const state = useApi((s) => (enabled ? loadArmor(s) : Promise.resolve(NO_ARMOR as Map<string, "light" | "medium" | "heavy" | "shield">)), `builder-armor-${enabled}`);
+/** The armour categories and AC stats by id, once loaded and only when `enabled` (nothing is fetched until then). */
+export function useArmorCategories(enabled: boolean): ReadonlyMap<string, ArmorStats> {
+  const state = useApi((s) => (enabled ? loadArmor(s) : Promise.resolve(NO_ARMOR as Map<string, ArmorStats>)), `builder-armor-${enabled}`);
   return state.status === "ok" ? state.data : NO_ARMOR;
 }
 

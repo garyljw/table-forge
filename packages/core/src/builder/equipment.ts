@@ -1,6 +1,7 @@
 import type { BackgroundEquipmentEntry, BackgroundFact, ClassFact, EquipmentItemEntry, EquipmentKind, EquipmentTable, ToolCategory } from "@table-forge/shared";
 import { encodePicks, parsePicks, type ChoiceSource } from "./choices.js";
 import { TOOLS_BY_CATEGORY } from "./srdLists.js";
+import { type ArmorStats, weaponStatLine } from "./equipmentStats.js";
 import { joinOr } from "./tools.js";
 import type { ArmorTraining, WeaponCategory, WeaponTrainingResult } from "./training.js";
 
@@ -27,6 +28,9 @@ export interface EquipmentWeapon {
   name: string;
   category: WeaponCategory;
   kind: "melee" | "ranged";
+  /** Damage, for the stat line beside the name (optional: a weapon without it just shows no stats). */
+  damageDice?: string;
+  damageType?: string | null;
 }
 
 /** What the starting equipment needs to know besides the facts. */
@@ -35,6 +39,8 @@ export interface EquipmentData {
   weapons: readonly EquipmentWeapon[] | null;
   /** An armour record's category, when known. Unknown armour never blocks an option (see `optionAvailability`). */
   armorCategoryOf?: (armorId: string) => "light" | "medium" | "heavy" | "shield" | null | undefined;
+  /** An armour record's stats, when known, for the stat line beside its name. */
+  armorStatsOf?: (armorId: string) => ArmorStats | undefined;
   /** The item sets that are equipment packs (they have `packContents` facts), by id, with their contents. */
   packs: ReadonlyMap<string, readonly EquipmentItemEntry[]>;
   /** For each item set that is a group of alternatives (an arcane focus, a holy symbol), its items. An id that is missing is not loaded yet. */
@@ -127,6 +133,8 @@ export interface SubOption {
   /** What is stored in the draft: a record id, or a tool name. */
   value: string;
   label: string;
+  /** A short stat line to show beside the label (a weapon's damage), when known. It is display only and never stored. */
+  stats?: string;
 }
 
 /** What one entry of an option is, once the data is known. */
@@ -155,7 +163,10 @@ const kindOptions = (of: EquipmentKind, data: EquipmentData): SubOption[] | null
   if (data.weapons === null) return null;
   const category: WeaponCategory = of.startsWith("martial") ? "martial" : "simple";
   const melee = of.endsWith("MeleeWeapon");
-  return data.weapons.filter((w) => w.category === category && (!melee || w.kind === "melee")).map((w) => ({ value: w.id, label: w.name }));
+  return data.weapons.filter((w) => w.category === category && (!melee || w.kind === "melee")).map((w) => {
+    const stats = weaponStatLine(w);
+    return stats ? { value: w.id, label: w.name, stats } : { value: w.id, label: w.name };
+  });
 };
 
 const toolOptions = (categories: readonly ToolCategory[]): SubOption[] => [...new Set(categories.flatMap((c) => TOOLS_BY_CATEGORY[c]))].map((n) => ({ value: n, label: n }));

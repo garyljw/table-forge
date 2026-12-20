@@ -178,6 +178,8 @@ export interface SheetEntry {
   itemContents?: (string[] | null)[];
   /** For list entries: true for an item shown dimmed because something else already covers it, in the same order as `items`. */
   itemDim?: boolean[];
+  /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
+  itemStats?: (string | null)[];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -328,7 +330,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
-  for (const e of equipmentEntries(equipmentOf(s, equipmentEnv), { cls: s.cls !== null, background: s.background !== null })) add(e);
+  for (const e of equipmentEntries(equipmentOf(s, equipmentEnv), { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
   return m;
 }
 
@@ -340,7 +342,8 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
   const bg = sources.background;
   return {
     weapons: env.weapons,
-    armorCategoryOf: (id) => env.armors.get(id),
+    armorCategoryOf: (id) => env.armors.get(id)?.category,
+    armorStatsOf: (id) => env.armors.get(id),
     packs: env.packs,
     groups: env.groups,
     loadFailed: env.failed,

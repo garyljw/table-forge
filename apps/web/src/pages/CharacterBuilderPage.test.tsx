@@ -3097,7 +3097,7 @@ describe("equipment step", () => {
     const panel = await openEquipment();
     const g = group(panel, "Zorp-knight: choose one", 0);
     const select = (await within(g).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff"]);
+    expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — 1d8 slashing"]);
     fireEvent.change(select, { target: { value: "zz_brine-staff" } });
     expect(stored().eq).toContain("0%3Azz_brine-staff");
     expect(lines("Equipment").join("|")).toContain("Brine staff");
@@ -3253,6 +3253,79 @@ describe("equipment step", () => {
     await waitFor(() => expect(boxOf("Equipment").textContent).toContain("Zorp cloak"));
     fireEvent.click(boxOf("Equipment").querySelector(".b-why-btn[aria-label^='Where']")!);
     expect((await screen.findByRole("region", { name: "Where equipment comes from" })).textContent).toContain("Zorp cloak (Zorp-knight, Equipment)");
+  });
+
+  describe("stat lines", () => {
+    const armor = (id: string, name: string, category: string, acBase: number, addsDexModifier: boolean, dexModifierCap: number | null) => ({ dmOnly: false, id, documentKey: "phb-2014", name, category, acBase, addsDexModifier, dexModifierCap, strengthRequired: null, stealthDisadvantage: false, acDisplay: "" });
+    const STATS_ARMOR = page([armor("zz_zorp-vest", "Zorp vest", "light", 11, true, null), armor("zz_zorp-buckler", "Zorp buckler", "shield", 2, false, null)]);
+    const STATS = {
+      ...EQ,
+      classes: [
+        ...EQ.classes,
+        {
+          summary: cls("zz_stat-knight", "Stat-knight", { hitDice: "D10" }),
+          savingThrows: [],
+          primaryAbilities: [],
+          primaryAbilitiesJoin: null,
+          facts: [
+            { kind: "startingEquipment", options: [{ entries: [item("Zorp vest", 1, "armor", "zz_zorp-vest"), item("Zorp buckler", 1, "armor", "zz_zorp-buckler"), item("Zorp axe", 1, "weapons", "zz_zorp-axe"), item("Zorp cloak")] }], level: 1, source: src("Equipment") },
+            { kind: "startingEquipment", options: [{ entries: [item("Zorp axe", 1, "weapons", "zz_zorp-axe")] }, { entries: [item("Zorp cloak")] }], level: 1, source: src("Equipment") },
+            { kind: "startingEquipment", options: [{ entries: [anyOf("simpleWeapon")] }, { entries: [item("Zorp cloak")] }], level: 1, source: src("Equipment") },
+          ],
+        },
+      ],
+    };
+    beforeEach(() => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          const u = String(url);
+          if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
+          if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(STATS_ARMOR));
+          return new Response(JSON.stringify(STATS));
+        }),
+      );
+    });
+    const URL_ = "/builder?class=zz_stat-knight&race=zz_skyfolk&background=zz_gambler";
+
+    it("shows damage and AC beside the names in 'You get', and nothing beside an item with no record", async () => {
+      renderAt(URL_);
+      const panel = await openEquipment();
+      const fixed = panel.getAllByRole("group")[0]!;
+      await waitFor(() => expect(fixed.textContent).toContain("Zorp vest — AC 11 + Dex"));
+      expect(fixed.textContent).toContain("Zorp buckler — +2 AC");
+      expect(fixed.textContent).toContain("Zorp axe — 1d8 slashing");
+      expect(fixed.textContent).toContain("Zorp cloak");
+      expect(fixed.textContent).not.toContain("Zorp cloak —");
+    });
+
+    it("shows the stats on an option button", async () => {
+      renderAt(URL_);
+      const panel = await openEquipment();
+      const g = group(panel, "Stat-knight: choose one", 0);
+      await waitFor(() => expect(optBtn(g, "Zorp axe").textContent).toContain("Zorp axe — 1d8 slashing"));
+      expect(optBtn(g, "Zorp cloak").textContent).not.toContain("—");
+    });
+
+    it("shows the damage in a weapon dropdown without changing the stored pick", async () => {
+      renderAt(`${URL_}${eq({ "zz_stat-knight#2": ["0"] })}`);
+      const panel = await openEquipment();
+      const select = (await within(group(panel, "Stat-knight: choose one", 1)).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
+      expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — 1d8 slashing"]);
+      fireEvent.change(select, { target: { value: "zz_brine-staff" } });
+      expect(lines("Equipment").join("|")).toContain("Brine staff — 1d8 slashing");
+      expect(stored().eq).toContain("0%3Azz_brine-staff");
+    });
+
+    it("shows the stats on the Equipment box lines", async () => {
+      renderAt(`${URL_}${eq({ "zz_stat-knight#1": ["1"] })}`);
+      await screen.findByLabelText("Character name");
+      await waitFor(() => expect(lines("Equipment").some((l) => l!.includes("Zorp vest — AC 11 + Dex"))).toBe(true));
+      const text = lines("Equipment");
+      expect(text.some((l) => l!.includes("Zorp buckler — +2 AC"))).toBe(true);
+      expect(text.some((l) => l!.includes("Zorp axe — 1d8 slashing"))).toBe(true);
+      expect(text.find((l) => l!.includes("Zorp cloak"))).not.toContain("—");
+    });
   });
 
   describe("on a phone", () => {

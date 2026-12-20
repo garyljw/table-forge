@@ -1,4 +1,4 @@
-import { unavailableText, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type StartingEquipment } from "@table-forge/core";
+import { itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type StartingEquipment } from "@table-forge/core";
 import type { EquipmentItemEntry } from "@table-forge/shared";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
@@ -6,7 +6,7 @@ import type { SheetEntry, SourceTag } from "./builderSheet.js";
 export interface EquipmentEnv {
   /** Null while the weapons are not loaded. */
   weapons: readonly EquipmentWeapon[] | null;
-  armors: ReadonlyMap<string, "light" | "medium" | "heavy" | "shield">;
+  armors: ReadonlyMap<string, ArmorStats>;
   /** The item sets that are equipment packs (with contents recorded), by id. */
   packs: ReadonlyMap<string, readonly EquipmentItemEntry[]>;
   /** The items of the item-set groups loaded so far, by group id. */
@@ -57,11 +57,12 @@ const ROLE_STEP = { class: "class", background: "background" } as const;
  * The sheet's Equipment box and its "still to choose" note. `has` says whether a class and a background are picked, for the empty wording.
  * Items are listed in order, then the pouch gold; a pack carries its contents (null when none are recorded).
  */
-export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; background: boolean }): SheetEntry[] {
+export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; background: boolean }, data?: Pick<EquipmentData, "weapons" | "armorStatsOf">): SheetEntry[] {
   const items: string[] = [];
   const itemTags: SourceTag[][] = [];
   const itemDim: boolean[] = [];
   const itemContents: (string[] | null)[] = [];
+  const itemStats: (string | null)[] = [];
   const from: string[] = [];
   for (const i of eq.items) {
     const text = itemText(i);
@@ -69,6 +70,7 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemTags.push([{ text: i.origin.owner, step: ROLE_STEP[i.origin.role] }]);
     itemDim.push(i.pending);
     itemContents.push(i.pack && i.contents ? i.contents.map(contentText) : null);
+    itemStats.push(data ? itemStatLine(i.ref, i.itemId, data) : null);
     from.push(`${text} (${i.origin.owner}, ${i.origin.feature}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
   }
   for (const g of eq.gold) {
@@ -77,6 +79,7 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemTags.push([{ text: g.origin.owner, step: ROLE_STEP[g.origin.role] }]);
     itemDim.push(false);
     itemContents.push(null);
+    itemStats.push(null);
     from.push(`${text} (${g.origin.owner}, ${g.origin.feature})`);
   }
   const tags: SourceTag[] = [];
@@ -91,6 +94,7 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemTags,
     itemDim,
     itemContents,
+    itemStats,
     tags,
     explain: items.length > 0 ? `Equipment: ${from.join("; ")}.` : none,
   };
