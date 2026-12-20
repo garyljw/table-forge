@@ -253,3 +253,52 @@ describe("skill, tool and language facts", () => {
     expect(RecordFacts.safeParse({ ...rf, facts: speciesGood }).success).toBe(true);
   });
 });
+
+describe("speed, size, darkvision and hitPointsPerLevel facts", () => {
+  const src = { featureId: null, name: "Zorp Trait" };
+  const cSrc = { featureId: "zz_brawler_zorp-hide", name: "Zorp Hide" };
+  it.each([
+    { kind: "speed", feet: 25, source: src },
+    { kind: "speed", feet: 35, source: src },
+    { kind: "size", size: "small", source: src },
+    { kind: "size", size: "medium", source: src },
+    { kind: "darkvision", feet: 60, source: src },
+    { kind: "darkvision", feet: 120, source: src },
+    { kind: "hitPointsPerLevel", amount: 1, source: src },
+  ])("species accepts %j", (f) => expect(SpeciesFact.safeParse(f).success).toBe(true));
+  it("class accepts hitPointsPerLevel", () => {
+    expect(ClassFact.safeParse({ kind: "hitPointsPerLevel", amount: 1, level: 1, source: cSrc }).success).toBe(true);
+  });
+  it.each([
+    { kind: "speed", feet: 32, source: src },
+    { kind: "speed", feet: 0, source: src },
+    { kind: "speed", feet: 125, source: src },
+    { kind: "speed", feet: 30 },
+    { kind: "size", size: "large", source: src },
+    { kind: "size", size: "medium" },
+    { kind: "darkvision", feet: 62, source: src },
+    { kind: "darkvision", feet: 305, source: src },
+    { kind: "darkvision", feet: 60 },
+    { kind: "hitPointsPerLevel", amount: 0, source: src },
+    { kind: "hitPointsPerLevel", amount: 6, source: src },
+    { kind: "hitPointsPerLevel", amount: 1 },
+  ])("species rejects %j", (f) => expect(SpeciesFact.safeParse(f).success).toBe(false));
+  it.each([
+    { kind: "hitPointsPerLevel", amount: 0, level: 1, source: cSrc },
+    { kind: "hitPointsPerLevel", amount: 1, source: cSrc },
+    { kind: "hitPointsPerLevel", amount: 1, level: 1 },
+    { kind: "speed", feet: 30, level: 1, source: cSrc },
+  ])("class rejects %j", (f) => expect(ClassFact.safeParse(f).success).toBe(false));
+});
+
+describe("RecordFacts: one speed, size and darkvision per species record", () => {
+  const src = { featureId: null, name: "Zorp Trait" };
+  const rec = (facts: unknown[]) => ({ table: "species", recordId: "zz_gnorf", documentKey: "zz-book", facts });
+  const speed = { kind: "speed", feet: 30, source: src };
+  const size = { kind: "size", size: "small", source: src };
+  const dv = { kind: "darkvision", feet: 60, source: src };
+  it("accepts one of each", () => expect(RecordFacts.safeParse(rec([speed, size, dv])).success).toBe(true));
+  it("rejects a duplicate speed", () => expect(RecordFacts.safeParse(rec([speed, { ...speed, feet: 25 }])).success).toBe(false));
+  it("rejects a duplicate size", () => expect(RecordFacts.safeParse(rec([size, size])).success).toBe(false));
+  it("rejects a duplicate darkvision", () => expect(RecordFacts.safeParse(rec([dv, { ...dv, feet: 120 }])).success).toBe(false));
+});
