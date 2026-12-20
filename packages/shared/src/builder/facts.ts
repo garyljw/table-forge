@@ -63,6 +63,9 @@ const ToolOption = z.object({ name: z.string().min(1).max(80), itemId: z.string(
 /** The choice of skills in a `skillChoice` fact: a list of at least two, or "any" skill. */
 const SkillChoiceFrom = z.union([z.literal("any"), z.array(SkillKey).min(2)]);
 
+/** A distance in feet in whole 5-foot steps, from 5 up to `max`. */
+const feetMultipleOf5 = (max: number) => z.number().int().min(5).max(max).multipleOf(5);
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -210,6 +213,14 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Languages of the player's choice: "one language of your choice" is `{ kind: "languageChoice", count: 1, level: 1, source: ... }`.
    */
   z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), ...classFactBase }),
+  /**
+   * The class (or subclass) raises the hit point maximum by `amount` for each level in the class, from `level` on (a feature that says
+   * "your hit point maximum increases by 1 and increases by 1 again whenever you gain a level in this class").
+   * Example: an invented feature "Zorp Hide" at 1st level records
+   * `{ kind: "hitPointsPerLevel", amount: 1, level: 1, source: { featureId: "zz_brawler_zorp-hide", name: "Zorp Hide" } }`.
+   * The hit die itself is not a fact: it comes from the class record.
+   */
+  z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -264,6 +275,30 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * Languages of the player's choice: "one extra language of your choice" is `{ kind: "languageChoice", count: 1, source: { featureId: null, name: "Languages" } }`.
    */
   z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), source: FactSource }),
+  /**
+   * The base walking speed in feet (a multiple of 5). At most one `speed` per record. The most specific record wins: a subrace
+   * that changes the speed records the NEW total, which replaces the parent race's; a subrace that does not change it records none.
+   * Only walking speed is recorded. `source` is the trait as printed.
+   * Example: `{ kind: "speed", feet: 30, source: { featureId: null, name: "Speed" } }`.
+   */
+  z.object({ kind: z.literal("speed"), feet: feetMultipleOf5(120), source: FactSource }),
+  /**
+   * The creature size. At most one `size` per record, normally on the parent race (its Size trait).
+   * Example: `{ kind: "size", size: "small", source: { featureId: null, name: "Size" } }`.
+   */
+  z.object({ kind: z.literal("size"), size: z.enum(["small", "medium"]), source: FactSource }),
+  /**
+   * Darkvision range in feet (a multiple of 5). At most one `darkvision` per record. The most specific record wins: a subrace with
+   * a longer-range version records its own, which replaces the parent's.
+   * Example: `{ kind: "darkvision", feet: 60, source: { featureId: null, name: "Darkvision" } }`.
+   */
+  z.object({ kind: z.literal("darkvision"), feet: feetMultipleOf5(300), source: FactSource }),
+  /**
+   * The hit point maximum increases by `amount` at level 1 and by `amount` again each level after (a trait like "your hit point
+   * maximum increases by 1, and it increases by 1 every time you gain a level").
+   * Example: `{ kind: "hitPointsPerLevel", amount: 1, source: { featureId: null, name: "Zorp Toughness" } }`.
+   */
+  z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), source: FactSource }),
   taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
@@ -319,5 +354,13 @@ export const RecordFacts = z.discriminatedUnion("table", [
   z.object({ table: z.literal("classes"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(ClassFact) }),
   z.object({ table: z.literal("species"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpeciesFact) }),
   z.object({ table: z.literal("backgrounds"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(BackgroundFact) }),
-]);
+]).superRefine((rf, ctx) => {
+  // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
+  if (rf.table !== "species") return;
+  for (const kind of ["speed", "size", "darkvision"] as const) {
+    if (rf.facts.filter((f) => f.kind === kind).length > 1) {
+      ctx.addIssue({ code: "custom", path: ["facts"], message: `At most one "${kind}" fact per record` });
+    }
+  }
+});
 export type RecordFacts = z.infer<typeof RecordFacts>;

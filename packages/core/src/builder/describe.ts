@@ -83,6 +83,10 @@ export function describeClassFact(fact: ClassFact): string {
       return `Language: ${fact.name}`;
     case "languageChoice":
       return `Choose ${countOf(fact.count, "language")}`;
+    case "hitPointsPerLevel":
+      return fact.level > 1
+        ? `Hit point maximum +${fact.amount} per level, from level ${fact.level}`
+        : `Hit point maximum +${fact.amount} per level`;
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;
@@ -90,6 +94,9 @@ export function describeClassFact(fact: ClassFact): string {
 }
 
 /** Plain-English wording of a species fact. */
+/** Display names for creature sizes; typed on the enum so adding a size fails typecheck here. */
+const SIZE_NAMES: Record<Extract<SpeciesFact, { kind: "size" }>["size"], string> = { small: "Small", medium: "Medium" };
+
 export function describeSpeciesFact(fact: SpeciesFact): string {
   switch (fact.kind) {
     case "abilityScoreIncrease":
@@ -112,6 +119,14 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return `Language: ${fact.name}`;
     case "languageChoice":
       return `Choose ${countOf(fact.count, "language")}`;
+    case "speed":
+      return `Walking speed ${fact.feet} ft`;
+    case "size":
+      return SIZE_NAMES[fact.size];
+    case "darkvision":
+      return `Darkvision ${fact.feet} ft`;
+    case "hitPointsPerLevel":
+      return `Hit point maximum +${fact.amount} per level`;
     case "tagline":
       return fact.text;
   }

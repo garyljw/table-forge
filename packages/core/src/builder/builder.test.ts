@@ -386,3 +386,19 @@ describe("tool choice wording", () => {
     expect(describeSpeciesFact({ kind: "toolChoiceFromList", count: 2, options, source: src })).toBe("Choose 2 of: Glowsmith's tools, Zorp kit or Brine set");
   });
 });
+
+describe("describing speed, size, darkvision and hit point facts", () => {
+  const src = { featureId: null, name: "Zorp Trait" };
+  const cSrc = { featureId: "zz_brawler_zorp-hide", name: "Zorp Hide" };
+  it("describes species facts", () => {
+    expect(describeSpeciesFact({ kind: "speed", feet: 25, source: src })).toBe("Walking speed 25 ft");
+    expect(describeSpeciesFact({ kind: "size", size: "small", source: src })).toBe("Small");
+    expect(describeSpeciesFact({ kind: "size", size: "medium", source: src })).toBe("Medium");
+    expect(describeSpeciesFact({ kind: "darkvision", feet: 60, source: src })).toBe("Darkvision 60 ft");
+    expect(describeSpeciesFact({ kind: "hitPointsPerLevel", amount: 1, source: src })).toBe("Hit point maximum +1 per level");
+  });
+  it("describes class hit points per level", () => {
+    expect(describeClassFact({ kind: "hitPointsPerLevel", amount: 1, level: 1, source: cSrc })).toBe("Hit point maximum +1 per level");
+    expect(describeClassFact({ kind: "hitPointsPerLevel", amount: 2, level: 3, source: cSrc })).toBe("Hit point maximum +2 per level, from level 3");
+  });
+});

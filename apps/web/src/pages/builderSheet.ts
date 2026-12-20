@@ -8,6 +8,10 @@ import {
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
+  hitDieSides,
+  hitPointBonuses,
+  hitPoints,
+  passivePerception,
   parseChoicePicks,
   parsePicks,
   pickedSkills,
@@ -18,6 +22,7 @@ import {
   skillName,
   skillTotals,
   speciesAbilityIncreases,
+  speciesTraits,
   type BuilderChoice,
   type CheckedChoice,
   type ChoicePicks,
@@ -140,6 +145,8 @@ export interface SheetEntry {
   explain: string;
   /** Ability entries only. */
   modifier?: number | null;
+  /** Skill entries: the worked-out total as a number (null while an ability has no score). */
+  total?: number | null;
   /** Saving throw and skill entries: true when proficient. */
   proficient?: boolean;
   /** Skill entries: true when expertise doubles the proficiency bonus. */
@@ -243,9 +250,6 @@ export function buildSheetModel(s: Selection): SheetModel {
   const bothTags: SourceTag[] = s.subclass ? [...clsTags, { text: s.subclass.summary.name, step: "class" }] : clsTags;
   const noClass = (what: string) => `${what} comes with the class. Pick a class to see it.`;
 
-  const hit = c?.summary.hitDice ? c.summary.hitDice.toLowerCase() : null;
-  add(entry("hitDie", "Hit die", hit, hit ? clsTags : [], !c ? noClass("The hit die") : hit ? `Hit die ${hit}, from ${clsName}. You roll it for hit points when you gain a level.` : `The hit die is not recorded for ${clsName}.`));
-
   const fighting = c ? classFighting(c, s.subclass) : null;
   const fights = fighting ? fightsText(fighting) : null;
   add(
@@ -295,9 +299,84 @@ export function buildSheetModel(s: Selection): SheetModel {
     );
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
+  for (const e of vitalEntries(s, m)) add(e);
   add(toolsEntry(s));
   add(languagesEntry(s));
   return m;
+}
+
+const feet = (n: number) => `${n} ft`;
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+/** Hit points, hit dice, speed, size, darkvision and passive Perception, each with its tags and its explanation. Built from the same facts and the final Constitution modifier. */
+function vitalEntries(s: Selection, model: SheetModel): SheetEntry[] {
+  const level = BUILDER_LEVEL;
+  const out: SheetEntry[] = [];
+  const text = (key: string, label: string, value: string | null, tags: SourceTag[], explain: string, kind: SheetEntry["kind"] = "text"): SheetEntry => ({ key, label, kind, text: value ?? NONE, tags, explain });
+  const addTag = (tags: SourceTag[], t: SourceTag) => void (tags.some((x) => x.text === t.text && x.step === t.step) || tags.push(t));
+
+  // Hit points and hit dice (from the class record's hit die, Constitution and the recorded bonuses).
+  const clsName = s.cls?.summary.name ?? null;
+  const sides = hitDieSides(s.cls?.summary.hitDice);
+  const conMod = model[abilityKey("constitution")]?.modifier ?? null;
+  const asSet = <F>(r: { summary: { name: string }; facts: F[] | null } | null) => (r ? { name: r.summary.name, facts: r.facts } : null);
+  if (!s.cls || sides === null) {
+    const why = !s.cls ? "Pick a class to see it." : `The hit die of ${clsName} is not recorded, so it cannot be worked out.`;
+    out.push(text("hp", "Hit points", null, [], `Hit points depend on your class. ${why}`, "number"));
+    out.push(text("hitDice", "Hit dice", null, [], `Hit dice come with the class. ${why}`));
+  } else {
+    const dieTags: SourceTag[] = [{ text: clsName!, step: "class" }];
+    out.push(text("hitDice", "Hit dice", `${level}d${sides}`, [...dieTags], `${level}d${sides}: ${level === 1 ? "one" : level} d${sides} hit ${level === 1 ? "die" : "dice"}, from ${clsName}. You can spend hit dice to heal during a short rest.`));
+    if (conMod === null) {
+      out.push(text("hp", "Hit points", null, [...dieTags], "Hit points need a Constitution score. Choose how to set your base scores in the Ability scores step.", "number"));
+    } else {
+      const bonuses = hitPointBonuses({ race: asSet(s.race), subrace: asSet(s.subrace), cls: asSet(s.cls), subclass: asSet(s.subclass) }, level);
+      const hp = hitPoints({ sides, level, conMod, bonuses });
+      const tags: SourceTag[] = [...dieTags];
+      const parts = [
+        level === 1
+          ? `${hp.die} for ${/^[aeiou]/i.test(clsName!) ? "an" : "a"} ${clsName}'s d${sides} hit die at level 1`
+          : `${hp.die} for ${/^[aeiou]/i.test(clsName!) ? "an" : "a"} ${clsName}'s d${sides} hit die (the full die at level 1, then ${sides / 2 + 1} for each level after)`,
+      ];
+      if (hp.constitution !== 0) {
+        addTag(tags, { text: "Constitution", step: "abilities" });
+        parts.push(`${hp.constitution < 0 ? "minus" : "plus"} ${Math.abs(hp.constitution)} from your Constitution modifier`);
+      }
+      for (const b of hp.bonuses) {
+        addTag(tags, { text: b.owner, step: b.from === "race" || b.from === "subrace" ? "race" : "class" });
+        parts.push(`plus ${b.total} from ${b.owner} (${b.feature})`);
+      }
+      out.push(text("hp", "Hit points", String(hp.total), tags, `Hit points ${hp.total}: ${parts.join(", ")}.`, "number"));
+    }
+  }
+
+  // Speed, size and darkvision from the race and subrace facts: the subrace's fact replaces the race's.
+  const traits = speciesTraits(asSet(s.race), asSet(s.subrace));
+  // Known only when every record in play has recorded facts: a recorded subrace must not hide an unrecorded race.
+  const known = s.race !== null && s.race.facts !== null && (!s.subrace || s.subrace.facts !== null);
+  const raceName = s.subrace?.summary.name ?? s.race?.summary.name ?? "";
+  const trait = <T,>(key: string, label: string, t: { value: T; from: "race" | "subrace"; sourceName: string; replaced: { value: T; sourceName: string } | null } | null, show: (v: T) => string, none: { text: string | null; explain: string }) => {
+    if (!s.race) return text(key, label, null, [], `${label} comes with the race. Pick a race to see it.`);
+    if (!t) return text(key, label, none.text, [], none.explain);
+    const replaced = t.replaced ? ` (replaces the ${t.replaced.sourceName}'s ${show(t.replaced.value)})` : "";
+    return text(key, label, show(t.value), [{ text: t.sourceName, step: "race" }], `${label} ${show(t.value)}, from ${t.sourceName}${replaced}.`);
+  };
+  const unrecordedName = s.race && s.race.facts === null ? s.race.summary.name : raceName;
+  const unrecorded = (what: string) => ({ text: null, explain: `The ${what} of ${unrecordedName} is not recorded.` });
+  out.push(trait("speed", "Speed", traits.speed, feet, unrecorded("speed")));
+  out.push(trait("size", "Size", traits.size, cap, unrecorded("size")));
+  out.push(trait("darkvision", "Darkvision", traits.darkvision, feet, known ? { text: "None", explain: "No darkvision." } : unrecorded("darkvision")));
+
+  // Passive Perception: 10 plus the Perception total, so proficiency and expertise count.
+  const perception = model["skill.perception"];
+  const total = perception?.total ?? null;
+  const passive = passivePerception(total === null ? null : [{ skill: "perception", total }]);
+  out.push(
+    passive === null
+      ? text("passivePerception", "Passive Perception", null, [], "Passive Perception needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number")
+      : text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], `Passive Perception ${passive}: 10 plus your Perception total ${perception?.text ?? ""}.`, "number"),
+  );
+  return out;
 }
 
 /** Every tool the character has: those the records give outright, then the player's picks, each tagged with where it came from. */
@@ -396,7 +475,7 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
       const why = !s.cls ? " Pick a class to see which saving throws you are proficient in." : s.cls.facts === null ? ` The saving throws of ${clsName} are not recorded yet.` : "";
       explain = `${name} modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.${why}`;
     }
-    out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
+    out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
   }
 
   const sources = proficiencySources(s);
@@ -413,7 +492,7 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
     if (!r) explain = `${name} uses ${ab}, which has no score yet. Choose how to set your base scores in the Ability scores step.`;
     else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)}${r.expert ? `, expertise (${joinAnd(exOwners)}) ${signed(bonus)}` : ""} = ${signed(r.total)}.`;
     else explain = `${name} uses ${ab}: modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.`;
-    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, proficient: r?.proficient ?? false, expert: r?.expert ?? false, tags, explain });
+    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: r?.proficient ?? false, expert: r?.expert ?? false, tags, explain });
   }
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).

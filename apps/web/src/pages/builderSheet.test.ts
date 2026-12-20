@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { encodePicks } from "@table-forge/core";
-import { buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch } from "./builderSheet.js";
+import { NONE, buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch } from "./builderSheet.js";
 
 // Invented records only (no book text).
 const src = (name: string) => ({ featureId: null, name });
@@ -81,9 +81,10 @@ describe("the sheet model", () => {
     const m = model("");
     expect(m["ability.strength"]!.text).toBe("8");
     expect(m["ability.strength"]!.tags).toEqual([{ text: "Base 8", step: "abilities" }]);
-    expect(m.hitDie!.text).toBe("—");
+    expect(m.hitDice!.text).toBe("—");
+    expect(m.hp!.text).toBe("—");
     expect(m["save.strength"]).toMatchObject({ text: "−1", proficient: false, tags: [] });
-    expect(m.hitDie!.explain).toMatch(/Pick a class/);
+    expect(m.hitDice!.explain).toMatch(/Pick a class/);
   });
 
   it("tags each part of a score with the step it came from, in order: base, race, your choice", () => {
@@ -106,7 +107,7 @@ describe("the sheet model", () => {
 
   it("gives class-derived entries a class-coloured tag naming the class, and explains them", () => {
     const m = model("class=zz_brawler");
-    expect(m.hitDie).toMatchObject({ text: "d10", tags: [{ text: "Brawler", step: "class" }] });
+    expect(m.hitDice).toMatchObject({ text: "1d10", tags: [{ text: "Brawler", step: "class" }] });
     expect(m.fights!.text).toBe("melee weapons");
   });
 
@@ -165,7 +166,7 @@ describe("previewing a change", () => {
     const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft("abp=13,8,8,8,8,8"), { race: "zz_rockfolk" })));
     const changes = diffSheets(before, after);
     // Constitution 8 -> 10 moves the modifier, so the dependent saving throw and skill totals change too (none are proficient here).
-    expect(changes.map((c) => c.key)).toEqual(["ability.constitution", "save.constitution"]);
+    expect(changes.map((c) => c.key)).toEqual(["ability.constitution", "save.constitution", "darkvision"]); // the race (recorded facts, no darkvision) now says "None"
     expect(changes[0]).toMatchObject({ from: "8", to: "10", newTags: [{ text: "+2 Rockfolk", step: "race" }] });
     expect(describeChange(changes[0]!)).toBe("Constitution 8 → 10");
   });
@@ -174,7 +175,7 @@ describe("previewing a change", () => {
     const after = buildSheetModel(deriveSelection(OPTIONS, withPatch(draft(""), { class: "zz_brawler" })));
     const lines = diffSheets(model(""), after).map(describeChange);
     expect(lines).toContain("Strength saving throw −1 → +1");
-    expect(lines).toContain("Hit die: — → d10");
+    expect(lines).toContain("Hit dice: — → 1d10");
   });
 
   it("reports nothing when the choice is the current one, and a tag-only change as 'now also from'", () => {
@@ -312,5 +313,43 @@ describe("proficiency bonus, saving throws and skills", () => {
     expect(keys).toContain("save.strength");
     expect(keys).toContain("save.constitution");
     expect(keys).not.toContain("save.wisdom");
+  });
+});
+
+describe("vitals: what counts as recorded", () => {
+  const withSpecies = {
+    ...OPTIONS,
+    species: [
+      ...OPTIONS.species,
+      { summary: { id: "zz_blank", documentKey: "phb-2014", name: "Blankfolk", parentSpecies: null }, facts: null },
+      { summary: { id: "zz_blankling", documentKey: "phb-2014", name: "Blankling", parentSpecies: "zz_blank" }, facts: [{ kind: "abilityScoreIncrease", ability: "dexterity", amount: 1, source: src("Increase") }] },
+    ],
+  } as unknown as BuilderOptionsResponse;
+  const m = (qs: string) => buildSheetModel(deriveSelection(withSpecies, draft(qs)));
+
+  it("does not call darkvision, speed or size 'None' or known when the race has no recorded facts, even if the subrace does", () => {
+    const sheet = m("race=zz_blank&subrace=zz_blankling");
+    for (const k of ["darkvision", "speed", "size"]) {
+      expect(sheet[k]!.text).toBe(NONE);
+      expect(sheet[k]!.explain).toContain("Blankfolk is not recorded");
+    }
+  });
+
+  it("says 'None' for darkvision when the race is recorded and has none", () => {
+    expect(m("race=zz_rockfolk&subrace=none").darkvision!.text).toBe("None");
+  });
+
+  it("derives passive Perception from the Perception total, and says the ability scores are not set when they are not", () => {
+    expect(m("abp=8,8,8,8,12,8")["passivePerception"]!.text).toBe("11");
+    const unset = m("abm=array");
+    expect(unset["passivePerception"]!.text).toBe(NONE);
+    expect(unset["passivePerception"]!.explain).toContain("ability scores");
+    expect(unset["passivePerception"]!.explain).not.toContain("Wisdom score");
+  });
+
+  it("gives hit points and hit dice their own tag arrays", () => {
+    const sheet = m("class=zz_brawler&abp=8,8,14,8,8,8");
+    expect(sheet.hp!.tags).not.toBe(sheet.hitDice!.tags);
+    expect(sheet.hitDice!.tags).toEqual([{ text: "Brawler", step: "class" }]);
   });
 });
