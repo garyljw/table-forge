@@ -61,7 +61,7 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
   - Core `packages/core/src/builder/training.ts`: `armorTraining` (light, medium, heavy, shields; sources merged) and `weaponTraining` (categories plus specific weapons, merged by id or by name when an id is missing; `coveredBy` when the character has the whole category). Class and subclass facts filtered by level; species facts always count.
   - Web: Armour and Weapons boxes after Tools. A specific weapon already covered by a category stays listed, dimmed, "(already have: martial weapons)". Weapon categories come from the existing `/api/rules/weapons` (`useWeaponCategories`); their arrival never makes the sheet glow (`useGlow`'s `quietOn`). One empty-state wording (`trainingEmptyText`). A beginner hint on each box title.
   - Known limit: the "already have" marks are best effort. If the weapons list fails to load, or a viewer's weapon ids differ from `BUILDER_DOCUMENTS`, no marks show and nothing says why.
-- [ ] 5. Starting equipment.
+- [ ] 5. Starting equipment. Remember for 5 and 6: the Druid won't wear metal armour or use metal shields (a restriction in the class text, not a proficiency, so not recorded as a fact yet).
 - [ ] 6. Armour Class and attacks.
 - [ ] 7. Features and traits.
 - [ ] 8. Spellcasting.
