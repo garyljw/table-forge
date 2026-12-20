@@ -66,7 +66,7 @@ export function builderChoices(sources: ChoiceSources, level: number): BuilderCh
   for (const [ownerRole, src] of roles) {
     if (!src) continue;
     (src.facts ?? []).forEach((f, index) => {
-      if (f.kind === "tagline" || f.kind === "goodFor") return;
+      if (f.kind === "tagline" || f.kind === "goodFor" || f.kind === "startingEquipment" || f.kind === "startingWealth" || f.kind === "pouchGold") return;
       if ("level" in f && typeof f.level === "number" && f.level > level) return;
       const base = { id: `${src.id}#${index}`, ownerName: src.name, ownerRole, sourceName: f.source.name };
       const own = STEP_OF_ROLE[ownerRole];

@@ -87,6 +87,10 @@ export function describeClassFact(fact: ClassFact): string {
       return fact.level > 1
         ? `Hit point maximum +${fact.amount} per level, from level ${fact.level}`
         : `Hit point maximum +${fact.amount} per level`;
+    case "startingEquipment":
+      return "Starting equipment";
+    case "startingWealth":
+      return `Starting wealth: ${fact.dice}d${fact.sides}${fact.multiplier === 1 ? "" : ` × ${fact.multiplier}`} gp`;
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;

@@ -1,13 +1,15 @@
 import type { BackgroundFact, ClassFact, SpeciesFact } from "@table-forge/shared";
 
-/** A class fact that states a rule (everything except the builder's own `tagline` description). */
-export type RuleClassFact = Exclude<ClassFact, { kind: "tagline" }>;
+/** The class facts about starting equipment: not part of the ability analysis or the rule lists (the equipment step reads them). */
+export type EquipmentClassFactKind = "startingEquipment" | "startingWealth";
+/** A class fact that states a rule (everything except the builder's own `tagline` description and the starting-equipment facts). */
+export type RuleClassFact = Exclude<ClassFact, { kind: "tagline" | EquipmentClassFactKind }>;
 /** A species fact that states a rule (everything except `tagline`). */
 export type RuleSpeciesFact = Exclude<SpeciesFact, { kind: "tagline" }>;
 
 /** The class facts that state rules. Taglines are descriptions, so they never take part in rankings, reasons or fact lists. */
 export function classRuleFacts(facts: readonly ClassFact[] | null | undefined): RuleClassFact[] {
-  return (facts ?? []).filter((f): f is RuleClassFact => f.kind !== "tagline");
+  return (facts ?? []).filter((f): f is RuleClassFact => f.kind !== "tagline" && f.kind !== "startingEquipment" && f.kind !== "startingWealth");
 }
 
 /** The species facts that state rules (no taglines). */

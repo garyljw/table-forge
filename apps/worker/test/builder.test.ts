@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AppEnv } from "../src/env.js";
 import { builderRoutes } from "../src/builder/routes.js";
 import { OTHER_USER, SERVICE_TOKEN, USER, type TestCaller } from "./identities.js";
-import { addBook, own, seedRules } from "./seed.js";
+import { addBook, own, seedRules, setReplacesSrd } from "./seed.js";
 import { foldName } from "@table-forge/core";
 import { background, klass, species } from "./seed.js";
 
@@ -27,10 +27,16 @@ const backgroundFacts = (tool: string) => [
 const SECRET_TOOL = "Zorp's Glowtools";
 
 const j = JSON.stringify;
-async function addFacts(table: "classes" | "species" | "backgrounds", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
+async function addFacts(table: "classes" | "species" | "backgrounds" | "item_sets", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
   const data = raw ?? j({ table, recordId, documentKey, facts });
   await env.DB.prepare("INSERT INTO facts (record_id, record_table, document_key, data) VALUES (?, ?, ?, ?)").bind(recordId, table, documentKey, data).run();
 }
+
+// Pack facts: invented items only.
+const packFacts = (item: string) => [
+  { kind: "packContents", entries: [{ kind: "item", ref: "items", itemId: null, name: item, quantity: 3 }], source: { featureId: null, name: "Contents" } },
+];
+const SECRET_PACK_ITEM = "Zorp's Glowrope";
 
 function getOptions(caller: TestCaller): Promise<Response> {
   const app = new Hono<AppEnv>();
@@ -68,6 +74,10 @@ beforeEach(async () => {
     return env.DB.prepare("INSERT INTO backgrounds (id, document_key, name, name_search, data) VALUES (?, 'phb-2014', ?, ?, ?)").bind(id, name, foldName(name), j(x));
   };
   await env.DB.batch([bg("phb_drifter", "PHB Drifter"), bg("phb_hermit", "PHB Hermit")]);
+  await env.DB.prepare("INSERT INTO item_sets (id, document_key, name, name_search, item_count, data) VALUES ('phb_zz-pack', 'phb-2014', 'PHB Zz Pack', 'phb zz pack', 1, '{}'), ('phb_zz-bare', 'phb-2014', 'PHB Zz Bare', 'phb zz bare', 0, '{}')").run();
+  await addFacts("item_sets", "phb_zz-pack", "phb-2014", packFacts(SECRET_PACK_ITEM));
+  await addFacts("item_sets", "test-pack", "srd-2014", packFacts("SRD Rope"));
+  await addFacts("item_sets", "secret_hidden-pack", "secret-book", packFacts("Hidden Item"));
   await addFacts("backgrounds", "phb_drifter", "phb-2014", backgroundFacts(SECRET_TOOL));
   await addFacts("backgrounds", "srd_acolyte", "srd-2014", backgroundFacts("SRD Tool"));
   await addFacts("classes", "phb_wizard", "phb-2014", classFacts(SECRET_FACT));
@@ -168,6 +178,64 @@ describe.each([
     expect(o.backgrounds.find((b) => b.summary.id === "srd_acolyte")?.facts).toEqual(backgroundFacts("SRD Tool"));
     const body = j(o);
     for (const needle of ["phb_drifter", "phb_hermit", "PHB Drifter", SECRET_TOOL, "phb_wizard", "phb_fighter", "phb_elf", "phb-2014", SECRET_FACT, "PHB Wizard", "Intelligence\",\"Wisdom"]) expect(body).not.toContain(needle);
+  });
+});
+
+describe("packs", () => {
+  const pack = (o: BuilderOptionsResponse, id: string) => o.packs.find((p) => p.summary.id === id);
+
+  it("gives an owner of the book the book's packs with their facts, and the SRD packs the book does not replace", async () => {
+    await own(USER.email, "phb-2014");
+    const o = await options(USER);
+    expect(pack(o, "phb_zz-pack")?.facts).toEqual(packFacts(SECRET_PACK_ITEM));
+    expect(pack(o, "phb_zz-pack")?.summary).toEqual({ id: "phb_zz-pack", documentKey: "phb-2014", name: "PHB Zz Pack", itemCount: 1 });
+    expect(pack(o, "phb_zz-bare")?.facts).toBeNull();
+    // The book does not replace item_sets yet, so the SRD packs stay.
+    expect(pack(o, "test-pack")?.facts).toEqual(packFacts("SRD Rope"));
+  });
+
+  it("masks the SRD packs, and their facts, once the book replaces item_sets", async () => {
+    await own(USER.email, "phb-2014");
+    await setReplacesSrd("phb-2014", j(["classes", "item_sets"]));
+    const o = await options(USER);
+    expect(o.packs.map((p) => p.summary.id).sort()).toEqual(["phb_zz-bare", "phb_zz-pack", "tob_test-set"]);
+    expect(o.packs.some((p) => p.summary.documentKey === "srd-2014")).toBe(false);
+    expect(j(o)).not.toContain("SRD Rope");
+  });
+
+  it.each([
+    ["a signed-in user who owns no book", OTHER_USER],
+    ["a caller who is not a user", SERVICE_TOKEN],
+  ] as [string, TestCaller][])("gives %s only the SRD packs, never the book's or a private book's facts", async (_l, caller) => {
+    const o = await options(caller);
+    expect(pack(o, "test-pack")?.facts).toEqual(packFacts("SRD Rope"));
+    const body = j(o);
+    for (const needle of ["phb_zz-pack", "PHB Zz", SECRET_PACK_ITEM, "secret_hidden-pack", "Hidden Item"]) expect(body).not.toContain(needle);
+  });
+
+  it("never serves the facts of a private book's pack to someone who does not own that book", async () => {
+    await own(USER.email, "phb-2014");
+    const body = j(await options(USER));
+    expect(body).not.toContain("secret_hidden-pack");
+    expect(body).not.toContain("Hidden Item");
+  });
+
+  it("returns null pack facts for a malformed row, a wrong table, a wrong record or a wrong document", async () => {
+    await own(USER.email, "phb-2014");
+    const facts = async () => pack(await options(USER), "phb_zz-pack")?.facts;
+    const set = (data: string, docKey = "phb-2014") => env.DB.prepare("UPDATE facts SET data = ?, document_key = ? WHERE record_id = 'phb_zz-pack'").bind(data, docKey).run();
+    await set("{not json");
+    expect(await facts()).toBeNull();
+    await set(j({ table: "item_sets", recordId: "phb_zz-pack", documentKey: "phb-2014", facts: [{ kind: "nope" }] }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "item_sets", recordId: "phb_zz-pack", documentKey: "phb-2014", facts: [{ kind: "packContents", entries: [{ kind: "item", ref: "items", itemId: null, name: "x", quantity: 0 }], source: { featureId: null, name: "Contents" } }] }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "backgrounds", recordId: "phb_zz-pack", documentKey: "phb-2014", facts: backgroundFacts("Other") }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "item_sets", recordId: "phb_zz-bare", documentKey: "phb-2014", facts: packFacts("Other") }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "item_sets", recordId: "phb_zz-pack", documentKey: "srd-2014", facts: packFacts("Other") }), "srd-2014");
+    expect(await facts()).toBeNull();
   });
 });
 

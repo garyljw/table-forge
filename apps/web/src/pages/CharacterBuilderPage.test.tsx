@@ -63,6 +63,7 @@ const OPTIONS = {
     { summary: cls("zz_wanderer", "Wanderer"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
     { summary: cls("zz_outsider", "Outsider", { documentKey: "zz-other" }), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: null },
   ],
+  packs: [],
   species: [
     { summary: sp("zz_rockfolk", "Rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "constitution", amount: 2, source: src("Ability Score Increase") }, { kind: "tagline", text: "A zz hardy mountain people." }] },
     { summary: sp("zz_hillfolk", "Hillfolk", "zz_rockfolk"), facts: [{ kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src("Hill Ability Score Increase") }, { kind: "tagline", text: "A zz hill dweller." }] },
@@ -428,7 +429,7 @@ describe("character builder", () => {
 
   it("explains when no allowed records are available", async () => {
     const other = OPTIONS.classes.filter((c) => c.summary.documentKey !== "phb-2014");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ classes: other, species: [], backgrounds: [] }))));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ classes: other, species: [], backgrounds: [], packs: [] }))));
     renderAt("/builder");
     await screen.findByText(/Character building currently uses the Player's Handbook, which isn't available to you yet/);
   });
@@ -2117,6 +2118,7 @@ describe("tool picks inside their step", () => {
       { summary: cls("zz_minstrel", "Minstrel"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 3, categories: ["musicalInstrument"], level: 1, source: src("Proficiencies") }] },
       { summary: cls("zz_ascetic", "Ascetic"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "toolChoice", count: 1, categories: ["artisansTools", "musicalInstrument"], level: 1, source: src("Proficiencies") }] },
     ],
+    packs: [],
     species: [
       ...OPTIONS.species,
       {
@@ -2272,6 +2274,7 @@ describe("skills and languages step", () => {
       },
       { summary: cls("zz_loremaster", "Loremaster"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "skillChoice", count: 2, from: ["arcana", "history"], expertise: true, level: 1, source: src("Lore") }] },
     ],
+    packs: [],
     species: [
       ...OPTIONS.species,
       {
@@ -2684,6 +2687,7 @@ describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
     classes: OPTIONS.classes.map((c) =>
       c.summary.id === "zz_brawler" ? { ...c, facts: [...(c.facts ?? []), { kind: "hitPointsPerLevel", amount: 1, level: 3, source: src("Late Hide") }] } : c,
     ),
+    packs: [],
     species: [
       ...OPTIONS.species,
       {
@@ -2813,6 +2817,7 @@ describe("the armour and weapons boxes", () => {
         facts: [{ kind: "weaponTraining", category: "simple", level: 1, source: src("Proficiencies") }],
       },
     ],
+    packs: [],
     species: [
       ...OPTIONS.species,
       { summary: sp("zz_stonefolk", "Stonefolk"), facts: [{ kind: "weaponTrainingSpecific", weaponId: null, name: "Zorp hammer", source: src("Stone Training") }] },
@@ -2909,6 +2914,7 @@ describe("the arrival of weapon categories", () => {
     const OPT = {
       ...OPTIONS,
       classes: [{ summary: cls("zz_warden2", "Warden"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") }] }],
+      packs: [],
       species: [{ summary: sp("zz_leaf2", "Leaffolk"), facts: [{ kind: "weaponTrainingSpecific", weaponId: "zz_zorp-blade", name: "Zorp blade", source: src("Leaf Training") }] }],
     };
     let release!: () => void;

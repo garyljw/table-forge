@@ -66,6 +66,72 @@ const SkillChoiceFrom = z.union([z.literal("any"), z.array(SkillKey).min(2)]);
 /** A distance in feet in whole 5-foot steps, from 5 up to `max`. */
 const feetMultipleOf5 = (max: number) => z.number().int().min(5).max(max).multipleOf(5);
 
+/**
+ * Starting equipment, as structured statements. A starting-equipment fact is ONE choice group: the book's "(a) X or (b) Y" line is one group
+ * with two options, and a fixed line ("Glowing pebble and a zorp axe") is one group with a single option. Each option is a bundle of entries.
+ * Names are item names as written (game terms), never prose.
+ */
+
+/** The rules table a specific starting item lives in. `item_sets` is used for a named group such as a pack or "an arcane focus". */
+export const EquipmentTable = z.enum(["items", "weapons", "armor", "item_sets"]);
+export type EquipmentTable = z.infer<typeof EquipmentTable>;
+
+/** The kinds of item a starting-equipment entry can be "any of". Generic game terms. */
+export const EquipmentKind = z.enum(["simpleWeapon", "simpleMeleeWeapon", "martialWeapon", "martialMeleeWeapon", "musicalInstrument", "artisansTools"]);
+export type EquipmentKind = z.infer<typeof EquipmentKind>;
+
+const equipmentQuantity = z.number().int().min(1).max(100);
+
+/**
+ * One specific item. `ref` is the rules table the item is in and `itemId` its id there, or null when the book names an item that has no
+ * record (then `name` is the item as printed). `name` is always the item as written.
+ * Example: `{ kind: "item", ref: "weapons", itemId: "zz_zorp-axe", name: "Zorp axe", quantity: 2 }`;
+ * an item with no record: `{ kind: "item", ref: "items", itemId: null, name: "Glowing pebble", quantity: 1 }`.
+ */
+export const EquipmentItemEntry = z.object({
+  kind: z.literal("item"),
+  ref: EquipmentTable,
+  itemId: z.string().min(1).nullable(),
+  name: z.string().min(1).max(80),
+  quantity: equipmentQuantity,
+});
+export type EquipmentItemEntry = z.infer<typeof EquipmentItemEntry>;
+
+/**
+ * "Any" item of a kind, picked by the player. Example: "any simple weapon" is `{ kind: "anyOf", of: "simpleWeapon", quantity: 1 }`;
+ * "two martial weapons" is `{ kind: "anyOf", of: "martialWeapon", quantity: 2 }`.
+ */
+export const EquipmentAnyEntry = z.object({ kind: z.literal("anyOf"), of: EquipmentKind, quantity: equipmentQuantity });
+export type EquipmentAnyEntry = z.infer<typeof EquipmentAnyEntry>;
+
+/** An entry of a class's starting equipment: a specific item or "any of a kind". */
+export const EquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry]);
+export type EquipmentEntry = z.infer<typeof EquipmentEntry>;
+
+/**
+ * A background entry that is whatever tool the player picked for the background's `toolChoice` fact (for example an entertainer's
+ * instrument). `pick` is the zero-based index of the tool among all tools picked through the record's `toolChoice` facts, in fact order
+ * (so the first pick of the first `toolChoice` fact is 0). It must be less than the total `count` of those facts.
+ * Example: `{ kind: "followsToolChoice", pick: 0 }`.
+ */
+export const EquipmentFollowsToolChoiceEntry = z.object({ kind: z.literal("followsToolChoice"), pick: z.number().int().min(0).max(3) });
+export type EquipmentFollowsToolChoiceEntry = z.infer<typeof EquipmentFollowsToolChoiceEntry>;
+
+/** An entry of a background's equipment: a class-style entry, or one that follows the tool pick. */
+export const BackgroundEquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry, EquipmentFollowsToolChoiceEntry]);
+export type BackgroundEquipmentEntry = z.infer<typeof BackgroundEquipmentEntry>;
+
+/**
+ * One option of a class's choice group: a bundle of entries. `ifProficient` is true when the book says the option is only for a character
+ * who is proficient with it ("a warhammer (if proficient)").
+ */
+export const ClassEquipmentOption = z.object({ entries: z.array(EquipmentEntry).min(1).max(12), ifProficient: z.literal(true).optional() });
+export type ClassEquipmentOption = z.infer<typeof ClassEquipmentOption>;
+
+/** One option of a background's choice group: a bundle of entries. */
+export const BackgroundEquipmentOption = z.object({ entries: z.array(BackgroundEquipmentEntry).min(1).max(12) });
+export type BackgroundEquipmentOption = z.infer<typeof BackgroundEquipmentOption>;
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -221,6 +287,20 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * The hit die itself is not a fact: it comes from the class record.
    */
   z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), ...classFactBase }),
+  /**
+   * One choice group of the class's starting equipment (read from the class's equipment text). ONE fact per line of the book's list:
+   * "(a) a zorp axe or (b) any simple weapon" is one fact with two options; a fixed line such as "Glowing pebble and a zorp axe" is one fact with one
+   * option. `level` is 1 and `source` the equipment section.
+   * Example: an invented line "(a) two zorp axes or (b) any simple weapon" records
+   * `{ kind: "startingEquipment", options: [{ entries: [{ kind: "item", ref: "weapons", itemId: "zz_zorp-axe", name: "Zorp axe", quantity: 2 }] }, { entries: [{ kind: "anyOf", of: "simpleWeapon", quantity: 1 }] }], level: 1, source: { featureId: null, name: "Equipment" } }`.
+   */
+  z.object({ kind: z.literal("startingEquipment"), options: z.array(ClassEquipmentOption).min(1).max(6), ...classFactBase }),
+  /**
+   * The gold the class may start with instead of its equipment (the starting wealth table): `dice` dice of `sides` sides, times `multiplier`, in gp.
+   * At most one per class record.
+   * Example: "3d6 x 10 gp" is `{ kind: "startingWealth", dice: 3, sides: 6, multiplier: 10, level: 1, source: { featureId: null, name: "Starting Wealth" } }`.
+   */
+  z.object({ kind: z.literal("startingWealth"), dice: z.number().int().min(1).max(10), sides: z.number().int().min(2).max(20), multiplier: z.number().int().min(1).max(1000), ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -346,17 +426,42 @@ export const BackgroundFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "language", name: "Zorpish", source: { featureId: null, name: "Languages" } }`.
    */
   z.object({ kind: z.literal("language"), name: LanguageName, source: FactSource }),
+  /**
+   * One choice group of the background's equipment (read from its Equipment benefit). ONE fact per choice: a list of fixed items is one fact
+   * with one option; "a glowing pebble or a humming stone" is one fact with two options. An entry may follow the player's tool pick
+   * (`followsToolChoice`) for an item that is whatever tool they picked. Gold is recorded separately as `pouchGold`.
+   * Example: `{ kind: "startingEquipment", options: [{ entries: [{ kind: "followsToolChoice", pick: 0 }, { kind: "item", ref: "items", itemId: "zz_zorp-shovel", name: "Zorp shovel", quantity: 1 }] }], source: { featureId: null, name: "Equipment" } }`.
+   */
+  z.object({ kind: z.literal("startingEquipment"), options: z.array(BackgroundEquipmentOption).min(1).max(6), source: FactSource }),
+  /**
+   * The gold the background gives with its equipment ("a zorp pouch containing 15 gp"). At most one per record; none recorded means no gold.
+   * Example: `{ kind: "pouchGold", gp: 15, source: { featureId: null, name: "Equipment" } }`.
+   */
+  z.object({ kind: z.literal("pouchGold"), gp: z.number().int().min(0).max(10000), source: FactSource }),
   taglineFact,
   goodForFact,
 ]);
 export type BackgroundFact = z.infer<typeof BackgroundFact>;
 
 /**
+ * A fact recorded on an item set record that is an equipment pack.
+ */
+export const PackFact = z.discriminatedUnion("kind", [
+  /**
+   * What an equipment pack contains, read from the pack's own description (the book's list of what it "includes"). Specific items only,
+   * each with its quantity; an item the book names that has no record has `itemId: null`. At most one per record.
+   * Example: `{ kind: "packContents", entries: [{ kind: "item", ref: "items", itemId: "zz_zorp-satchel", name: "Zorp satchel", quantity: 1 }, { kind: "item", ref: "items", itemId: "zz_glowing-pebble", name: "Glowing pebble", quantity: 10 }], source: { featureId: null, name: "Contents" } }`.
+   */
+  z.object({ kind: z.literal("packContents"), entries: z.array(EquipmentItemEntry).min(1).max(30), source: FactSource }),
+]);
+export type PackFact = z.infer<typeof PackFact>;
+
+/**
  * The facts recorded for ONE rules record, as separate data pointing at the record by id. This is the shape of one facts file in the
  * private data repo (`data/<book>/facts/<recordId>.json`) and of the JSON in one row of the D1 `facts` table (`data` column).
  * It is never a field on the rules records themselves, and the rules browser does not read it.
  *
- * - `table`: which rules table the record is in; it decides which kind of fact the list may hold.
+ * - `table`: which rules table the record is in (`item_sets` for equipment packs); it decides which kind of fact the list may hold.
  * - `recordId`: the id of the class, subclass, species, subspecies or background record the facts describe.
  * - `documentKey`: the document that record belongs to. Facts are only served alongside a record the caller can see
  *   (the record's document is visible and not masked for them), so this must match the record's own `documentKey`.
@@ -366,13 +471,31 @@ export const RecordFacts = z.discriminatedUnion("table", [
   z.object({ table: z.literal("classes"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(ClassFact) }),
   z.object({ table: z.literal("species"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpeciesFact) }),
   z.object({ table: z.literal("backgrounds"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(BackgroundFact) }),
+  z.object({ table: z.literal("item_sets"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(PackFact) }),
 ]).superRefine((rf, ctx) => {
-  // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
-  if (rf.table !== "species") return;
-  for (const kind of ["speed", "size", "darkvision"] as const) {
-    if (rf.facts.filter((f) => f.kind === kind).length > 1) {
+  const atMostOne = (kind: string) => {
+    if ((rf.facts as { kind: string }[]).filter((f) => f.kind === kind).length > 1) {
       ctx.addIssue({ code: "custom", path: ["facts"], message: `At most one "${kind}" fact per record` });
     }
+  };
+  // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
+  if (rf.table === "species") for (const kind of ["speed", "size", "darkvision"]) atMostOne(kind);
+  if (rf.table === "classes") atMostOne("startingWealth");
+  if (rf.table === "item_sets") atMostOne("packContents");
+  if (rf.table === "backgrounds") {
+    atMostOne("pouchGold");
+    // An entry that follows the tool pick must point at a pick that exists.
+    const picks = rf.facts.reduce((n, f) => n + (f.kind === "toolChoice" ? f.count : 0), 0);
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "startingEquipment") return;
+      for (const opt of f.options) {
+        for (const e of opt.entries) {
+          if (e.kind === "followsToolChoice" && e.pick >= picks) {
+            ctx.addIssue({ code: "custom", path: ["facts", fi], message: `followsToolChoice pick ${e.pick} has no matching tool pick (the record's toolChoice facts give ${picks})` });
+          }
+        }
+      }
+    });
   }
 });
 export type RecordFacts = z.infer<typeof RecordFacts>;

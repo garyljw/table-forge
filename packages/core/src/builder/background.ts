@@ -2,11 +2,11 @@ import { toolChoicePhrase } from "./tools.js";
 import type { BackgroundFact, SkillKey } from "@table-forge/shared";
 
 /** A background fact that states a rule (everything except the builder's own `tagline` and `goodFor` descriptions). */
-export type RuleBackgroundFact = Exclude<BackgroundFact, { kind: "tagline" | "goodFor" }>;
+export type RuleBackgroundFact = Exclude<BackgroundFact, { kind: "tagline" | "goodFor" | "startingEquipment" | "pouchGold" }>;
 
 /** The background facts that state rules (no taglines or "good for" lists). */
 export function backgroundRuleFacts(facts: readonly BackgroundFact[] | null | undefined): RuleBackgroundFact[] {
-  return (facts ?? []).filter((f): f is RuleBackgroundFact => f.kind !== "tagline" && f.kind !== "goodFor");
+  return (facts ?? []).filter((f): f is RuleBackgroundFact => f.kind !== "tagline" && f.kind !== "goodFor" && f.kind !== "startingEquipment" && f.kind !== "pouchGold");
 }
 
 const SKILL_NAMES: Record<SkillKey, string> = {
@@ -56,7 +56,7 @@ export function backgroundSheetLines(
 ): BackgroundSheetLines {
   const out: BackgroundSheetLines = { skills: [], tools: [], languages: [] };
   (facts ?? []).forEach((f, index) => {
-    if (f.kind === "tagline" || f.kind === "goodFor") return;
+    if (f.kind === "tagline" || f.kind === "goodFor" || f.kind === "startingEquipment" || f.kind === "pouchGold") return;
     switch (f.kind) {
       case "skillProficiency":
         out.skills.push({ text: skillName(f.skill), from: f.source.name, pending: false });

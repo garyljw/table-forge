@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BuilderOptionsResponse } from "./options.js";
-import { BackgroundFact, ClassFact, RecordFacts, SkillKey, SpeciesFact } from "./facts.js";
+import { BackgroundFact, ClassFact, PackFact, RecordFacts, SkillKey, SpeciesFact } from "./facts.js";
 
 const src = { featureId: "zz_mystic_spellcasting", name: "Spellcasting" };
 const classFacts = [
@@ -148,11 +148,12 @@ describe("BuilderOptionsResponse", () => {
       classes: [{ summary: classSummary, savingThrows: ["Wisdom"], primaryAbilities: ["Wisdom"], primaryAbilitiesJoin: null, facts: classFacts }],
       species: [{ summary: speciesSummary, facts: null }],
       backgrounds: [{ summary: { id: "zz_wanderer", documentKey: "zz-book", name: "Wanderer" }, facts: null }],
+      packs: [{ summary: { id: "zz_pack", documentKey: "zz-book", name: "Zorp Pack", itemCount: 2 }, facts: null }],
     });
     expect(ok.success).toBe(true);
   });
   it("accepts only and or or as the join, or null", () => {
-    const withJoin = (primaryAbilitiesJoin: unknown) => BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [], primaryAbilities: ["A", "B"], primaryAbilitiesJoin, facts: null }], species: [], backgrounds: [] }).success;
+    const withJoin = (primaryAbilitiesJoin: unknown) => BuilderOptionsResponse.safeParse({ classes: [{ summary: classSummary, savingThrows: [], primaryAbilities: ["A", "B"], primaryAbilitiesJoin, facts: null }], species: [], backgrounds: [], packs: [] }).success;
     expect([withJoin("and"), withJoin("or"), withJoin(null)]).toEqual([true, true, true]);
     expect([withJoin("xor"), withJoin(undefined)]).toEqual([false, false]);
   });
@@ -204,7 +205,7 @@ describe("BackgroundFact", () => {
     expect(RecordFacts.safeParse(rf).success).toBe(true);
     expect(RecordFacts.safeParse({ ...rf, facts: [{ kind: "spellSlots" }] }).success).toBe(false);
     const summary = { id: "zz_wanderer", documentKey: "zz-doc", name: "Wanderer" };
-    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [], backgrounds: [{ summary, facts: null }, { summary, facts: good }] }).success).toBe(true);
+    expect(BuilderOptionsResponse.safeParse({ classes: [], species: [], backgrounds: [{ summary, facts: null }, { summary, facts: good }], packs: [] }).success).toBe(true);
     expect(BuilderOptionsResponse.safeParse({ classes: [], species: [] }).success).toBe(false);
   });
 });
@@ -318,4 +319,103 @@ describe("RecordFacts: one speed, size and darkvision per species record", () =>
   it("rejects a duplicate speed", () => expect(RecordFacts.safeParse(rec([speed, { ...speed, feet: 25 }])).success).toBe(false));
   it("rejects a duplicate size", () => expect(RecordFacts.safeParse(rec([size, size])).success).toBe(false));
   it("rejects a duplicate darkvision", () => expect(RecordFacts.safeParse(rec([dv, { ...dv, feet: 120 }])).success).toBe(false));
+});
+
+describe("starting equipment facts", () => {
+  const eq = { featureId: null, name: "Equipment" };
+  const item = (over: object = {}) => ({ kind: "item", ref: "weapons", itemId: "zz_zorp-axe", name: "Zorp axe", quantity: 2, ...over });
+  const any = (over: object = {}) => ({ kind: "anyOf", of: "simpleWeapon", quantity: 1, ...over });
+  const classEq = (options: unknown[]) => ({ kind: "startingEquipment", options, level: 1, source: eq });
+  const bgEq = (options: unknown[]) => ({ kind: "startingEquipment", options, source: eq });
+
+  it.each([
+    classEq([{ entries: [item()] }, { entries: [any()] }]),
+    classEq([{ entries: [item({ ref: "item_sets", itemId: "zz_zorp-pack", name: "Zorp pack", quantity: 1 }), item({ itemId: null, ref: "items", name: "Glow pebble" })] }]),
+    classEq([{ entries: [item()] }, { entries: [item({ name: "Zorp mace" })], ifProficient: true }]),
+    classEq([{ entries: [any({ of: "martialMeleeWeapon", quantity: 2 })] }]),
+    { kind: "startingWealth", dice: 4, sides: 4, multiplier: 10, level: 1, source: eq },
+  ])("class accepts %j", (f) => expect(ClassFact.safeParse(f).success).toBe(true));
+
+  it.each([
+    classEq([]),
+    classEq([{ entries: [] }]),
+    classEq([{ entries: [item({ quantity: 0 })] }]),
+    classEq([{ entries: [item({ quantity: -1 })] }]),
+    classEq([{ entries: [item({ quantity: 1.5 })] }]),
+    classEq([{ entries: [item({ ref: "spells" })] }]),
+    classEq([{ entries: [item({ itemId: "" })] }]),
+    classEq([{ entries: [item({ name: "" })] }]),
+    classEq([{ entries: [any({ of: "anything" })] }]),
+    classEq([{ entries: [{ kind: "mystery", quantity: 1 }] }]),
+    classEq([{ entries: [{ kind: "followsToolChoice", pick: 0 }] }]),
+    classEq([{ entries: [item()], ifProficient: false }]),
+    { ...classEq([{ entries: [item()] }]), level: undefined },
+    { kind: "startingWealth", dice: 0, sides: 4, multiplier: 10, level: 1, source: eq },
+    { kind: "startingWealth", dice: 4, sides: 1, multiplier: 10, level: 1, source: eq },
+    { kind: "startingWealth", dice: 4, sides: 4, multiplier: 0, level: 1, source: eq },
+    { kind: "startingWealth", dice: 4, sides: 4, multiplier: -10, level: 1, source: eq },
+  ])("class rejects %j", (f) => expect(ClassFact.safeParse(f).success).toBe(false));
+
+  it.each([
+    bgEq([{ entries: [item({ ref: "items", itemId: "zz_shovel", name: "Shovel", quantity: 1 }), { kind: "followsToolChoice", pick: 0 }, any({ of: "musicalInstrument" })] }]),
+    bgEq([{ entries: [item({ itemId: null })] }, { entries: [item({ itemId: null, name: "Zorp token" })] }]),
+    { kind: "pouchGold", gp: 15, source: eq },
+    { kind: "pouchGold", gp: 0, source: eq },
+  ])("background accepts %j", (f) => expect(BackgroundFact.safeParse(f).success).toBe(true));
+
+  it.each([
+    bgEq([]),
+    bgEq([{ entries: [{ kind: "followsToolChoice", pick: -1 }] }]),
+    bgEq([{ entries: [{ kind: "followsToolChoice" }] }]),
+    bgEq([{ entries: [item({ quantity: 0 })] }]),
+    { kind: "pouchGold", gp: -1, source: eq },
+    { kind: "pouchGold", gp: 1.5, source: eq },
+    { kind: "pouchGold", gp: 15 },
+    { kind: "startingWealth", dice: 4, sides: 4, multiplier: 10, level: 1, source: eq },
+  ])("background rejects %j", (f) => expect(BackgroundFact.safeParse(f).success).toBe(false));
+
+  it("pack facts accept specific items and reject the rest", () => {
+    const ok = { kind: "packContents", entries: [item({ ref: "items", quantity: 10 })], source: { featureId: null, name: "Contents" } };
+    expect(PackFact.safeParse(ok).success).toBe(true);
+    expect(PackFact.safeParse({ ...ok, entries: [] }).success).toBe(false);
+    expect(PackFact.safeParse({ ...ok, entries: [any()] }).success).toBe(false);
+    expect(PackFact.safeParse({ ...ok, entries: [item({ quantity: 0 })] }).success).toBe(false);
+    expect(PackFact.safeParse({ ...ok, kind: "tagline" }).success).toBe(false);
+    expect(PackFact.safeParse({ ...ok, source: undefined }).success).toBe(false);
+  });
+
+  describe("RecordFacts", () => {
+    const wealth = { kind: "startingWealth", dice: 4, sides: 4, multiplier: 10, level: 1, source: eq };
+    const rec = (table: string, facts: unknown[]) => ({ table, recordId: "zz_thing", documentKey: "zz-book", facts });
+    const pack = { kind: "packContents", entries: [item({ ref: "items" })], source: { featureId: null, name: "Contents" } };
+    const toolChoice = { kind: "toolChoice", count: 1, categories: ["musicalInstrument"], source: eq };
+    const follows = (pick: number) => bgEq([{ entries: [{ kind: "followsToolChoice", pick }] }]);
+    it("accepts one starting wealth per class and rejects two", () => {
+      expect(RecordFacts.safeParse(rec("classes", [wealth, classEq([{ entries: [item()] }]), classEq([{ entries: [any()] }])])).success).toBe(true);
+      expect(RecordFacts.safeParse(rec("classes", [wealth, { ...wealth, dice: 5 }])).success).toBe(false);
+    });
+    it("accepts one packContents per item set and rejects two", () => {
+      expect(RecordFacts.safeParse(rec("item_sets", [pack])).success).toBe(true);
+      expect(RecordFacts.safeParse(rec("item_sets", [pack, pack])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("item_sets", [])).success).toBe(true);
+    });
+    it("keeps each table's kinds apart", () => {
+      expect(RecordFacts.safeParse(rec("item_sets", [wealth])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("classes", [pack])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("backgrounds", [pack])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("species", [pack])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("zz_table", [])).success).toBe(false);
+    });
+    it("accepts one pouchGold per background and rejects two", () => {
+      const gold = { kind: "pouchGold", gp: 10, source: eq };
+      expect(RecordFacts.safeParse(rec("backgrounds", [gold])).success).toBe(true);
+      expect(RecordFacts.safeParse(rec("backgrounds", [gold, { ...gold, gp: 5 }])).success).toBe(false);
+    });
+    it("needs a tool pick for an entry that follows the tool choice", () => {
+      expect(RecordFacts.safeParse(rec("backgrounds", [toolChoice, follows(0)])).success).toBe(true);
+      expect(RecordFacts.safeParse(rec("backgrounds", [toolChoice, follows(1)])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("backgrounds", [follows(0)])).success).toBe(false);
+      expect(RecordFacts.safeParse(rec("backgrounds", [{ ...toolChoice, count: 2 }, follows(1)])).success).toBe(true);
+    });
+  });
 });

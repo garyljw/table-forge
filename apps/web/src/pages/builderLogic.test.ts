@@ -95,6 +95,7 @@ describe("backgrounds", () => {
   const options = {
     classes: [],
     species: [],
+    packs: [],
     backgrounds: [
       bg("zz_b", "Beta", null),
       bg("zz_c", "Gamma", [{ kind: "skillProficiency", skill: "sleightOfHand", source: src }, { kind: "skillProficiency", skill: "insight", source: src }, { kind: "tagline", text: "A zz gamma." }, { kind: "goodFor", items: ["Zz sneaking", "Zz finding shelter"] }]),
@@ -127,6 +128,7 @@ describe("backgrounds", () => {
     const ranked = {
       classes: [],
       species: [],
+      packs: [],
       backgrounds: [
         bg("zz_none", "Nofacts", null),
         bg("zz_lang", "Linguist", [{ kind: "languageChoice", count: 1, source: src }]),
