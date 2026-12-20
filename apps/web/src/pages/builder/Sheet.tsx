@@ -10,6 +10,7 @@ import { Box, Meaning, Prompt } from "./parts.js";
 import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
 import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
+import { VitalsRow } from "./Vitals.js";
 import type { StepId } from "../builderSteps.js";
 
 export function SheetBody({
@@ -106,6 +107,7 @@ export function SheetBody({
     <>
       <div className="sheet-body">
         {part === "all" && abilityArea}
+        <VitalsRow display={display} />
         <div className="sheet-profs">
           <SavesBox display={display} />
           <SkillsBox display={display} onOpenStep={onOpenStep} />
@@ -124,10 +126,6 @@ export function SheetBody({
           </div>
         )}
         <div className="sheet-boxes">
-          <Box title="Hit die" entry={display.hitDie} why={cls ? <Meaning meaning="The die you roll for hit points when you gain a level." from={cls.summary.name} /> : undefined}>
-            {shown("hitDie") ?? (cls ? <Prompt>Not recorded.</Prompt> : <Prompt>Comes with the class.</Prompt>)}
-          </Box>
-
           <Box title="Proficiency bonus" entry={display.profBonus} why={<Meaning meaning="A bonus added to saving throws, skills and attacks you are proficient in. It depends only on your level." />}>
             {shown("profBonus")}
           </Box>

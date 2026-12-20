@@ -32,8 +32,17 @@ export const SAVE_HINTS: Record<AbilityKey, string> = {
   charisma: "Holding on to who you are when something tries to banish you, possess you or twist your will.",
 };
 
+/** One plain sentence for the vitals boxes, by sheet entry key. */
+export const VITAL_HINTS: Record<string, string> = {
+  hp: "How much damage you can take before you fall unconscious.",
+  hitDice: "Dice you can spend during a short rest to heal some hit points.",
+  speed: "How many feet you can move on your turn.",
+  passivePerception: "How well you notice things without trying: the DM compares it to what is hidden when you are not actively looking.",
+};
+
 /** The beginner hint for a sheet row key such as "skill.stealth" or "save.dexterity", or undefined for anything else. */
 export function hintForKey(key: string): { name: string; text: string } | undefined {
+  if (Object.hasOwn(VITAL_HINTS, key)) return { name: key, text: VITAL_HINTS[key]! };
   const [kind, id] = key.split(".");
   if (kind === "skill" && id && Object.hasOwn(SKILL_HINTS, id)) return { name: id, text: SKILL_HINTS[id as SkillKey] };
   if (kind === "save" && id && Object.hasOwn(SAVE_HINTS, id)) return { name: id, text: SAVE_HINTS[id as AbilityKey] };

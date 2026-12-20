@@ -415,6 +415,8 @@ thead th { background: var(--tag-bg); }
 .ab-explain { align-self: center; }
 .sheet-bg-group .b-why-btn { display: inline-block; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sheet-vitals { display: grid; gap: 10px; margin-top: 10px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.sheet-sense + .sheet-sense { margin-top: 6px; }
 .sheet-profs { display: grid; gap: 10px; margin-top: 10px; grid-template-columns: 1fr; align-items: start; }
 @media (min-width: 900px) { .sheet-profs { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
 .prof-list { list-style: none; margin: 0; padding: 0; }

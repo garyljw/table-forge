@@ -191,7 +191,7 @@ describe("character builder", () => {
     expect(pickBtn("Race").getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("radio", { name: "Brawler" })).toBeTruthy();
     expect(screen.getByText(/Not saved yet: saving comes next\./)).toBeTruthy();
-    expect(sheet().getByText("Comes with the class.")).toBeTruthy();
+    expect(sheet().getAllByText("Pick a class to see this.").length).toBeGreaterThan(0);
   });
 
   it("opens the class selector from the Class box, and clicking it again closes it", async () => {
@@ -244,15 +244,19 @@ describe("character builder", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
-  it("puts Saving throws before the Hit die box, with About this character at the bottom", async () => {
+  it("puts the vitals row before Saving throws, with About this character at the bottom", async () => {
     renderAt("/builder?name=Ada");
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     await waitFor(() => expect(screen.queryByRole("radio", { name: "Mystic" })).toBeNull());
     const saves = sheet().getByRole("region", { name: "Saving throws" });
-    const hit = sheet().getByRole("region", { name: "Hit die" });
-    expect(saves.compareDocumentPosition(hit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(hit.closest(".sheet-about")).not.toBeNull();
+    const hp = sheet().getByRole("region", { name: "Hit points" });
+    const senses = sheet().getByRole("region", { name: "Senses" });
+    expect(hp.compareDocumentPosition(saves) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(senses.compareDocumentPosition(saves) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hp.closest(".sheet-about")).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Hit die" })).toBeNull();
+    expect(sheet().getByRole("region", { name: "Proficiency bonus" }).closest(".sheet-about")).not.toBeNull();
   });
 
   it("picking a class closes the selector and fills the Class box and the sheet", async () => {
@@ -261,7 +265,7 @@ describe("character builder", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     await waitFor(() => expect(screen.queryByRole("radio", { name: "Mystic" })).toBeNull());
     expect(pickBtn("Class").textContent).toContain("Mystic");
-    expect(sheet().getByText("d6")).toBeTruthy();
+    expect(within(sheet().getByRole("region", { name: "Hit dice" })).getByText("1d6")).toBeTruthy();
     expect(within(sheet().getByRole("region", { name: "Saving throws" })).getByText("Wisdom")).toBeTruthy();
     expect(sheet().getByRole("link", { name: "Mystic" }).getAttribute("href")).toBe("/classes/zz_mystic");
     // The rules link is not inside the button.
@@ -385,9 +389,9 @@ describe("character builder", () => {
     expect(sheet().getAllByText("Strength, Constitution").length).toBe(1);
     expect(sheet().getByText("melee weapons")).toBeTruthy();
     expect(sheet().queryByText(/weight/)).toBeNull();
-    expect(sheet().queryByText(/The die you roll for hit points/)).toBeNull();
-    fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit die/ }));
-    expect(screen.getByText(/The die you roll for hit points when you gain a level/)).toBeTruthy();
+    expect(sheet().queryByText(/Dice you can spend during a short rest/)).toBeNull();
+    fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit dice/ }));
+    expect(screen.getByText(/Dice you can spend during a short rest/)).toBeTruthy();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about best abilities/ }));
     expect(screen.getAllByText(/weight/).length).toBe(6);
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about fights with/ }));
@@ -400,7 +404,7 @@ describe("character builder", () => {
     await screen.findByRole("button", { name: /Mystic.*Class$/ });
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about fights with/ }));
     expect(screen.getByText("Spellcasting: main — 5 slots, 3 cantrips at level 3")).toBeTruthy();
-    expect(sheet().getByText("d6")).toBeTruthy();
+    expect(within(sheet().getByRole("region", { name: "Hit dice" })).getByText("1d6")).toBeTruthy();
   });
 
   it("lets a pick be cleared", async () => {
@@ -1749,11 +1753,11 @@ describe("seeing where things come from", () => {
     expect(rowOf("Saving throws", "Wisdom").textContent).toContain("was −1");
     expect(rowOf("Saving throws", "Wisdom").textContent).toContain("+1");
     expect(rowOf("Saving throws", "Strength").classList.contains("is-preview")).toBe(false);
-    expect(boxOf("Hit die").textContent).toContain("d6");
+    expect(boxOf("Hit dice").textContent).toContain("1d6");
     // Previewing commits nothing.
     expect(draftUrl()).toBe("/builder");
     // New source parts are drawn dashed.
-    expect(boxOf("Hit die").querySelector(".tag.tnew")?.textContent).toBe("Mystic");
+    expect(boxOf("Hit dice").querySelector(".tag.tnew")?.textContent).toBe("Mystic");
     fireEvent.mouseLeave(cardOf("Mystic"));
     expect(rowOf("Saving throws", "Wisdom").classList.contains("is-preview")).toBe(false);
     expect(rowOf("Saving throws", "Wisdom").textContent).not.toContain("+1");
@@ -1800,15 +1804,15 @@ describe("seeing where things come from", () => {
   it("glows whatever a pick changed, and replays on the next change", async () => {
     renderAt("/builder");
     const mystic = await screen.findByRole("radio", { name: "Mystic" });
-    expect(boxOf("Hit die").className).not.toMatch(/glow/);
+    expect(boxOf("Hit dice").className).not.toMatch(/glow/);
     fireEvent.click(mystic);
-    await waitFor(() => expect(boxOf("Hit die").classList.contains("glow-a")).toBe(true));
+    await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-a")).toBe(true));
     expect(rowOf("Saving throws", "Wisdom").classList.contains("glow-a")).toBe(true);
     expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
-    await waitFor(() => expect(boxOf("Hit die").classList.contains("glow-b")).toBe(true));
-    expect(boxOf("Hit die").classList.contains("glow-a")).toBe(false);
+    await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-b")).toBe(true));
+    expect(boxOf("Hit dice").classList.contains("glow-a")).toBe(false);
   });
 
   it("does not glow anything on first load", async () => {
@@ -1832,7 +1836,7 @@ describe("seeing where things come from", () => {
     cleanup();
     renderAt("/builder?class=zz_brawler");
     await screen.findByLabelText("Character name");
-    expect(boxOf("Hit die").querySelector(".tag")!.classList.contains("st-class")).toBe(true);
+    expect(boxOf("Hit dice").querySelector(".tag")!.classList.contains("st-class")).toBe(true);
   });
 
   const popups = () => document.querySelectorAll(".ab-pop");
@@ -1848,12 +1852,12 @@ describe("seeing where things come from", () => {
     expect(pop.textContent).toContain("Strength −1, proficient (Brawler) +2 = +1.");
     expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(true);
     // The keyboard route: a real button in each box, with the disclosure attributes.
-    const btn = screen.getByRole("button", { name: "Where hit die comes from" });
+    const btn = screen.getByRole("button", { name: "Where hit dice comes from" });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-expanded")).toBe("true");
-    expect(btn.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: "Where hit die comes from" }).id);
-    expect(screen.getByRole("region", { name: "Where hit die comes from" }).textContent).toContain("Hit die d10, from Brawler.");
+    expect(btn.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: "Where hit dice comes from" }).id);
+    expect(screen.getByRole("region", { name: "Where hit dice comes from" }).textContent).toContain("1d10: one d10 hit die, from Brawler.");
     // Only one at a time.
     expect(popups()).toHaveLength(1);
     expect(rowOf("Saving throws", "Strength").classList.contains("is-explained")).toBe(false);
@@ -1864,13 +1868,13 @@ describe("seeing where things come from", () => {
   it("a Why? opens a pop-up and a second Why? replaces it", async () => {
     renderAt("/builder?class=zz_brawler");
     await screen.findByLabelText("Character name");
-    const hit = sheet().getByRole("button", { name: /Why\? about hit die/ });
+    const hit = sheet().getByRole("button", { name: /Why\? about hit dice/ });
     expect(hit.getAttribute("aria-controls")).toBeNull();
     fireEvent.click(hit);
-    expect(screen.getByRole("region", { name: /Why\? about hit die/ }).textContent).toMatch(/The die you roll for hit points/);
-    expect(hit.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: /Why\? about hit die/ }).id);
+    expect(screen.getByRole("region", { name: /Why\? about hit dice/ }).textContent).toMatch(/Dice you can spend during a short rest/);
+    expect(hit.getAttribute("aria-controls")).toBe(screen.getByRole("region", { name: /Why\? about hit dice/ }).id);
     // Not inline: the pop-up is not inside the sheet box.
-    expect(boxOf("Hit die").querySelector(".ab-pop")).toBeNull();
+    expect(boxOf("Hit dice").querySelector(".ab-pop")).toBeNull();
     fireEvent.click(sheet().getByRole("button", { name: /Why\? about best abilities/ }));
     expect(popups()).toHaveLength(1);
     expect(hit.getAttribute("aria-expanded")).toBe("false");
@@ -1883,7 +1887,7 @@ describe("seeing where things come from", () => {
   it("Escape closes a Why? pop-up and returns focus to its button; a click outside closes it too", async () => {
     renderAt("/builder?class=zz_brawler");
     await screen.findByLabelText("Character name");
-    const hit = sheet().getByRole("button", { name: /Why\? about hit die/ });
+    const hit = sheet().getByRole("button", { name: /Why\? about hit dice/ });
     hit.focus();
     fireEvent.click(hit);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
@@ -1894,7 +1898,7 @@ describe("seeing where things come from", () => {
     expect(popups()).toHaveLength(1);
     fireEvent.pointerDown(screen.getByLabelText("Character name"));
     expect(popups()).toHaveLength(0);
-    fireEvent.click(sheet().getByRole("button", { name: "Where hit die comes from" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Where hit dice comes from" }));
     fireEvent.pointerDown(screen.getByLabelText("Character name"));
     expect(popups()).toHaveLength(0);
   });
@@ -1902,7 +1906,7 @@ describe("seeing where things come from", () => {
   it("closes a Why? pop-up when the step changes", async () => {
     renderAt("/builder?class=zz_brawler");
     await screen.findByLabelText("Character name");
-    fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit die/ }));
+    fireEvent.click(sheet().getByRole("button", { name: /Why\? about hit dice/ }));
     expect(popups()).toHaveLength(1);
     fireEvent.click(pickBtn("Race"));
     expect(popups()).toHaveLength(0);
@@ -2048,7 +2052,7 @@ describe("phone tray", () => {
     const t = within(tray());
     expect(t.getByText("If you choose Mystic, your sheet changes:")).toBeTruthy();
     expect(t.getByText("Wisdom saving throw −1 → +1")).toBeTruthy();
-    expect(t.getByText("Hit die: — → d6")).toBeTruthy();
+    expect(t.getByText("Hit dice: — → 1d6")).toBeTruthy();
     expect(draftUrl()).toBe("/builder");
     expect(document.activeElement).toBe(tray());
   });
@@ -2085,7 +2089,7 @@ describe("phone tray", () => {
     await waitFor(() => expect(draftUrl()).toBe("/builder?class=zz_mystic"));
     expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
     await screen.findByLabelText("Character name");
-    expect(sheet().getByRole("region", { name: "Hit die" }).classList.contains("glow-a")).toBe(true);
+    expect(sheet().getByRole("region", { name: "Hit dice" }).classList.contains("glow-a")).toBe(true);
   });
 
   it("says so when nothing would change", async () => {
@@ -2670,5 +2674,115 @@ describe("skills and languages step", () => {
       expect(insight.getAttribute("aria-pressed")).toBe("false");
       expect(within(dup).getByText("0 of 1 picked")).toBeTruthy();
     });
+  });
+});
+
+describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const WITH_VITALS = {
+    ...OPTIONS,
+    classes: OPTIONS.classes.map((c) =>
+      c.summary.id === "zz_brawler" ? { ...c, facts: [...(c.facts ?? []), { kind: "hitPointsPerLevel", amount: 1, level: 3, source: src("Late Hide") }] } : c,
+    ),
+    species: [
+      ...OPTIONS.species,
+      {
+        summary: sp("zz_stoutfolk", "Stoutfolk"),
+        facts: [
+          { kind: "speed", feet: 25, source: src("Speed") },
+          { kind: "size", size: "small", source: src("Size") },
+          { kind: "darkvision", feet: 60, source: src("Darkvision") },
+        ],
+      },
+      {
+        summary: sp("zz_hillstout", "Hillstout", "zz_stoutfolk"),
+        facts: [
+          { kind: "hitPointsPerLevel", amount: 1, source: src("Stout") },
+          { kind: "speed", feet: 30, source: src("Fleet") },
+        ],
+      },
+    ],
+  };
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(WITH_VITALS))));
+  });
+  const explain = (what: string) => {
+    fireEvent.click(sheet().getByRole("button", { name: `Where ${what} comes from` }));
+    return screen.getByRole("region", { name: `Where ${what} comes from` }).textContent;
+  };
+
+  it("shows hit points with their breakdown for a class, Constitution and no race bonus", async () => {
+    renderAt("/builder?class=zz_brawler&race=zz_stoutfolk&subrace=none&abp=8,8,14,8,8,8");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Hit points").textContent).toContain("12");
+    expect(boxOf("Hit dice").textContent).toContain("1d10");
+    expect([...boxOf("Hit points").querySelectorAll(".tag")].map((x) => x.textContent)).toEqual(["Brawler", "Constitution"]);
+    expect(explain("hit points")).toContain("Hit points 12: 10 for a Brawler's d10 hit die at level 1, plus 2 from your Constitution modifier.");
+  });
+
+  it("adds a subrace's bonus hit points, tagged with the subrace in the race colour (a level 3 class fact does not count yet)", async () => {
+    renderAt("/builder?class=zz_brawler&race=zz_stoutfolk&subrace=zz_hillstout&abp=8,8,14,8,8,8");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Hit points").textContent).toContain("13");
+    const tag = [...boxOf("Hit points").querySelectorAll(".tag")].find((x) => x.textContent === "Hillstout")!;
+    expect(tag.classList.contains("st-race")).toBe(true);
+    expect(explain("hit points")).toContain("plus 1 from Hillstout (Stout).");
+  });
+
+  it("shows speed, size and darkvision from the race, with the subrace's speed replacing the race's", async () => {
+    renderAt("/builder?race=zz_stoutfolk&subrace=zz_hillstout");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Speed").textContent).toContain("30 ft");
+    expect(boxOf("Size").textContent).toContain("Small");
+    expect(boxOf("Senses").textContent).toContain("60 ft");
+    expect(explain("speed")).toContain("Speed 30 ft, from Hillstout (replaces the Stoutfolk's 25 ft).");
+    cleanup();
+    closeAllPopups();
+    renderAt("/builder?race=zz_stoutfolk&subrace=none");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Speed").textContent).toContain("25 ft");
+    expect(explain("speed")).toContain("Speed 25 ft, from Stoutfolk.");
+  });
+
+  it("says what is missing: no class, no race, or nothing recorded", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(within(boxOf("Hit points")).getByText("Pick a class to see this.")).toBeTruthy();
+    expect(within(boxOf("Speed")).getByText("Pick a race to see this.")).toBeTruthy();
+    cleanup();
+    renderAt("/builder?race=zz_rockfolk&subrace=none");
+    await screen.findByLabelText("Character name");
+    expect(within(boxOf("Speed")).getByText("Not recorded.")).toBeTruthy();
+    expect(boxOf("Senses").textContent).toContain("None");
+  });
+
+  it("shows passive Perception as 10 plus the Perception total", async () => {
+    renderAt("/builder?abp=8,8,8,8,12,8");
+    await screen.findByLabelText("Character name");
+    expect(boxOf("Senses").textContent).toContain("11");
+    expect(explain("passive perception")).toContain("Passive Perception 11: 10 plus your Perception total +1.");
+  });
+
+  it("previews hit points when a point-buy '+' on Constitution is hovered, and clears on leave", async () => {
+    renderAt("/builder?class=zz_brawler&abp=8,8,9,8,8,8");
+    await openAbilities();
+    expect(boxOf("Hit points").textContent).toContain("9");
+    const plus = sheet().getByRole("button", { name: "Increase Constitution" });
+    fireEvent.mouseEnter(plus);
+    expect(boxOf("Hit points").classList.contains("is-preview")).toBe(true);
+    expect(boxOf("Hit points").textContent).toContain("10");
+    expect(boxOf("Hit points").textContent).toContain("was 9");
+    fireEvent.mouseLeave(plus);
+    expect(boxOf("Hit points").classList.contains("is-preview")).toBe(false);
+    expect(boxOf("Hit points").textContent).not.toContain("was");
+  });
+
+  it("previews the bonus when a subrace card is hovered", async () => {
+    renderAt("/builder?class=zz_brawler&race=zz_stoutfolk&abp=8,8,14,8,8,8");
+    await openPick("Race");
+    fireEvent.mouseEnter((await screen.findByRole("radio", { name: "Hillstout" })).closest(".b-card")!);
+    expect(boxOf("Hit points").textContent).toContain("13");
+    expect(boxOf("Hit points").textContent).toContain("was 12");
+    expect(boxOf("Speed").textContent).toContain("was 25 ft");
   });
 });
