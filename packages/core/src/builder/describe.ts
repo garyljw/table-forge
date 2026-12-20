@@ -109,6 +109,10 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return `Skill: ${skillName(fact.skill)}`;
     case "skillChoice":
       return skillChoiceText(fact.count, fact.from, fact.expertise);
+    case "armorTraining":
+      return fact.armor === "shields" ? "Shield training" : `${fact.armor.charAt(0).toUpperCase()}${fact.armor.slice(1)} armour training`;
+    case "weaponTrainingSpecific":
+      return `Weapon training: ${fact.name}`;
     case "toolProficiency":
       return `Tool: ${fact.name}`;
     case "toolChoice":

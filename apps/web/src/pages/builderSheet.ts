@@ -1,6 +1,7 @@
 import {
   ABILITY_ORDER,
   abilityName,
+  armorTraining,
   backgroundSheetLines,
   builderChoices,
   checkPicks,
@@ -23,6 +24,7 @@ import {
   skillTotals,
   speciesAbilityIncreases,
   speciesTraits,
+  weaponTraining,
   type BuilderChoice,
   type CheckedChoice,
   type ChoicePicks,
@@ -31,6 +33,9 @@ import {
   type GrantFrom,
   type OwnerRole,
   type SpeciesIncreases,
+  type TrainingSource,
+  type TrainingSources,
+  type WeaponCategory,
 } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
@@ -156,6 +161,8 @@ export interface SheetEntry {
   sub?: string;
   /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
   itemTags?: SourceTag[][];
+  /** For list entries: true for an item shown dimmed because something else already covers it, in the same order as `items`. */
+  itemDim?: boolean[];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -238,8 +245,11 @@ export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): st
   return `${f.mainAttack.style}${f.spellcasting.role === "none" ? "" : f.mainAttack.style === "spells" ? "" : " and some spells"}`;
 }
 
+/** Each weapon's category by its record id, once the weapons are loaded. Without it no specific weapon is marked as already covered. */
+export type WeaponCategories = ReadonlyMap<string, WeaponCategory>;
+
 /** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
-export function buildSheetModel(s: Selection): SheetModel {
+export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories): SheetModel {
   const m: SheetModel = {};
   const add = (e: SheetEntry) => void (m[e.key] = e);
   for (const e of abilityEntries(s)) add(e);
@@ -301,6 +311,7 @@ export function buildSheetModel(s: Selection): SheetModel {
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
   for (const e of vitalEntries(s, m)) add(e);
   add(toolsEntry(s));
+  for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
   return m;
 }
@@ -403,6 +414,73 @@ function toolsEntry(s: Selection): SheetEntry {
     tags,
     explain: items.length > 0 ? `Tools: ${joinAnd(from)}.` : "No tools yet. Your class, race and background can give tools or let you pick some.",
   };
+}
+
+const ARMOR_NAME = { light: "Light armour", medium: "Medium armour", heavy: "Heavy armour", shields: "Shields" } as const;
+const WEAPON_CATEGORY_NAME: Record<WeaponCategory, string> = { simple: "Simple weapons", martial: "Martial weapons" };
+
+/** What an empty Armour or Weapons box says, by what is missing. The one wording used by the box and by its "Where from?" text. */
+export function trainingEmptyText(s: Pick<Selection, "cls" | "subclass" | "race" | "subrace">): string {
+  if (!s.cls && !s.race) return "Pick a class or race to see this.";
+  return [s.cls, s.subclass, s.race, s.subrace].some((r) => r !== null && r.facts === null) ? "Not recorded." : "None.";
+}
+
+/** The records in play as the sources `armorTraining` and `weaponTraining` read. */
+export function trainingSources(s: Pick<Selection, "cls" | "subclass" | "race" | "subrace">): TrainingSources {
+  const of = <F,>(r: { summary: { name: string }; facts: F[] | null } | null) => (r ? { name: r.summary.name, facts: r.facts } : null);
+  return { cls: of(s.cls), subclass: of(s.subclass), race: of(s.race), subrace: of(s.subrace) };
+}
+
+const TRAINING_STEP: Record<TrainingSource["role"], StepId> = { class: "class", subclass: "class", race: "race", subrace: "race" };
+
+/** One tag per distinct record that gives the training. */
+function trainingTags(sources: readonly TrainingSource[]): SourceTag[] {
+  const tags: SourceTag[] = [];
+  for (const g of sources) if (!tags.some((t) => t.text === g.owner)) tags.push({ text: g.owner, step: TRAINING_STEP[g.role] });
+  return tags;
+}
+const trainingFrom = (sources: readonly TrainingSource[]) => sources.map((g) => `${g.owner}, ${g.feature}`).join("; ");
+
+/** The Armour and Weapons boxes: what the class, subclass, race and subrace make the character trained in, each item tagged with where it came from. */
+function trainingEntries(s: Selection, weaponCategories?: WeaponCategories): SheetEntry[] {
+  const src = trainingSources(s);
+  const gap = trainingEmptyText(s);
+  const list = (key: string, label: string, items: string[], itemTags: SourceTag[][], from: string[], itemDim: boolean[], emptyText: string): SheetEntry => {
+    const tags: SourceTag[] = [];
+    for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
+    return { key, label, kind: "text", text: items.length > 0 ? items.join(", ") : NONE, items, itemTags, itemDim, tags, explain: items.length > 0 ? `${label}: ${joinAnd(from)}.` : emptyText };
+  };
+
+  const armor = armorTraining(src, BUILDER_LEVEL);
+  const armorEntry = list(
+    "armor",
+    "Armour",
+    armor.map((a) => ARMOR_NAME[a.armor]),
+    armor.map((a) => trainingTags(a.sources)),
+    armor.map((a) => `${ARMOR_NAME[a.armor]} (${trainingFrom(a.sources)})`),
+    armor.map(() => false),
+    `${gap} Armour you are not trained in can be worn, but it makes your rolls harder.`,
+  );
+
+  const weapons = weaponTraining(src, BUILDER_LEVEL, (id) => weaponCategories?.get(id));
+  const items: string[] = [];
+  const itemTags: SourceTag[][] = [];
+  const from: string[] = [];
+  const dim: boolean[] = [];
+  for (const c of weapons.categories) {
+    items.push(WEAPON_CATEGORY_NAME[c.category]);
+    itemTags.push(trainingTags(c.sources));
+    from.push(`${WEAPON_CATEGORY_NAME[c.category]} (${trainingFrom(c.sources)})`);
+    dim.push(false);
+  }
+  for (const w of weapons.specific) {
+    const covered = w.coveredBy !== null ? ` (already have: ${WEAPON_CATEGORY_NAME[w.coveredBy].toLowerCase()})` : "";
+    items.push(`${w.name}${covered}`);
+    itemTags.push(trainingTags(w.sources));
+    from.push(`${w.name} (${trainingFrom(w.sources)}${w.coveredBy ? `; already included in ${WEAPON_CATEGORY_NAME[w.coveredBy].toLowerCase()}, so it adds nothing new` : ""})`);
+    dim.push(w.coveredBy !== null);
+  }
+  return [armorEntry, list("weapons", "Weapons", items, itemTags, from, dim, `${gap} Weapons you are not trained in can still be used, but without your proficiency bonus.`)];
 }
 
 /** Every language the character knows: those the records give outright, then the player's picks, each tagged with where it came from. */

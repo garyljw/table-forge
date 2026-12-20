@@ -37,6 +37,8 @@ export const VITAL_HINTS: Record<string, string> = {
   hp: "How much damage you can take before you fall unconscious.",
   hitDice: "Dice you can spend during a short rest to heal some hit points.",
   speed: "How many feet you can move on your turn.",
+  armor: "Armour you are trained in. Wearing armour you are not trained in makes you worse at many things.",
+  weapons: "Weapons you are trained in. With these you add your proficiency bonus to your attacks.",
   passivePerception: "How well you notice things without trying: the DM compares it to what is hidden when you are not actively looking.",
 };
 

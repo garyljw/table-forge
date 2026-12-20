@@ -57,6 +57,23 @@ describe("SpeciesFact", () => {
   });
 });
 
+describe("species training facts", () => {
+  it("accepts armour and specific weapon training", () => {
+    expect(SpeciesFact.safeParse({ kind: "armorTraining", armor: "medium", source: src }).success).toBe(true);
+    expect(SpeciesFact.safeParse({ kind: "weaponTrainingSpecific", weaponId: "zz_zorp-axe", name: "Zorp axe", source: src }).success).toBe(true);
+    expect(SpeciesFact.safeParse({ kind: "weaponTrainingSpecific", weaponId: null, name: "Zorp hammer", source: src }).success).toBe(true);
+  });
+  it.each([
+    { kind: "armorTraining", armor: "plate", source: src },
+    { kind: "armorTraining", armor: "light" },
+    { kind: "weaponTrainingSpecific", name: "Zorp axe", source: src },
+    { kind: "weaponTrainingSpecific", weaponId: "", name: "Zorp axe", source: src },
+    { kind: "weaponTrainingSpecific", weaponId: null, name: "", source: src },
+  ])("rejects %j", (fact) => {
+    expect(SpeciesFact.safeParse(fact).success).toBe(false);
+  });
+});
+
 describe("tagline fact", () => {
   const ok = { kind: "tagline", text: "A sturdy fighter who wins by hitting hard." };
   it("is accepted on class and species facts", () => {

@@ -221,6 +221,7 @@ thead th { background: var(--tag-bg); }
 .tool-pick .b-step-title { margin-top: 6px; color: var(--c, inherit); }
 .tool-list { margin: 0; padding-left: 18px; }
 .tool-list .tag { margin-left: 6px; }
+.tool-list .is-covered { opacity: 0.6; }
 .tool-count { margin: 0 0 6px; }
 .tool-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .tool-btn { min-height: 40px; padding: 0 12px; }
