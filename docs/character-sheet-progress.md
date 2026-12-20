@@ -64,6 +64,7 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
 - [ ] 9. Feats.
 - [ ] 10. Personality and description.
 - [ ] Levelling up, levels 1–20, including multiclassing.
+  - Hit points at each new level (owner, 2026-12-20): the player chooses per level to **roll** the class's hit die or take the **fixed average** (die/2 + 1), then adds the Constitution modifier (at least 1 per level). Rolls work like ability scores: rolled in the app, with the dice shown, or a real roll typed in; until the app-wide dice roller exists, the builder rolls. The maths is already in `packages/core/src/builder/vitals.ts` (`hitPoints`, average only so far); each level's roll needs storing, so the HP box can explain it ("Level 2: rolled 7 + 2 Constitution").
 - [ ] User accounts (to be designed).
 - [ ] Saving (piece 3).
 
