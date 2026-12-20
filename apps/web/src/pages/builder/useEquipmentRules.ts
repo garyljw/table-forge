@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import type { ArmorStats, EquipmentWeapon } from "@table-forge/core";
-import { getItemSet, listArmor, listWeapons } from "../../api/rules.js";
+import type { ArmorStats, EquipmentWeapon, ShopItem } from "@table-forge/core";
+import { getItemSet, listArmor, listItems, listWeapons } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { BUILDER_DOCUMENTS } from "../builderLogic.js";
 import type { WeaponCategories } from "../builderSheet.js";
@@ -90,4 +90,29 @@ export function useItemGroups(ids: readonly string[]): { groups: ReadonlyMap<str
     if (state.status === "error") return { groups: NO_GROUPS, failed: new Set(key.split(",")) };
     return { groups: NO_GROUPS, failed: NO_FAILED };
   }, [state, key]);
+}
+
+/** Every item of the item list from the builder's documents (weapons and armour included, under the same ids as their own records). */
+async function loadShopItems(signal: AbortSignal): Promise<ShopItem[]> {
+  const out: ShopItem[] = [];
+  for (const document of BUILDER_DOCUMENTS) {
+    for (let page = 1; ; page++) {
+      const r = await listItems({ document, page, pageSize: PAGE_SIZE }, signal);
+      for (const i of r.items) out.push({ id: i.id, name: i.name, category: i.category, costGp: i.costGp });
+      if (page >= r.totalPages) break;
+    }
+  }
+  return out;
+}
+
+const NO_SHOP: { items: readonly ShopItem[] | null; failed: boolean } = { items: null, failed: false };
+
+/** The item list for the shop: fetched only when `enabled` (gold mode is on), null until it arrives. */
+export function useShopItems(enabled: boolean): { items: readonly ShopItem[] | null; failed: boolean } {
+  const state = useApi((s) => (enabled ? loadShopItems(s) : Promise.resolve(null)), `builder-shop-${enabled}`);
+  return useMemo(() => {
+    if (!enabled) return NO_SHOP;
+    if (state.status === "ok") return { items: state.data, failed: false };
+    return state.status === "error" ? { items: null, failed: true } : NO_SHOP;
+  }, [state, enabled]);
 }

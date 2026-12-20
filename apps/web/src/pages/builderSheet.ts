@@ -8,7 +8,12 @@ import {
   checkPicks,
   choiceBonuses,
   equipmentGroups,
+  goldEquipment,
+  parseBasket,
   parseEquipmentPicks,
+  parseGoldRoll,
+  type BasketLine,
+  type GoldRoll,
   pruneEquipmentOrphans,
   startingEquipment,
   type EquipmentData,
@@ -87,6 +92,11 @@ export interface Selection {
   checked: Record<string, CheckedChoice>;
   /** The player's starting-equipment picks per group id. Picks of groups that no longer exist are gone; invalid picks of existing groups are kept. */
   equipmentPicks: EquipmentPicks;
+  /**
+   * "Gold instead": `on` when the player takes gold in place of the class and background equipment, the roll (the dice, or the typed total) and what is
+   * being bought. All three are kept while `on` is false (the equipment picks are kept too), so switching back and forth loses nothing.
+   */
+  gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
 }
 
 /** The character's level. The builder has no level picker yet, so every sheet is level 1. */
@@ -129,6 +139,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     choicePicks,
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
+    gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
   };
 }
 
@@ -355,10 +366,15 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
 
 /**
  * The character's starting equipment: the choice groups, the picks checked against them, the items and the pouch gold.
- * This is the one place it is worked out; a later "gold instead" choice replaces its result.
+ * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left.
  */
 export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment {
   const sources = choiceSources(s);
+  // Gold instead replaces the whole result (class and background items and pouch gold). A class with no recorded wealth cannot take gold, so it stays on equipment.
+  if (s.gold.on) {
+    const gold = goldEquipment({ sources: { cls: sources.cls, background: sources.background }, level: BUILDER_LEVEL, roll: s.gold.roll, basket: s.gold.basket, items: env.shop.items, itemsFailed: env.shop.failed });
+    if (gold) return gold;
+  }
   return startingEquipment({ cls: sources.cls, background: sources.background }, equipmentDataOf(s, env), s.equipmentPicks, BUILDER_LEVEL);
 }
 

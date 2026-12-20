@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeEquipmentPicks, encodePicks, equipmentGroups, packContentsById, parseEquipmentPicks, parsePicks, type EquipmentPick } from "@table-forge/core";
+import { encodeBasket, encodeEquipmentPicks, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -19,8 +19,9 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { useArmorCategories, useItemGroups, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { useArmorCategories, useItemGroups, useShopItems, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
+import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { itemSetGroupIds, type EquipmentEnv } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
@@ -29,8 +30,8 @@ import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -101,7 +102,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const packs = useMemo(() => packContentsById(options.packs), [options.packs]);
   const groupIds = itemSetGroupIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL), packs);
   const { groups: itemGroups, failed: failedGroups } = useItemGroups(groupIds);
-  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, failed: { weapons: weaponsFailed, groups: failedGroups } }), [weapons, armors, packs, itemGroups, weaponsFailed, failedGroups]);
+  // The item list for the shop is fetched only once gold is taken (and the class has gold to take).
+  const wealth = wealthOf(choiceSources(sel).cls, BUILDER_LEVEL);
+  const goldOn = sel.gold.on && wealth !== null;
+  const shopState = useShopItems(goldOn);
+  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, failed: { weapons: weaponsFailed, groups: failedGroups }, shop: shopState }), [weapons, armors, packs, itemGroups, weaponsFailed, failedGroups, shopState]);
   const equipment = equipmentOf(sel, equipmentEnv);
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
@@ -145,7 +150,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // The weapons and the rest of the equipment data arrive after the sheet is first shown, so their arrival never makes the sheet glow.
   const committedModel = buildSheetModel(sel, weaponCategories, equipmentEnv);
   // Rules data arriving moves the glow baseline without glowing. A load failing changes no value on the sheet, so it does not count.
-  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups]);
+  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups, shopState]);
   const glow = useGlow(committedModel, arrived);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
@@ -200,6 +205,16 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** A change to one equipment group's pick. It commits at once, on a phone too. */
   const setEquipmentPick = (groupId: string, pick: EquipmentPick) => commit((cur) => ({ eq: encodeEquipmentPicks({ ...parseEquipmentPicks(cur.eq), [groupId]: pick }) || undefined }));
   const previewEquipmentPick = (groupId: string, pick: EquipmentPick | null) => setPreview(pick ? { eq: encodeEquipmentPicks({ ...sel.equipmentPicks, [groupId]: pick }) || undefined } : null);
+  /** Taking gold instead of the equipment, or going back. The equipment picks are kept. It commits at once, on a phone too. */
+  const setGoldMode = (on: boolean) => commit({ gm: on ? "1" : undefined });
+  /** The gold roll (dice rolled in the app, or a total typed in). */
+  const setGoldRoll = (roll: GoldRoll) => commit({ gr: encodeGoldRoll(roll) || undefined });
+  /** Buying one more or one fewer of an item, built on the basket stored right now. */
+  const adjustBasket = (itemId: string, delta: number) =>
+    commit((cur) => {
+      const now = parseBasket(cur.gb).find((l) => l.itemId === itemId)?.quantity ?? 0;
+      return { gb: encodeBasket(withQuantity(parseBasket(cur.gb), itemId, now + delta)) || undefined };
+    });
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={(id, next) => setToolPick(step, id, next)} />;
@@ -530,12 +545,19 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               <h2>Choose equipment</h2>
               {!cls || !background ? (
                 <p className="b-hint">Pick your class and background first: they decide what equipment you start with.</p>
-              ) : equipment.groups.length === 0 ? (
+              ) : (
+                <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />
+              )}
+              {cls && background && !goldOn && (equipment.groups.length === 0 ? (
                 <p className="b-hint">Nothing to choose: no starting equipment is recorded for your class and background yet.</p>
               ) : (
                 <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
+              ))}
+              {goldOn && wealth ? (
+                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shopState.items} failed={shopState.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} />
+              ) : (
+                <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
-              <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               {narrow && (
                 <div className="b-foot">
                   <button

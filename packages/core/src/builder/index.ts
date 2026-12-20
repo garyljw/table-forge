@@ -33,3 +33,4 @@ export * from "./training.js";
 export * from "./factKinds.js";
 export * from "./equipment.js";
 export * from "./equipmentStats.js";
+export * from "./gold.js";

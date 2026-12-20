@@ -1,4 +1,4 @@
-import { itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type StartingEquipment } from "@table-forge/core";
+import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type ShopItem, type StartingEquipment } from "@table-forge/core";
 import type { EquipmentItemEntry } from "@table-forge/shared";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
@@ -13,9 +13,11 @@ export interface EquipmentEnv {
   groups: ReadonlyMap<string, readonly { id: string; name: string }[]>;
   /** What could not be loaded: the weapons, and the item-set groups by id. A failed group is never in `groups`. */
   failed: { weapons: boolean; groups: ReadonlySet<string> };
+  /** The item list for the shop ("gold instead"): null until loaded (it is fetched only once gold is taken), and whether loading failed. */
+  shop: { items: readonly ShopItem[] | null; failed: boolean };
 }
 
-export const NO_EQUIPMENT_ENV: EquipmentEnv = { weapons: null, armors: new Map(), packs: new Map(), groups: new Map(), failed: { weapons: false, groups: new Set() } };
+export const NO_EQUIPMENT_ENV: EquipmentEnv = { weapons: null, armors: new Map(), packs: new Map(), groups: new Map(), failed: { weapons: false, groups: new Set() }, shop: { items: null, failed: false } };
 
 /** The ids of the item sets the picked groups name that are not packs: each is a group to load (an arcane focus, a holy symbol). */
 export function itemSetGroupIds(groups: readonly EquipmentGroup[], packs: ReadonlyMap<string, unknown>): string[] {
@@ -51,7 +53,7 @@ export function problemTexts(c: CheckedGroup): string[] {
   });
 }
 
-const ROLE_STEP = { class: "class", background: "background" } as const;
+const ROLE_STEP = { class: "class", background: "background", gold: "equipment" } as const;
 
 /**
  * The sheet's Equipment box and its "still to choose" note. `has` says whether a class and a background are picked, for the empty wording.
@@ -71,16 +73,16 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemDim.push(i.pending);
     itemContents.push(i.pack && i.contents ? i.contents.map(contentText) : null);
     itemStats.push(data ? itemStatLine(i.ref, i.itemId, data) : null);
-    from.push(`${text} (${i.origin.owner}, ${i.origin.feature}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
+    from.push(`${text} (${i.origin.role === "gold" ? i.origin.feature : `${i.origin.owner}, ${i.origin.feature}`}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
   }
   for (const g of eq.gold) {
-    const text = `${g.gp} gp`;
+    const text = formatCopper(g.cp);
     items.push(text);
     itemTags.push([{ text: g.origin.owner, step: ROLE_STEP[g.origin.role] }]);
     itemDim.push(false);
     itemContents.push(null);
     itemStats.push(null);
-    from.push(`${text} (${g.origin.owner}, ${g.origin.feature})`);
+    from.push(`${text} (${g.origin.role === "gold" ? `left over; ${g.origin.feature}` : `${g.origin.owner}, ${g.origin.feature}`})`);
   }
   const tags: SourceTag[] = [];
   for (const t of itemTags.flat()) if (!tags.some((x) => x.text === t.text && x.step === t.step)) tags.push(t);
@@ -99,14 +101,15 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     explain: items.length > 0 ? `Equipment: ${from.join("; ")}.` : none,
   };
   const waiting = eq.groups.filter((c) => !c.complete);
-  const titles = waiting.map(groupTitle);
+  // In gold mode there are no groups; what is left to fix (gold not set, over budget, an item gone) is listed instead.
+  const titles = [...waiting.map(groupTitle), ...eq.problems];
   const pending: SheetEntry = {
     key: "equipmentChoices",
     label: "Equipment to choose",
     kind: "text",
     text: titles.length > 0 ? titles.join("; ") : "—",
     items: titles,
-    itemTags: waiting.map((c) => [{ text: c.group.ownerName, step: ROLE_STEP[c.group.role] }]),
+    itemTags: [...waiting.map((c) => [{ text: c.group.ownerName, step: ROLE_STEP[c.group.role] }]), ...eq.problems.map(() => [{ text: GOLD_ORIGIN_OWNER, step: "equipment" as const }])],
     tags: [],
     explain: titles.length > 0 ? `Still to choose: ${titles.join("; ")}. Pick them in the Equipment step.` : "No equipment choices are waiting.",
   };

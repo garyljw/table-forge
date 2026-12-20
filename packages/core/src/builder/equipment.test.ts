@@ -310,7 +310,7 @@ describe("packs and pouch gold", () => {
   });
   it("gives the background's pouch gold with its source", () => {
     const r = startingEquipment(s, data(), {}, 1);
-    expect(r.gold).toEqual([{ gp: 15, origin: { role: "background", owner: "Zorp-hermit", feature: "Equipment" } }]);
+    expect(r.gold).toEqual([{ gp: 15, cp: 1500, origin: { role: "background", owner: "Zorp-hermit", feature: "Equipment" } }]);
   });
   it("gives no gold when none is recorded", () => {
     expect(startingEquipment({ background: bg([]) }, data(), {}, 1).gold).toEqual([]);

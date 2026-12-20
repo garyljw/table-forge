@@ -2,6 +2,7 @@ import type { BackgroundEquipmentEntry, BackgroundFact, ClassFact, EquipmentItem
 import { encodePicks, parsePicks, type ChoiceSource } from "./choices.js";
 import { TOOLS_BY_CATEGORY } from "./srdLists.js";
 import { type ArmorStats, weaponStatLine } from "./equipmentStats.js";
+import type { Shop, Wealth } from "./gold.js";
 import { joinOr } from "./tools.js";
 import type { ArmorTraining, WeaponCategory, WeaponTrainingResult } from "./training.js";
 
@@ -17,7 +18,8 @@ export type EquipmentRole = "class" | "background";
 
 /** Where an item or a gold amount came from: the class or background, its name, and the fact's own source name. */
 export interface EquipmentOrigin {
-  role: EquipmentRole;
+  /** "gold" is for what the player buys with starting gold (see `gold.ts`). */
+  role: EquipmentRole | "gold";
   owner: string;
   feature: string;
 }
@@ -117,13 +119,16 @@ export function equipmentGroups(sources: EquipmentSources, level: number): Equip
 
 /** The gold the background gives with its equipment (`pouchGold`), with where it came from. */
 export interface PouchGold {
+  /** Whole gold pieces. */
   gp: number;
+  /** The same amount in copper pieces (so silver and copper show properly: 0.1 gp is 10 cp). */
+  cp: number;
   origin: EquipmentOrigin;
 }
 
 export function pouchGold(background: ChoiceSource<BackgroundFact> | null | undefined): PouchGold[] {
   const out: PouchGold[] = [];
-  for (const f of background?.facts ?? []) if (f.kind === "pouchGold") out.push({ gp: f.gp, origin: { role: "background", owner: background!.name, feature: f.source.name } });
+  for (const f of background?.facts ?? []) if (f.kind === "pouchGold") out.push({ gp: f.gp, cp: f.gp * 100, origin: { role: "background", owner: background!.name, feature: f.source.name } });
   return out;
 }
 
@@ -412,6 +417,14 @@ export interface StartingEquipment {
   progress: { picked: number; total: number };
   /** True when there is at least one group, or none at all, and every group is complete. */
   complete: boolean;
+  /** "equipment" for the class and background packages; "gold" when the player took gold instead (`gold.ts`, which fills the fields below). */
+  mode: "equipment" | "gold";
+  /** Gold mode: the basket priced against the gold (null when not in gold mode, or while the item list loads). */
+  shop: Shop | null;
+  /** Gold mode: the class's starting wealth. */
+  wealth: Wealth | null;
+  /** Gold mode: what the player has to fix (gold not set, over budget, an item gone). Empty in equipment mode. */
+  problems: string[];
 }
 
 /** The one place the starting equipment is worked out. */
@@ -445,5 +458,5 @@ export function startingEquipment(sources: EquipmentSources, data: EquipmentData
     }
   }
   const picked = list.filter((c) => c.complete).length;
-  return { groups: list, items, gold: pouchGold(sources.background), progress: { picked, total: list.length }, complete: picked === list.length };
+  return { groups: list, items, gold: pouchGold(sources.background), progress: { picked, total: list.length }, complete: picked === list.length, mode: "equipment", shop: null, wealth: null, problems: [] };
 }
