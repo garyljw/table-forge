@@ -368,12 +368,14 @@ thead th { background: var(--tag-bg); }
 .st-abil { --c: #0b6f69; --c-ink: #fff; }
 .st-bg { --c: #8f1a52; --c-ink: #fff; }
 .st-skills { --c: #3f7a14; --c-ink: #fff; }
+.st-equipment { --c: #7a3fb0; --c-ink: #fff; }
 @media (prefers-color-scheme: dark) {
   .st-class { --c: #8fb0ff; --c-ink: #10162a; }
   .st-race { --c: #ffb070; --c-ink: #2a1503; }
   .st-abil { --c: #5fd8cf; --c-ink: #05211f; }
   .st-bg { --c: #ff8fc4; --c-ink: #2a0a1a; }
   .st-skills { --c: #a7e05a; --c-ink: #122404; }
+  .st-equipment { --c: #d2a8ff; --c-ink: #1a0b33; }
 }
 .stepbar-wrap { margin-bottom: 14px; }
 .stepbar { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
@@ -492,3 +494,16 @@ thead th { background: var(--tag-bg); }
 /* Beginner hover hint for skills and saving throws */
 .hint-tip { position: fixed; z-index: 40; box-sizing: border-box; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: 6px 10px; background: var(--surface); color: inherit; border: 1px solid var(--parchment-border); border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); font-size: 0.9rem; line-height: 1.35; pointer-events: none; }
 .ab-pop-hint { margin: 0 0 6px !important; opacity: 0.8; font-size: 0.92em; }
+
+/* Equipment step and sheet box */
+.eq-fixed { margin: 0 0 6px; }
+.eq-subs { margin: 8px 0 0; padding: 8px 10px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 8%, var(--surface)); border-radius: 0 8px 8px 0; display: grid; gap: 6px; }
+.eq-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.eq-sub select { min-height: 40px; max-width: 100%; font: inherit; }
+.eq-sub select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.eq-gold { margin: 12px 0 0; }
+.equip-list { list-style: none; padding-left: 0; }
+.equip-list li { padding: 2px 0; }
+.pack-toggle { display: inline; padding: 0; margin: 0; font: inherit; color: var(--text); background: none; border: 0; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.pack-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pack-contents { margin: 2px 0 2px; padding-left: 22px; font-size: 0.92rem; }

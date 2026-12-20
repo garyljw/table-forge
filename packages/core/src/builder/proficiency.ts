@@ -2,6 +2,7 @@ import type { AbilityKey, BackgroundFact, ClassFact, SkillKey, SpeciesFact } fro
 import { SkillKey as SkillKeySchema } from "@table-forge/shared";
 import { ABILITY_ORDER } from "./describe.js";
 import { SKILL_ABILITY } from "./backgroundFit.js";
+import { isNonRuleFact } from "./factKinds.js";
 
 /**
  * Proficiency bonus, saving throws and skill totals. Numbers only: showing "+2" or "−1" is the caller's job.
@@ -150,7 +151,7 @@ export function pendingSkillChoices(sources: ProficiencySources, level: number):
   }
   for (const set of sources.classes ?? []) {
     for (const f of set.facts ?? []) {
-      if (f.kind === "tagline" || f.level > level) continue;
+      if (isNonRuleFact(f) || f.level > level) continue;
       if (f.kind === "skillChoice") out.push({ kind: f.expertise ? "expertise" : "skill", from: "class", owner: set.name, feature: f.source.name, count: f.count, options: f.from, includeThievesTools: false });
       else if (f.kind === "expertiseChoice") out.push({ kind: "expertise", from: "class", owner: set.name, feature: f.source.name, count: f.count, options: "any", includeThievesTools: f.includeThievesTools });
     }

@@ -1,0 +1,93 @@
+import { useMemo } from "react";
+import type { EquipmentWeapon } from "@table-forge/core";
+import { getItemSet, listArmor, listWeapons } from "../../api/rules.js";
+import { useApi } from "../../hooks/useApi.js";
+import { BUILDER_DOCUMENTS } from "../builderLogic.js";
+import type { WeaponCategories } from "../builderSheet.js";
+
+const PAGE_SIZE = 100;
+
+/** Every weapon of the builder's documents. Pages are fetched until all are read. */
+async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
+  const out: EquipmentWeapon[] = [];
+  for (const document of BUILDER_DOCUMENTS) {
+    for (let page = 1; ; page++) {
+      const r = await listWeapons({ document, page, pageSize: PAGE_SIZE }, signal);
+      for (const w of r.items) out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind });
+      if (page >= r.totalPages) break;
+    }
+  }
+  return out;
+}
+
+/** Every armour record's category by id, from the builder's documents. */
+async function loadArmor(signal: AbortSignal): Promise<Map<string, "light" | "medium" | "heavy" | "shield">> {
+  const out = new Map<string, "light" | "medium" | "heavy" | "shield">();
+  for (const document of BUILDER_DOCUMENTS) {
+    for (let page = 1; ; page++) {
+      const r = await listArmor({ document, page, pageSize: PAGE_SIZE }, signal);
+      for (const a of r.items) out.set(a.id, a.category);
+      if (page >= r.totalPages) break;
+    }
+  }
+  return out;
+}
+
+interface LoadedGroups {
+  groups: Map<string, readonly { id: string; name: string }[]>;
+  /** Ids of the groups whose request failed. They are never put in `groups` (not even as an empty list). */
+  failed: Set<string>;
+}
+
+/** The items of each item-set group, by group id. A group that cannot be loaded is listed in `failed` and left out of `groups`. */
+async function loadGroups(ids: readonly string[], signal: AbortSignal): Promise<LoadedGroups> {
+  const out: LoadedGroups = { groups: new Map(), failed: new Set() };
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const r = await getItemSet(id, signal);
+        out.groups.set(id, r.data.items.map((i) => ({ id: i.id, name: i.name })));
+      } catch {
+        if (signal.aborted) throw new Error("aborted");
+        out.failed.add(id);
+      }
+    }),
+  );
+  return out;
+}
+
+/** The weapons the viewer can see (null while they load or if loading fails), and whether loading failed. */
+export function useWeapons(): { weapons: readonly EquipmentWeapon[] | null; failed: boolean } {
+  const state = useApi(loadWeapons, "builder-weapons");
+  return useMemo(() => ({ weapons: state.status === "ok" ? state.data : null, failed: state.status === "error" }), [state]);
+}
+
+/** Each weapon's category by id, for the "already have" marks. */
+export function weaponCategoriesOf(weapons: readonly EquipmentWeapon[] | null): WeaponCategories {
+  return new Map((weapons ?? []).map((w) => [w.id, w.category]));
+}
+
+const NO_ARMOR: ReadonlyMap<string, "light" | "medium" | "heavy" | "shield"> = new Map();
+
+/** The armour categories by id, once loaded and only when `enabled` (nothing is fetched until then). */
+export function useArmorCategories(enabled: boolean): ReadonlyMap<string, "light" | "medium" | "heavy" | "shield"> {
+  const state = useApi((s) => (enabled ? loadArmor(s) : Promise.resolve(NO_ARMOR as Map<string, "light" | "medium" | "heavy" | "shield">)), `builder-armor-${enabled}`);
+  return state.status === "ok" ? state.data : NO_ARMOR;
+}
+
+const NO_GROUPS: ReadonlyMap<string, readonly { id: string; name: string }[]> = new Map();
+const NO_FAILED: ReadonlySet<string> = new Set();
+
+/** The items of the given item-set groups (empty while loading) and the ids of the groups that could not be loaded. Nothing is fetched for an empty list. */
+export function useItemGroups(ids: readonly string[]): { groups: ReadonlyMap<string, readonly { id: string; name: string }[]>; failed: ReadonlySet<string> } {
+  const key = [...ids].sort().join(",");
+  const state = useApi((s): Promise<LoadedGroups> => (key === "" ? Promise.resolve({ groups: new Map(), failed: new Set() }) : loadGroups(key.split(","), s)), `builder-groups-${key}`);
+  return useMemo(() => {
+    // Nothing to load: the same empty values every time (so "data arrived" never fires for an empty list).
+    if (key === "") return { groups: NO_GROUPS, failed: NO_FAILED };
+    if (state.status === "ok") return { groups: state.data.groups, failed: state.data.failed };
+    // The whole request failing (it should not: each group is caught) counts every group as failed.
+    if (state.status === "error") return { groups: NO_GROUPS, failed: new Set(key.split(",")) };
+    return { groups: NO_GROUPS, failed: NO_FAILED };
+  }, [state, key]);
+}

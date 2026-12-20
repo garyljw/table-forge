@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodePicks, parsePicks } from "@table-forge/core";
+import { encodeEquipmentPicks, encodePicks, equipmentGroups, packContentsById, parseEquipmentPicks, parsePicks, type EquipmentPick } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -19,16 +19,18 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { useWeaponCategories } from "./builder/useWeaponCategories.js";
-import { buildSheetModel, deriveSelection, describeChange, diffSheets, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
+import { useArmorCategories, useItemGroups, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { EquipmentPicks } from "./builder/EquipmentPicks.js";
+import { itemSetGroupIds, type EquipmentEnv } from "./builderEquipment.js";
+import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`. */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -63,6 +65,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const raceBtnRef = useRef<HTMLButtonElement>(null);
   const abilitiesBtnRef = useRef<HTMLButtonElement>(null);
   const skillsBtnRef = useRef<HTMLButtonElement>(null);
+  const equipmentBtnRef = useRef<HTMLButtonElement>(null);
   const focusPanel = useRef(false);
   const panelId = useId();
   const abilitiesId = useId();
@@ -91,6 +94,16 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return k !== undefined && subclassAtLevel1(k) && subclassesOf(options, id).length > 0;
   };
   const subclassPending = clsSubs.length > 0 && subclass === null;
+  // The rules data the equipment step reads: the weapons (also for the "already have" marks on the sheet), armour categories, packs and item-set groups.
+  const { weapons, failed: weaponsFailed } = useWeapons();
+  const weaponCategories = useMemo(() => weaponCategoriesOf(weapons), [weapons]);
+  const armors = useArmorCategories(cls !== null);
+  const packs = useMemo(() => packContentsById(options.packs), [options.packs]);
+  const groupIds = itemSetGroupIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL), packs);
+  const { groups: itemGroups, failed: failedGroups } = useItemGroups(groupIds);
+  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, failed: { weapons: weaponsFailed, groups: failedGroups } }), [weapons, armors, packs, itemGroups, weaponsFailed, failedGroups]);
+  const equipment = equipmentOf(sel, equipmentEnv);
+  const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
     className: cls?.summary.name ?? null,
     subclassName: subclass?.summary.name ?? null,
@@ -104,6 +117,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     picks,
     toolsDone: toolChoicesDone(choices, checked),
     skills: skillsProgress(choices, checked),
+    equipment: { ...equipment.progress, complete: equipment.complete },
   };
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
@@ -128,14 +142,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const trayOpener = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const get = (k: string) => params.get(k);
-  // Which weapons are simple or martial, for the "already have" marks. Not needed for anything else, so the sheet works without it.
-  const weaponCategories = useWeaponCategories();
-  const committedModel = buildSheetModel(sel, weaponCategories);
-  const glow = useGlow(committedModel, weaponCategories);
+  // The weapons and the rest of the equipment data arrive after the sheet is first shown, so their arrival never makes the sheet glow.
+  const committedModel = buildSheetModel(sel, weaponCategories, equipmentEnv);
+  // Rules data arriving moves the glow baseline without glowing. A load failing changes no value on the sheet, so it does not count.
+  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups]);
+  const glow = useGlow(committedModel, arrived);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
-  const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories) : null;
-  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch)), weaponCategories) : null;
+  const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
+  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch)), weaponCategories, equipmentEnv) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
   useEffect(() => {
     if (tray) trayRef.current?.focus();
@@ -157,6 +172,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   useEffect(() => {
     if (storedPicks !== cleanPicks) update({ pk: cleanPicks === "" ? undefined : cleanPicks });
   }, [storedPicks, cleanPicks, update]);
+  // The same for equipment picks of groups that are gone (the class or background changed).
+  const storedEq = params.get("eq") ?? "";
+  const cleanEq = encodeEquipmentPicks(sel.equipmentPicks);
+  useEffect(() => {
+    if (storedEq !== cleanEq) update({ eq: cleanEq === "" ? undefined : cleanEq });
+  }, [storedEq, cleanEq, update]);
   /** The new `pk` text with one choice's picks replaced, built on the picks stored right now. */
   const withPicks = (cur: DraftValues, choiceId: string, next: string[]): ParamPatch => ({ pk: encodePicks({ ...parsePicks(cur.pk), [choiceId]: next }) || undefined });
   /** True when committing `patch` would leave this step with a tool pick still to make. */
@@ -176,6 +197,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** A change to one skill, expertise or language choice. On a phone it commits at once (as the ability +/- buttons do). */
   const setSkillPick = (choiceId: string, next: string[]) => commit((cur) => withPicks(cur, choiceId, next));
   const previewSkillPick = (choiceId: string, next: string[] | null) => setPreview(next ? { pk: encodePicks({ ...choicePicks, [choiceId]: next }) || undefined } : null);
+  /** A change to one equipment group's pick. It commits at once, on a phone too. */
+  const setEquipmentPick = (groupId: string, pick: EquipmentPick) => commit((cur) => ({ eq: encodeEquipmentPicks({ ...parseEquipmentPicks(cur.eq), [groupId]: pick }) || undefined }));
+  const previewEquipmentPick = (groupId: string, pick: EquipmentPick | null) => setPreview(pick ? { eq: encodeEquipmentPicks({ ...sel.equipmentPicks, [groupId]: pick }) || undefined } : null);
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={(id, next) => setToolPick(step, id, next)} />;
@@ -232,7 +256,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     startAgainRef.current?.focus();
   };
 
-  const btnFor = (id: StepId) => (id === "class" ? classBtnRef : id === "race" ? raceBtnRef : id === "background" ? backgroundBtnRef : id === "skills" ? skillsBtnRef : abilitiesBtnRef);
+  const btnFor = (id: StepId) => (id === "class" ? classBtnRef : id === "race" ? raceBtnRef : id === "background" ? backgroundBtnRef : id === "skills" ? skillsBtnRef : id === "equipment" ? equipmentBtnRef : abilitiesBtnRef);
   /** Opens a step (or closes it when it is already open). On a phone, opening shows the choices. */
   const toggle = (id: StepId) => {
     setOpenId(openId === id ? null : id);
@@ -315,7 +339,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       open,
       controls: panelRendered ? (st.id === "abilities" ? abilitiesId : panelId) : undefined,
       buttonRef: btnFor(st.id),
-      value: st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : st.id === "skills" ? summaries.skills : summaries.abilities,
+      value: st.id === "class" ? classSummary : st.id === "race" ? raceSummary : st.id === "background" ? (background?.summary.name ?? null) : st.id === "skills" ? summaries.skills : st.id === "equipment" ? summaries.equipment : summaries.abilities,
       extra: st.id === "class" ? rulesLinks("classes", [cls, subclass]) : st.id === "race" ? rulesLinks("races", [race, subrace]) : st.id === "background" ? rulesLinks("backgrounds", [background]) : null,
     };
   });
@@ -384,7 +408,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 </label>
                 {stepBoxes.map((b, i) =>
                   narrow ? (
-                    b.id === "abilities" || b.id === "skills" ? null : (
+                    b.id === "abilities" || b.id === "skills" || b.id === "equipment" ? null : (
                       <PickBox key={b.id} label={b.label} stepClass={STEP_CLASS[b.id]} value={b.value} open={b.open} controls={b.controls} onToggle={() => toggle(b.id)} buttonRef={b.buttonRef} extra={b.extra} />
                     )
                   ) : (
@@ -485,6 +509,33 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <p className="b-hint">Skills and languages you already have are marked as taken.</p>
               )}
               <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
+              {narrow && (
+                <div className="b-foot">
+                  <button
+                    type="button"
+                    className="b-btn b-next"
+                    onClick={() => {
+                      setOpenId(null);
+                      setPhoneView("sheet");
+                    }}
+                  >
+                    Done {"\u2014"} back to the sheet
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+          {showChoose && openId === "equipment" && (
+            <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("equipment")} aria-label="Choose equipment">
+              <h2>Choose equipment</h2>
+              {!cls || !background ? (
+                <p className="b-hint">Pick your class and background first: they decide what equipment you start with.</p>
+              ) : equipment.groups.length === 0 ? (
+                <p className="b-hint">Nothing to choose: no starting equipment is recorded for your class and background yet.</p>
+              ) : (
+                <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
+              )}
+              <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               {narrow && (
                 <div className="b-foot">
                   <button

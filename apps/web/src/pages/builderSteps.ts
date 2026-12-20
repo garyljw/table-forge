@@ -1,8 +1,8 @@
 import { pointBuyLeft, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
 
-/** The five guided steps, in the order suggested to a beginner. The character's name is not a step. */
-export type StepId = "class" | "race" | "abilities" | "background" | "skills";
+/** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
+export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
 
 export const STEPS: readonly { id: StepId; label: string }[] = [
   { id: "class", label: "Class" },
@@ -10,6 +10,7 @@ export const STEPS: readonly { id: StepId; label: string }[] = [
   { id: "abilities", label: "Ability scores" },
   { id: "background", label: "Background" },
   { id: "skills", label: "Skills and languages" },
+  { id: "equipment", label: "Equipment" },
 ];
 
 export interface StepInputs {
@@ -31,6 +32,8 @@ export interface StepInputs {
   toolsDone: ToolsDone;
   /** How many of the skill, expertise and language picks (step 5) are made, and whether every one is complete. */
   skills: { picked: number; total: number; complete: boolean };
+  /** How many of the starting-equipment choice groups are complete, and whether every one is (the groups come from the class and the background). */
+  equipment: { picked: number; total: number; complete: boolean };
 }
 
 export type ToolsDone = Record<"class" | "race" | "background", boolean>;
@@ -60,7 +63,7 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. */
+/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. Equipment: class and background are picked and every starting-equipment group has a valid option with all its picks made. */
 export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return {
     class: i.className !== null && !i.subclassPending && i.toolsDone.class,
@@ -68,6 +71,7 @@ export function stepsDone(i: StepInputs): Record<StepId, boolean> {
     abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
     background: i.backgroundName !== null && i.toolsDone.background,
     skills: i.className !== null && i.raceName !== null && i.backgroundName !== null && !i.subclassPending && !i.subracePending && i.skills.complete,
+    equipment: i.className !== null && i.backgroundName !== null && i.equipment.complete,
   };
 }
 
@@ -101,6 +105,12 @@ export function stepSummary(id: StepId, i: StepInputs, done: boolean): string {
       if (done) return total === 0 ? "Nothing to pick" : "All picked";
       if (i.className === null || i.raceName === null || i.backgroundName === null) return total === 0 ? "After class, race, background" : `${picked} of ${total} picked`;
       return `${picked} of ${total} picked`;
+    }
+    case "equipment": {
+      const { picked, total } = i.equipment;
+      if (i.className === null || i.backgroundName === null) return "After class and background";
+      if (done) return total === 0 ? "Nothing to pick" : "All chosen";
+      return `${picked} of ${total} chosen`;
     }
     case "abilities": {
       if (done) return "Scores set";

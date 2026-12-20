@@ -2,6 +2,7 @@ import { SkillKey as SkillKeySchema, type BackgroundFact, type ClassFact, type S
 import type { SkillKey } from "@table-forge/shared";
 import { LANGUAGES, TOOLS_BY_CATEGORY } from "./srdLists.js";
 import type { GrantFrom, PickedSkillGrant } from "./proficiency.js";
+import { isNonRuleFact } from "./factKinds.js";
 
 /**
  * One model for every pick the builder asks for (tools, skills, expertise, languages), built only from recorded facts.
@@ -66,7 +67,7 @@ export function builderChoices(sources: ChoiceSources, level: number): BuilderCh
   for (const [ownerRole, src] of roles) {
     if (!src) continue;
     (src.facts ?? []).forEach((f, index) => {
-      if (f.kind === "tagline" || f.kind === "goodFor" || f.kind === "startingEquipment" || f.kind === "startingWealth" || f.kind === "pouchGold") return;
+      if (isNonRuleFact(f)) return;
       if ("level" in f && typeof f.level === "number" && f.level > level) return;
       const base = { id: `${src.id}#${index}`, ownerName: src.name, ownerRole, sourceName: f.source.name };
       const own = STEP_OF_ROLE[ownerRole];
