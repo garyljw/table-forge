@@ -3648,6 +3648,10 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   const gear = { kind: "startingEquipment", options: [{ entries: [item("Zorp leather", "armor", "zz_zorp-leather"), item("Zorp plate", "armor", "zz_zorp-plate"), item("Zorp buckler", "armor", "zz_zorp-buckler")] }], level: 1, source: src("Equipment") };
   const AC = {
     ...OPTIONS,
+    species: [
+      ...(OPTIONS.species as { summary: { id: string }; facts: unknown[] }[]).map((x) => (x.summary.id === "zz_skyfolk" ? { ...x, facts: [...x.facts, { kind: "speed", feet: 30, source: src("Speed") }] } : x)),
+      { summary: sp("zz_ironfolk", "Ironfolk"), facts: [{ kind: "speed", feet: 25, source: src("Speed") }, { kind: "heavyArmorNoSpeedPenalty", source: src("Zorp Stride") }] },
+    ],
     classes: [
       ...OPTIONS.classes,
       {
@@ -3697,7 +3701,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     expect(screen.getByText(/Zorp-guardian picks a Fighting Style at level 1/)).toBeTruthy();
     expect(boxOf("Fighting Style").textContent).toContain("Not picked yet");
     fireEvent.click(radio("Zz Guarding"));
-    expect(stored().fs).toBe("Zz Guarding");
+    expect(stored().fs).toBe("zz_guardian:Zz%20Guarding");
     expect(isDone("Class")).toBe(true);
     expect(boxOf("Fighting Style").querySelector(".sheet-value")!.textContent).toBe("Zz Guarding");
     expect(boxOf("Fighting Style").querySelector(".tag")!.textContent).toBe("Zorp-guardian");
@@ -3711,11 +3715,22 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   });
 
   it("offers no Fighting Style before the level the class gains it, and a stored one is ignored", async () => {
-    renderAt("/builder?class=zz_scout&race=zz_skyfolk&background=zz_hermit&fs=Zz%20Guarding");
+    renderAt("/builder?class=zz_scout&race=zz_skyfolk&background=zz_hermit&fs=zz_scout:Zz%2520Guarding");
     await screen.findByLabelText("Character name");
     expect(screen.queryByRole("radiogroup", { name: "Fighting Style" })).toBeNull();
     expect(sheet().queryByRole("region", { name: "Fighting Style" })).toBeNull();
     expect(isDone("Class")).toBe(true);
+  });
+
+  it("ignores a style picked for another class, and the old bare-name form", async () => {
+    renderAt(`${BASE}&fs=zz_scout:Zz%2520Guarding`);
+    await screen.findByLabelText("Character name");
+    expect(isDone("Class")).toBe(false);
+    cleanup();
+    localStorage.clear();
+    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    await screen.findByLabelText("Character name");
+    expect(isDone("Class")).toBe(false);
   });
 
   it("ignores a stored style the class does not offer", async () => {
@@ -3726,7 +3741,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   });
 
   it("clears the style when the class changes, and 'Start again' clears every new key", async () => {
-    renderAt(`${BASE}&fs=Zz%20Guarding&wa=none&ws=0`);
+    renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding&wa=none&ws=0`);
     await screen.findByLabelText("Character name");
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
@@ -3736,7 +3751,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   });
 
   it("shows Armour Class from the best choice that gives no warning, with a note that it was chosen for the player", async () => {
-    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding`);
     const panel = await openEquipment();
     // Scores are all 8 (modifier -1). Leather 11 - 1 + shield 2 + Defense 1 = 13; the heavy plate is untrained.
     await waitFor(() => expect(acValue()).toContain("13"));
@@ -3747,7 +3762,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   });
 
   it("changing the armour changes the Armour Class and stores the pick", async () => {
-    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding`);
     const panel = await openEquipment();
     await waitFor(() => expect(acValue()).toContain("13"));
     fireEvent.change(panel.getByLabelText("Armour"), { target: { value: "none" } });
@@ -3760,12 +3775,12 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
   });
 
   it("warns, never blocks, about armour the character is not trained in", async () => {
-    renderAt(`${BASE}&wa=zz_zorp-plate&fs=Zz%20Guarding`);
+    renderAt(`${BASE}&wa=zz_zorp-plate&fs=zz_guardian:Zz%2520Guarding`);
     const panel = await openEquipment();
     await waitFor(() => expect(acValue()).toContain("21"));
     const warnings = [...boxOf("Armour Class").querySelectorAll(".ac-warn")].map((l) => l.textContent);
     expect(warnings.join("|")).toContain("Not trained in heavy armour: disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting.");
-    expect(warnings.join("|")).toContain("Speed −10 ft (needs Strength 15).");
+    expect(warnings.join("|")).toContain("Too heavy: needs Strength 15, speed −10 ft.");
     expect([...boxOf("Armour Class").querySelectorAll(".ac-note")].map((l) => l.textContent)).toContain("Disadvantage on Stealth checks.");
     // The same warnings are on the panel in the Equipment step.
     expect(panel.getByText(/Not trained in heavy armour/)).toBeTruthy();
@@ -3773,8 +3788,33 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     expect(panel.queryByText(/Chosen for you/)).toBeNull();
   });
 
+  it("lowers the Speed box by 10 ft when worn armour needs more Strength, and explains it", async () => {
+    renderAt(`${BASE}&wa=zz_zorp-plate&fs=zz_guardian:Zz%2520Guarding`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(boxOf("Speed").textContent).toContain("20 ft"));
+    expect(boxOf("Speed").textContent).not.toContain("30 ft");
+    fireEvent.click(within(boxOf("Speed")).getByRole("button", { name: /Where speed comes from/i }));
+    expect(document.querySelector(".explain-pop")!.textContent).toContain("Speed 20 ft: 30 ft (Skyfolk) − 10 ft (Zorp plate needs Strength 15).");
+  });
+
+  it("keeps the Speed unchanged, with a note instead of a warning, when a species fact says heavy armour never slows it", async () => {
+    renderAt(`/builder?class=zz_guardian&race=zz_ironfolk&background=zz_hermit&wa=zz_zorp-plate&fs=zz_guardian:Zz%2520Guarding`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(acValue()).toContain("21"));
+    expect(boxOf("Speed").textContent).toContain("25 ft");
+    expect([...boxOf("Armour Class").querySelectorAll(".ac-warn")].map((l) => l.textContent).join("|")).not.toContain("Too heavy");
+    expect([...boxOf("Armour Class").querySelectorAll(".ac-note")].map((l) => l.textContent)).toContain("Needs Strength 15, but your speed isn't reduced.");
+  });
+
+  it("leaves the Speed box alone when the armour is not too heavy", async () => {
+    renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(acValue()).toContain("13"));
+    expect(boxOf("Speed").textContent).toContain("30 ft");
+  });
+
   it("explains the sum in 'Where from?' with a tag for each source", async () => {
-    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding`);
     await screen.findByLabelText("Character name");
     await waitFor(() => expect(acValue()).toContain("13"));
     const tags = [...boxOf("Armour Class").querySelectorAll(".tag")].map((t) => t.textContent);
@@ -3803,7 +3843,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     expect(tray.getByText(/Fighting Style: — → Zz Guarding/)).toBeTruthy();
     expect(stored().fs).toBeUndefined();
     fireEvent.click(tray.getByRole("button", { name: "Choose Zz Guarding" }));
-    expect(stored().fs).toBe("Zz Guarding");
+    expect(stored().fs).toBe("zz_guardian:Zz%20Guarding");
     fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     await waitFor(() => expect(acValue()).toContain("13"));
   });

@@ -59,6 +59,13 @@ describe("SpeciesFact", () => {
     expect(SpeciesFact.safeParse({ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }).success).toBe(true);
     expect(SpeciesFact.safeParse({ kind: "abilityScoreChoice", count: 2, amount: 1, excludes: ["charisma"], source: src }).success).toBe(true);
   });
+  it("accepts heavyArmorNoSpeedPenalty, at most once per species record", () => {
+    const fact = { kind: "heavyArmorNoSpeedPenalty", source: src };
+    expect(SpeciesFact.safeParse(fact).success).toBe(true);
+    const rf = (facts: unknown[]) => RecordFacts.safeParse({ table: "species", recordId: "zz_folk", documentKey: "zz-doc", facts });
+    expect(rf([fact]).success).toBe(true);
+    expect(rf([fact, fact]).success).toBe(false);
+  });
   it.each([
     { kind: "abilityScoreIncrease", ability: "strength", amount: 3, source: src },
     { kind: "abilityScoreIncrease", ability: "strength", amount: 0, source: src },

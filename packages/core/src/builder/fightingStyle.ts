@@ -28,6 +28,23 @@ export function fightingStyleChoice(cls: FactSet<ClassFact> | null | undefined, 
   return null;
 }
 
+/** The draft value for a Fighting Style pick: `<classId>:<name>`, each part percent-encoded, so the pick only means something for the class it was made for. */
+export function encodeFightingStylePick(classId: string, name: string): string {
+  return `${encodeURIComponent(classId)}:${encodeURIComponent(name)}`;
+}
+
+/** The style name in a draft value, or null when it is empty, malformed or was picked for a different class. (The old bare-name form is not read.) */
+export function parseFightingStylePick(raw: string | null | undefined, classId: string | null | undefined): string | null {
+  if (!raw || !classId) return null;
+  const at = raw.indexOf(":");
+  if (at <= 0) return null;
+  try {
+    return decodeURIComponent(raw.slice(0, at)) === classId ? decodeURIComponent(raw.slice(at + 1)) || null : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The offered style the pick names, or null (no pick, or a name that is not offered: a stale draft). */
 export function pickedFightingStyle(choice: FightingStyleChoice | null, pickedName: string | null | undefined): FightingStyleOption | null {
   if (!choice || !pickedName) return null;

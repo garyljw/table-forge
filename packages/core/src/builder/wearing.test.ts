@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AbilityKey, ClassFact } from "@table-forge/shared";
-import { encodeWearing, fightingStyleChoice, FIGHTING_STYLE_TEXT, parseWearing, pickedFightingStyle, resolveWearing, wearablesOf, type ArmorClassInput, type ArmorStats, type WornPiece } from "./index.js";
+import { encodeWearing, fightingStyleChoice, FIGHTING_STYLE_TEXT, parseWearing, encodeFightingStylePick, parseFightingStylePick, pickedFightingStyle, resolveWearing, wearablesOf, type ArmorClassInput, type ArmorStats, type WornPiece } from "./index.js";
 
 const src = (name = "Feature") => ({ featureId: null, name });
 const MODS: Record<AbilityKey, number> = { strength: 3, dexterity: 2, constitution: 3, intelligence: 0, wisdom: 0, charisma: 0 };
@@ -164,5 +164,19 @@ describe("fighting style", () => {
   it("Defense raises the default Armour Class only while armour is worn", () => {
     const fs = { name: "Zz Guarding", effect: "defense" as const, owner: "Zzfighter" };
     expect(resolveWearing(NONE, owned("zz_scale"), base({ fightingStyle: fs })).result.total).toBe(17);
+  });
+});
+
+describe("Fighting Style draft value", () => {
+  it("round-trips for the class it was picked for, percent-encoding both parts", () => {
+    expect(encodeFightingStylePick("zz_guardian", "Zz Guarding")).toBe("zz_guardian:Zz%20Guarding");
+    expect(parseFightingStylePick(encodeFightingStylePick("zz_guardian", "Zz Guarding"), "zz_guardian")).toBe("Zz Guarding");
+    expect(parseFightingStylePick(encodeFightingStylePick("zz:odd", "Zz: Odd"), "zz:odd")).toBe("Zz: Odd");
+  });
+  it("is ignored for another class, a bare name, or anything malformed", () => {
+    const raw = encodeFightingStylePick("zz_guardian", "Zz Guarding");
+    expect(parseFightingStylePick(raw, "zz_scout")).toBeNull();
+    expect(parseFightingStylePick(raw, null)).toBeNull();
+    for (const bad of [null, undefined, "", "Zz Guarding", ":Zz", "zz_guardian:", "zz_guardian:%E0%A4%A"]) expect(parseFightingStylePick(bad, "zz_guardian")).toBeNull();
   });
 });

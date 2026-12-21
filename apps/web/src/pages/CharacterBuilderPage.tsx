@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -31,7 +31,7 @@ import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style's name; `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`). */
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`). */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
@@ -265,7 +265,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   });
   // Re-choosing what is already picked must not clear its sub-pick (subclass, subrace, free-choice picks).
   const classPatch = (c: Card): ParamPatch => (c.primary === cls?.summary.id ? { class: c.primary } : { class: c.primary, subclass: undefined, fs: undefined });
-  const stylePatch = (c: Card): ParamPatch => ({ fs: c.secondary ?? undefined });
+  const stylePatch = (c: Card): ParamPatch => ({ fs: c.secondary ? encodeFightingStylePick(c.primary, c.secondary) : undefined });
   const subclassPatch = (c: Card): ParamPatch => ({
     subclass: c.secondary ?? undefined,
   });

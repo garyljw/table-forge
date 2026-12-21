@@ -7,8 +7,8 @@ export function AcMessages({ messages }: { messages: NonNullable<SheetEntry["mes
   if (messages.length === 0) return null;
   return (
     <ul className="ac-messages">
-      {messages.map((m, i) => (
-        <li key={i} className={m.kind === "warning" ? "ac-warn" : "ac-note"}>
+      {messages.map((m) => (
+        <li key={`${m.code}:${m.text}`} className={m.kind === "warning" ? "ac-warn" : "ac-note"}>
           {m.kind === "warning" && <span aria-hidden="true">⚠ </span>}
           {m.kind === "warning" && <span className="sr-only">Warning: </span>}
           {m.text}

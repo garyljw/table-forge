@@ -137,6 +137,8 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return SIZE_NAMES[fact.size];
     case "darkvision":
       return `Darkvision ${fact.feet} ft`;
+    case "heavyArmorNoSpeedPenalty":
+      return "Speed is not reduced by heavy armour";
     case "hitPointsPerLevel":
       return `Hit point maximum +${fact.amount} per level`;
     case "tagline":

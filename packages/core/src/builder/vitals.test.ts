@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassFact, SpeciesFact } from "@table-forge/shared";
-import { hitDieSides, hitPointBonuses, hitPoints, passivePerception, skillTotals, speciesTraits, type Modifiers } from "./index.js";
+import { hitDieSides, hitPointBonuses, hitPoints, heavyArmorNoSpeedPenalty, passivePerception, skillTotals, speciesTraits, type Modifiers } from "./index.js";
 
 const s = (name: string) => ({ featureId: null, name });
 const set = <F>(name: string, facts: F[] | null) => ({ name, facts });
@@ -105,5 +105,19 @@ describe("passivePerception", () => {
   it("is null before the skills are worked out", () => {
     expect(passivePerception(null)).toBeNull();
     expect(passivePerception([])).toBeNull();
+  });
+});
+
+describe("heavyArmorNoSpeedPenalty", () => {
+  const fact: SpeciesFact = { kind: "heavyArmorNoSpeedPenalty", source: s("Zorp Stride") };
+  it("is found on the race, and a subrace inherits it", () => {
+    expect(heavyArmorNoSpeedPenalty(set("Zzfolk", [fact]), null)).toEqual({ sourceName: "Zzfolk" });
+    expect(heavyArmorNoSpeedPenalty(set("Zzfolk", [fact]), set("Kin", []))).toEqual({ sourceName: "Zzfolk" });
+    expect(heavyArmorNoSpeedPenalty(null, set("Kin", [fact]))).toEqual({ sourceName: "Kin" });
+  });
+  it("is null without the fact, or without records", () => {
+    expect(heavyArmorNoSpeedPenalty(set("Zzfolk", [{ kind: "speed", feet: 30, source: s("Speed") }]), null)).toBeNull();
+    expect(heavyArmorNoSpeedPenalty(set("Zzfolk", null), undefined)).toBeNull();
+    expect(heavyArmorNoSpeedPenalty(null, null)).toBeNull();
   });
 });

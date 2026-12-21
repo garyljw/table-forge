@@ -38,6 +38,8 @@ export interface ArmorClassInput {
   subclass?: FactSet<ClassFact> | null;
   level: number;
   fightingStyle: FightingStylePick | null;
+  /** True when a recorded species fact (`heavyArmorNoSpeedPenalty`) says heavy armour never slows the character: the Strength shortfall is then a note, not a warning. */
+  noSpeedPenalty?: boolean;
 }
 
 /** One part of the total: "Chain mail 16", "Shield 2", "Dexterity 2". `from` and `owner` say where it came from, for the sheet's tags. */
@@ -67,9 +69,23 @@ export interface ArmorClassResult {
   parts: AcPart[];
   /** Worn armour gives no name here (null); with none worn it is "No armour" or the name of the feature that gives the best formula ("Unarmored Defense"). */
   basis: string | null;
+  /** The speed lost to worn armour that needs more Strength than the character has, or null (nothing worn that is too heavy, Strength unknown, or the penalty is waived by a species fact). */
+  speedPenalty: SpeedPenalty | null;
   /** Warnings first, then notes. */
   messages: AcMessage[];
 }
+
+/** Worn armour that needs more Strength than the character has: speed drops by `feet`. */
+export interface SpeedPenalty {
+  feet: number;
+  /** The Strength score the armour needs. */
+  needs: number;
+  /** The armour's name. */
+  armor: string;
+}
+
+/** Speed lost to armour that needs more Strength than the character has (2014 rules). */
+export const HEAVY_ARMOR_SPEED_PENALTY = 10;
 
 const SHIELD_NAME = "shields";
 const UNTRAINED_EFFECT = "disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting";
@@ -162,6 +178,7 @@ export function armorClass(input: ArmorClassInput): ArmorClassResult {
   const warn = (code: AcMessageCode, text: string) => void (warnings.some((m) => m.text === text) || warnings.push({ kind: "warning", code, text }));
   const note = (code: AcMessageCode, text: string) => void (notes.some((m) => m.text === text) || notes.push({ kind: "note", code, text }));
 
+  let speedPenalty: SpeedPenalty | null = null;
   const trained = (a: "light" | "medium" | "heavy" | "shields") => input.training.some((t) => t.armor === a);
   const rules = restrictions(input);
 
@@ -170,7 +187,13 @@ export function armorClass(input: ArmorClassInput): ArmorClassResult {
     if (!s) note("unrecorded", `${armor.name}: its Armour Class is not recorded.`);
     else {
       if (s.category !== "shield" && !trained(s.category)) warn("untrained", `Not trained in ${s.category} armour: ${UNTRAINED_EFFECT}.`);
-      if (s.strengthRequired && input.strength !== null && input.strength < s.strengthRequired) warn("strength", `Speed −10 ft (needs Strength ${s.strengthRequired}).`);
+      if (s.strengthRequired && input.strength !== null && input.strength < s.strengthRequired) {
+        if (input.noSpeedPenalty) note("strength", `Needs Strength ${s.strengthRequired}, but your speed isn't reduced.`);
+        else {
+          warn("strength", `Too heavy: needs Strength ${s.strengthRequired}, speed −${HEAVY_ARMOR_SPEED_PENALTY} ft.`);
+          speedPenalty = { feet: HEAVY_ARMOR_SPEED_PENALTY, needs: s.strengthRequired, armor: armor.name };
+        }
+      }
       if (s.stealthDisadvantage) note("stealth", "Disadvantage on Stealth checks.");
     }
     for (const r of rules) if (r.forbiddenArmorIds.includes(armor.id)) warn("restrictedArmor", `${r.owner}s won't wear metal armour (${armor.name} is metal).`);
@@ -197,7 +220,7 @@ export function armorClass(input: ArmorClassInput): ArmorClassResult {
     }
   }
 
-  return { total: c.total, missing: c.missing, parts: c.parts, basis: c.basis, messages: [...warnings, ...notes] };
+  return { total: c.total, missing: c.missing, parts: c.parts, basis: c.basis, speedPenalty, messages: [...warnings, ...notes] };
 }
 
 /** "Chain mail 16 + Shield 2 + Defense 1" from the parts (a negative part reads "− 1"). */

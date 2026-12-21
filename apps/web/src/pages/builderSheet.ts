@@ -1,5 +1,8 @@
 import {
   ABILITY_ORDER,
+  heavyArmorNoSpeedPenalty,
+  parseFightingStylePick,
+  type SpeedPenalty,
   abilityName,
   armorTraining,
   backgroundSheetLines,
@@ -155,7 +158,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
     // A stored style that the class does not offer (the class changed, or the draft was edited) is ignored.
-    fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), get("fs"))?.name ?? null,
+    fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), parseFightingStylePick(get("fs"), cls?.summary.id))?.name ?? null,
     wearing: parseWearing(get("wa"), get("ws")),
   };
 }
@@ -209,7 +212,7 @@ export interface SheetEntry {
   /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
   itemStats?: (string | null)[];
   /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
-  messages?: { kind: "warning" | "note"; text: string }[];
+  messages?: { kind: "warning" | "note"; code: string; text: string }[];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -356,15 +359,16 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     );
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
-  for (const e of vitalEntries(s, m)) add(e);
+  const equipment = equipmentOf(s, equipmentEnv);
+  const wearing = wearingOf(s, equipmentEnv, m, equipment).wearing;
+  for (const e of vitalEntries(s, m, wearing.result.speedPenalty)) add(e);
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
-  const equipment = equipmentOf(s, equipmentEnv);
   for (const e of equipmentEntries(equipment, { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
-  add(armorClassEntry(wearingOf(s, equipmentEnv, m, equipment).wearing));
+  add(armorClassEntry(wearing));
   return m;
 }
 
@@ -425,6 +429,7 @@ export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, eq
     subclass: asSet(s.subclass),
     level: BUILDER_LEVEL,
     fightingStyle,
+    noSpeedPenalty: heavyArmorNoSpeedPenalty(s.race ? { name: s.race.summary.name, facts: s.race.facts } : null, s.subrace ? { name: s.subrace.summary.name, facts: s.subrace.facts } : null) !== null,
   });
   return { owned, wearing };
 }
@@ -433,7 +438,7 @@ const feet = (n: number) => `${n} ft`;
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** Hit points, hit dice, speed, size, darkvision and passive Perception, each with its tags and its explanation. Built from the same facts and the final Constitution modifier. */
-function vitalEntries(s: Selection, model: SheetModel): SheetEntry[] {
+function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalty | null): SheetEntry[] {
   const level = BUILDER_LEVEL;
   const out: SheetEntry[] = [];
   const text = (key: string, label: string, value: string | null, tags: SourceTag[], explain: string, kind: SheetEntry["kind"] = "text"): SheetEntry => ({ key, label, kind, text: value ?? NONE, tags, explain });
@@ -487,7 +492,15 @@ function vitalEntries(s: Selection, model: SheetModel): SheetEntry[] {
   };
   const unrecordedName = s.race && s.race.facts === null ? s.race.summary.name : raceName;
   const unrecorded = (what: string) => ({ text: null, explain: `The ${what} of ${unrecordedName} is not recorded.` });
-  out.push(trait("speed", "Speed", traits.speed, feet, unrecorded("speed")));
+  const speed = trait("speed", "Speed", traits.speed, feet, unrecorded("speed"));
+  if (traits.speed && speedPenalty) {
+    const lowered = Math.max(0, traits.speed.value - speedPenalty.feet);
+    speed.text = feet(lowered);
+    speed.tags = [...speed.tags];
+    addTag(speed.tags, { text: speedPenalty.armor, step: "equipment" });
+    speed.explain = `Speed ${feet(lowered)}: ${feet(traits.speed.value)} (${traits.speed.sourceName}) − ${feet(speedPenalty.feet)} (${speedPenalty.armor} needs Strength ${speedPenalty.needs}).`;
+  }
+  out.push(speed);
   out.push(trait("size", "Size", traits.size, cap, unrecorded("size")));
   out.push(trait("darkvision", "Darkvision", traits.darkvision, feet, known ? { text: "None", explain: "No darkvision." } : unrecorded("darkvision")));
 

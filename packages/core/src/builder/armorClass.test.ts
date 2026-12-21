@@ -159,9 +159,18 @@ describe("warnings", () => {
     expect(armorClass(base({ shield: BUCKLER })).messages).toEqual([]);
   });
   it("warns when Strength is below the requirement, and not at or above it", () => {
-    expect(texts(armorClass(base({ armor: PLATE, strength: 14 })), "warning")).toEqual(["Speed −10 ft (needs Strength 15)."]);
+    expect(texts(armorClass(base({ armor: PLATE, strength: 14 })), "warning")).toEqual(["Too heavy: needs Strength 15, speed −10 ft."]);
+    expect(armorClass(base({ armor: PLATE, strength: 14 })).speedPenalty).toEqual({ feet: 10, needs: 15, armor: "Zorp plate" });
+    expect(armorClass(base({ armor: PLATE, strength: 15 })).speedPenalty).toBeNull();
+    expect(armorClass(base({ armor: PLATE, strength: null })).speedPenalty).toBeNull();
     expect(texts(armorClass(base({ armor: PLATE, strength: 15 })), "warning")).toEqual([]);
     expect(texts(armorClass(base({ armor: LEATHER, strength: 3 })), "warning")).toEqual([]);
+  });
+  it("makes it a note, with no speed penalty, when a species fact waives it", () => {
+    const r = armorClass(base({ armor: PLATE, strength: 14, noSpeedPenalty: true }));
+    expect(texts(r, "warning")).toEqual([]);
+    expect(texts(r, "note")).toContain("Needs Strength 15, but your speed isn't reduced.");
+    expect(r.speedPenalty).toBeNull();
   });
   it("says nothing about Strength while the score is unknown", () => {
     expect(texts(armorClass(base({ armor: PLATE, strength: null })), "warning")).toEqual([]);

@@ -377,19 +377,23 @@ describe("Armour Class and the Fighting Style on the sheet model", () => {
   const mod = (qs: string) => buildSheetModel(sel(qs));
 
   it("reads fs and wa/ws defensively, and drops a style the class does not offer", () => {
-    expect(sel("class=zz_guardian&fs=Zz%20Guarding").fightingStyle).toBe("Zz Guarding");
-    expect(sel("class=zz_guardian&fs=Zz%20Nonsense").fightingStyle).toBeNull();
+    expect(sel("class=zz_guardian&fs=zz_guardian:Zz%2520Guarding").fightingStyle).toBe("Zz Guarding");
+    expect(sel("class=zz_guardian&fs=zz_guardian:Zz%2520Nonsense").fightingStyle).toBeNull();
+    // Bound to its class: a pick made for another class, or the old bare name, does not count.
+    expect(sel("class=zz_guardian&fs=zz_other:Zz%2520Guarding").fightingStyle).toBeNull();
+    expect(sel("class=zz_guardian&fs=Zz%20Guarding").fightingStyle).toBeNull();
     expect(sel("class=zz_guardian").fightingStyle).toBeNull();
-    expect(sel("fs=Zz%20Guarding").fightingStyle).toBeNull();
-    expect(sel("class=zz_scout&fs=Zz%20Guarding").fightingStyle).toBeNull();
+    expect(sel("fs=zz_guardian:Zz%2520Guarding").fightingStyle).toBeNull();
+    expect(sel("class=zz_scout&fs=zz_scout:Zz%2520Guarding").fightingStyle).toBeNull();
+    expect(sel("class=zz_scout&fs=zz_guardian:Zz%2520Guarding").fightingStyle).toBeNull();
     expect(sel("wa=none&ws=1").wearing).toEqual({ armorId: "none", shield: true });
     expect(sel("wa=&ws=maybe").wearing).toEqual({ armorId: null, shield: null });
   });
 
   it("only has a Fighting Style entry when the class offers one at level 1", () => {
     expect(mod("class=zz_guardian").fightingStyle).toMatchObject({ text: NONE, tags: [] });
-    expect(mod("class=zz_guardian&fs=Zz%20Guarding").fightingStyle).toMatchObject({ text: "Zz Guarding", tags: [{ text: "Zorp-guardian", step: "class" }] });
-    expect(mod("class=zz_guardian&fs=Zz%20Guarding").fightingStyle!.explain).toContain("+1 AC while wearing armour");
+    expect(mod("class=zz_guardian&fs=zz_guardian:Zz%2520Guarding").fightingStyle).toMatchObject({ text: "Zz Guarding", tags: [{ text: "Zorp-guardian", step: "class" }] });
+    expect(mod("class=zz_guardian&fs=zz_guardian:Zz%2520Guarding").fightingStyle!.explain).toContain("+1 AC while wearing armour");
     expect(mod("class=zz_scout").fightingStyle).toBeUndefined();
     expect(mod("").fightingStyle).toBeUndefined();
   });

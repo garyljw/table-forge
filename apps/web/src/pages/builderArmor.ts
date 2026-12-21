@@ -17,7 +17,7 @@ export function armorClassEntry(w: Wearing): SheetEntry {
     else if (p.from === "ability") addTag(tags, { text: p.owner ?? p.label, step: "abilities" });
     else if (p.from === "feature" && p.owner) addTag(tags, { text: p.owner, step: "class" });
   }
-  const messages = r.messages.map((m) => ({ kind: m.kind, text: m.text }));
+  const messages = r.messages.map((m) => ({ kind: m.kind, code: m.code, text: m.text }));
   let explain: string;
   if (r.total === null) {
     explain =

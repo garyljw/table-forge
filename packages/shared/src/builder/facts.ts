@@ -420,6 +420,12 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("darkvision"), feet: feetMultipleOf5(300), source: FactSource }),
   /**
+   * Wearing heavy armour never reduces the character's speed, even when their Strength is below the armour's requirement. At most one per record
+   * (on the race; a subrace inherits it).
+   * Example: `{ kind: "heavyArmorNoSpeedPenalty", source: { featureId: null, name: "Zorp Stride" } }`.
+   */
+  z.object({ kind: z.literal("heavyArmorNoSpeedPenalty"), source: FactSource }),
+  /**
    * The hit point maximum increases by `amount` at level 1 and by `amount` again each level after (a trait like "your hit point
    * maximum increases by 1, and it increases by 1 every time you gain a level").
    * Example: `{ kind: "hitPointsPerLevel", amount: 1, source: { featureId: null, name: "Zorp Toughness" } }`.
@@ -513,7 +519,7 @@ export const RecordFacts = z.discriminatedUnion("table", [
     }
   };
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
-  if (rf.table === "species") for (const kind of ["speed", "size", "darkvision"]) atMostOne(kind);
+  if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty"]) atMostOne(kind);
   if (rf.table === "classes") {
     for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle"]) atMostOne(kind);
     rf.facts.forEach((f, fi) => {
