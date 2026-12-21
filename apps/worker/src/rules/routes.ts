@@ -614,6 +614,8 @@ interface ItemRow extends NamedRow {
   category: string;
   cost_gp: number;
   weight_lb: number | null;
+  weapon_id: string | null;
+  armor_id: string | null;
 }
 
 rulesRoutes.get("/items", async (c) => {
@@ -624,8 +626,8 @@ rulesRoutes.get("/items", async (c) => {
   const where = new Where(scope).nameContains(q.q).document(q.document).coreOnly(q.core);
   if (q.category !== undefined) where.add("t.category = ?", q.category);
   if (q.gear === true) where.add(`t.category NOT IN (${WEAPON_ARMOR_CATEGORIES.map(() => "?").join(", ")})`, ...WEAPON_ARMOR_CATEGORIES);
-  const { rows, total } = await selectPage<ItemRow>(c.env.DB, "items", "t.id, t.document_key, t.name, t.category, t.cost_gp, t.weight_lb", where, q.page, q.pageSize);
-  const items = rows.map((r) => ({ id: r.id, documentKey: r.document_key, name: r.name, category: r.category, costGp: r.cost_gp, weightLb: r.weight_lb }));
+  const { rows, total } = await selectPage<ItemRow>(c.env.DB, "items", "t.id, t.document_key, t.name, t.category, t.cost_gp, t.weight_lb, t.weapon_id, t.armor_id", where, q.page, q.pageSize);
+  const items = rows.map((r) => ({ id: r.id, documentKey: r.document_key, name: r.name, category: r.category, costGp: r.cost_gp, weightLb: r.weight_lb, weaponId: r.weapon_id, armorId: r.armor_id }));
   return c.json(ItemListResponse.parse(pageEnvelope(items, total, q.page, q.pageSize)));
 });
 

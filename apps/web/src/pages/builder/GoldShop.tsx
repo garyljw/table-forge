@@ -12,7 +12,7 @@ import {
   rollText,
   rollWealth,
   shopGroupOf,
-  shopTable,
+  shopRecord,
   wealthRange,
   wealthText,
   type BasketLine,
@@ -287,7 +287,7 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
           <h4>{s.label}</h4>
           <ul className="shop-list">
             {s.rows.map((i) => (
-              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={itemStatLine(shopTable(i.category), i.id, data)} onAdjust={(d) => onAdjust(i.id, d)} />
+              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={(() => { const r = shopRecord(i); return itemStatLine(r.ref, r.itemId, data); })()} onAdjust={(d) => onAdjust(i.id, d)} />
             ))}
           </ul>
         </section>

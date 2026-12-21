@@ -147,6 +147,10 @@ export interface ShopItem {
   /** The item list's category key (`weapon`, `armor`, `shield`, `adventuring-gear`, ...). */
   category: string;
   costGp: number;
+  /** The weapon record this item is, from the item's own link (its id can differ from the item's). Null when it is not a weapon. */
+  weaponId: string | null;
+  /** The armour or shield record this item is, from the item's own link (its id can differ from the item's). Null when it is not armour. */
+  armorId: string | null;
 }
 
 /** Whole copper pieces from a gp price (0.1 gp is 10 cp). */
@@ -163,7 +167,17 @@ export function formatCopper(cp: number): string {
   return parts.length === 0 ? "0 gp" : `${sign}${parts.join(" ")}`;
 }
 
-/** The table an item list category belongs to, for the stat line: weapons and armour have their own records under the same id. */
+/**
+ * The table and record id of an item's own weapon or armour record, for the stat line and for wearing. Follows the item's structured
+ * `armorId` / `weaponId` links (the record id is not always the item's id); an item with neither falls back to its category and own id.
+ */
+export function shopRecord(item: Pick<ShopItem, "id" | "category" | "weaponId" | "armorId">): { ref: EquipmentTable; itemId: string } {
+  if (item.armorId !== null) return { ref: "armor", itemId: item.armorId };
+  if (item.weaponId !== null) return { ref: "weapons", itemId: item.weaponId };
+  return { ref: shopTable(item.category), itemId: item.id };
+}
+
+/** The table an item list category belongs to, for the stat line when an item has no record link. */
 export function shopTable(category: string): EquipmentTable {
   if (category === "weapon") return "weapons";
   if (category === "armor" || category === "shield") return "armor";
@@ -199,6 +213,8 @@ export interface ShopLine {
   /** The item's name; null when the item is no longer in the list. */
   name: string | null;
   category: string | null;
+  weaponId: string | null;
+  armorId: string | null;
   unitCp: number;
   lineCp: number;
 }
@@ -224,7 +240,7 @@ export function priceBasket(basket: readonly BasketLine[], items: readonly ShopI
   const lines: ShopLine[] = basket.map((l) => {
     const item = byId.get(l.itemId);
     const unitCp = item && isBuyable(item) ? gpToCopper(item.costGp) : 0;
-    return { itemId: l.itemId, quantity: l.quantity, name: item?.name ?? null, category: item?.category ?? null, unitCp, lineCp: unitCp * l.quantity };
+    return { itemId: l.itemId, quantity: l.quantity, name: item?.name ?? null, category: item?.category ?? null, weaponId: item?.weaponId ?? null, armorId: item?.armorId ?? null, unitCp, lineCp: unitCp * l.quantity };
   });
   const spentCp = lines.reduce((a, l) => a + l.lineCp, 0);
   return { lines, spentCp, leftCp: budgetCp - spentCp, over: spentCp > budgetCp, gone: lines.filter((l) => l.name === null || l.unitCp === 0) };
@@ -270,8 +286,8 @@ export function goldEquipment(i: GoldInputs): StartingEquipment | null {
   if (shop) {
     for (const l of shop.lines) {
       if (l.name === null || l.unitCp === 0) continue;
-      const table = shopTable(l.category!);
-      items.push({ name: l.name, quantity: l.quantity, ref: table, itemId: l.itemId, origin, pack: false, contents: null, pending: false });
+      const rec = shopRecord({ id: l.itemId, category: l.category!, weaponId: l.weaponId, armorId: l.armorId });
+      items.push({ name: l.name, quantity: l.quantity, ref: rec.ref, itemId: rec.itemId, origin, pack: false, contents: null, pending: false });
     }
     for (const g of shop.gone) problems.push(g.name === null ? `${g.itemId} is not in the item list any more. Take it out of what you are buying.` : `${g.name} has no price any more. Take it out of what you are buying.`);
     if (shop.over) problems.push(`You are buying ${formatCopper(-shop.leftCp)} more than your gold. Take something out.`);

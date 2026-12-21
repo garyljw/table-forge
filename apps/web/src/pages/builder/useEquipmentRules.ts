@@ -92,13 +92,13 @@ export function useItemGroups(ids: readonly string[]): { groups: ReadonlyMap<str
   }, [state, key]);
 }
 
-/** Every item of the item list from the builder's documents (weapons and armour included, under the same ids as their own records). */
+/** Every item of the item list from the builder's documents (weapons and armour included; each carries the id of its own weapon or armour record, which can differ from the item id). */
 async function loadShopItems(signal: AbortSignal): Promise<ShopItem[]> {
   const out: ShopItem[] = [];
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listItems({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const i of r.items) out.push({ id: i.id, name: i.name, category: i.category, costGp: i.costGp });
+      for (const i of r.items) out.push({ id: i.id, name: i.name, category: i.category, costGp: i.costGp, weaponId: i.weaponId, armorId: i.armorId });
       if (page >= r.totalPages) break;
     }
   }

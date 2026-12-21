@@ -16,8 +16,8 @@ const urls: string[] = [];
 const COUNTS = { spells: 0, monsters: 0, classes: 0, conditions: 0, species: 0, backgrounds: 0, feats: 0, weapons: 0, armor: 0, magic_items: 0, roll_tables: 0, rule_sections: 0, rule_chapters: 2, rules: 3, items: 3, item_sets: 1, reference_entries: 4 };
 
 const chapter = { id: "srd_combat", documentKey: "srd-2014", name: "Combat" };
-const rope = { id: "srd_rope", documentKey: "srd-2014", name: "Rope", category: "adventuring-gear", costGp: 1, weightLb: 10 };
-const sword = { id: "srd_longsword", documentKey: "srd-2014", name: "Longsword", category: "weapon", costGp: 15, weightLb: 3 };
+const rope = { id: "srd_rope", documentKey: "srd-2014", name: "Rope", category: "adventuring-gear", costGp: 1, weightLb: 10, weaponId: null, armorId: null };
+const sword = { id: "srd_longsword", documentKey: "srd-2014", name: "Longsword", category: "weapon", costGp: 15, weightLb: 3, weaponId: "srd_longsword", armorId: null };
 const base = { documentKey: "srd-2014", dmOnly: false };
 const large = { ...base, id: "core_size_large", kind: "size", name: "Large", description: "", rank: 4, spaceFeet: 10, hitDie: "d10" };
 const tiny = { ...base, id: "core_size_tiny", kind: "size", name: "Tiny", description: "Tiny creatures.", rank: 1, spaceFeet: 2.5, hitDie: "d4" };

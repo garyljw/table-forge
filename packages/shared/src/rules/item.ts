@@ -19,6 +19,10 @@ export const ItemSummary = z.object({
   costGp: z.number().min(0),
   /** Weight in pounds; null when the source gives none. */
   weightLb: z.number().min(0).nullable(),
+  /** The weapon record for this item, when it is a weapon. Its id is not always the item's own id. */
+  weaponId: RecordId.nullable(),
+  /** The armour (or shield) record for this item, when it is armour. Its id is not always the item's own id. */
+  armorId: RecordId.nullable(),
 });
 export type ItemSummary = z.infer<typeof ItemSummary>;
 
@@ -29,10 +33,6 @@ export const Item = ItemSummary.extend({
   description: z.string(),
   /** The size category Open5e records for the item; not a reliable guide for most gear. */
   size: z.string().min(1).nullable(),
-  /** The weapon record for this item, when it is a weapon. */
-  weaponId: RecordId.nullable(),
-  /** The armour record for this item, when it is armour. */
-  armorId: RecordId.nullable(),
 });
 export type Item = z.infer<typeof Item>;
 

@@ -578,6 +578,14 @@ describe("items", () => {
     expect(list.items.find((i) => i.name === "Test Gadget")).toMatchObject({ costGp: 0, weightLb: null });
   });
 
+  it("lists each item's weapon and armour record links (null when it has none)", async () => {
+    const list = ItemListResponse.parse(await (await get("/items")).json());
+    const link = (n: string) => list.items.find((i) => i.name === n);
+    expect(link("Test Longsword")).toMatchObject({ weaponId: "srd_longsword", armorId: null });
+    expect(link("Test Chain Mail")).toMatchObject({ weaponId: null, armorId: "srd_chain-mail" });
+    expect(link("Test Rope")).toMatchObject({ weaponId: null, armorId: null });
+  });
+
   it("filters by category, gear-only, source and name", async () => {
     expect(await names("/items?category=tools")).toEqual(["Test Gadget", "Test Lute"]);
     expect(await names("/items?category=weapon")).toEqual(["Test Longsword"]);

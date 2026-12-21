@@ -2950,7 +2950,7 @@ describe("equipment step", () => {
     data: { id: "zz_focus", documentKey: "phb-2014", name: "Zorp focus", itemCount: 2, dmOnly: false, description: "", items: [{ id: "zz_focus-orb", name: "Zorp orb" }, { id: "zz_focus-wand", name: "Zorp wand" }] },
     document: { key: "phb-2014", name: "PHB", displayName: "PHB", publisher: "x", author: null, gameSystem: "5e-2014", licenses: [], attribution: "x", copyrightNotice: null, url: null, publicationDate: null, origin: "private", visibility: "private" },
   };
-  const shopItem = (id: string, name: string, category: string, costGp: number) => ({ id, documentKey: "phb-2014", name, category, costGp, weightLb: null });
+  const shopItem = (id: string, name: string, category: string, costGp: number) => ({ id, documentKey: "phb-2014", name, category, costGp, weightLb: null, weaponId: category === "weapon" ? id : null, armorId: category === "armor" ? id : null });
   const SHOP_ITEMS = page([
     shopItem("zz_zorp-axe", "Zorp axe", "weapon", 10),
     shopItem("zz_zorp-plate", "Zorp plate", "armor", 100),
@@ -3720,6 +3720,31 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     return within(await screen.findByRole("region", { name: "Choose equipment" }));
   };
   const isDone = (label: string) => stepBtn(label).parentElement!.classList.contains("is-done");
+
+  it("an armour bought from the item list is worn through the armour record the item links to", async () => {
+    const wealth = { kind: "startingWealth", dice: 4, sides: 4, multiplier: 10, level: 1, source: src("Starting Wealth") };
+    const withWealth = { ...AC, classes: AC.classes.map((c) => (c.summary.id === "zz_guardian" ? { ...c, facts: [...(c.facts as unknown[]), wealth] } : c)) };
+    const quilted = armor("zz_quilted", "Quilted armor", "light", 12, true, null);
+    const ITEMS = page([{ id: "zz_quilted-armor", documentKey: "phb-2014", name: "Quilted armor", category: "armor", costGp: 5, weightLb: null, weaponId: null, armorId: "zz_quilted" }]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(page([])));
+        if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(page([quilted])));
+        if (u.startsWith("/api/rules/items")) return new Response(JSON.stringify(ITEMS));
+        return new Response(JSON.stringify(withWealth));
+      }),
+    );
+    renderAt(`${BASE}&gm=1&gr=t.12&gb=zz_quilted-armor:1`);
+    const panel = await openEquipment();
+    // The shop row shows the stat line of the linked record.
+    await waitFor(() => expect(document.querySelector(".shop-row.is-bought")!.textContent).toContain("AC 12 + Dex"));
+    // Scores are all 8 (modifier -1): 12 - 1 = 11, and the armour is not reported as unusable.
+    await waitFor(() => expect(acValue()).toContain("11"));
+    expect(document.body.textContent).not.toContain("cannot be worn yet");
+    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_quilted");
+  });
 
   it("the Class step is not done until a Fighting Style is picked, then it is, and the pick shows on the sheet", async () => {
     renderAt(BASE);
