@@ -15,6 +15,11 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
 - 2026-12-06: builder UX rework (branch `builder-ux`): one page of collapsible sections (Name, Class, Race), choices as cards with chips from facts and friendly match badges, a simple sheet, and all detail (weights, reasons, sources) behind "Why?" buttons. Builder limited to PHB records for now (`BUILDER_DOCUMENTS` in `apps/web/src/pages/builderLogic.ts`).
 
 ## Next
+**Next session (owner, 2026-12-21): fill in the step 5 and step 6 gaps before starting step 7.** First check whether step 6 (branch `builder-ac-attacks`) has been merged and its private facts imported to staging and production (import only after the new Worker is live); if not, do that first, on the owner's instruction. Then the gaps, one small piece at a time, each shown working before the next:
+- Step 5 (see "Left over from step 5" below): pack prices recorded as data so packs can be bought in the gold shop; the Sailor's "or roll on the Trinkets table" alternative; weapon lines in Equipment show base damage only (check with the owner whether the Attacks box makes this unnecessary).
+- Step 6 (see the piece 2 and piece 3 known limits below): Monk Martial Arts (needs facts; the Monk's unarmed strike is the plain one now); off-hand / two-weapon attack line; Dueling and Two-Weapon Fighting are notes only (nothing tracks what is in each hand); no hover preview on the wearing select and shield checkbox; a warning changing without the total changing doesn't glow. Magic weapon bonuses and spell attacks stay out (spell attacks are step 8). Extra Attack belongs with levelling up.
+- Ask the owner which gaps matter most before starting; some may be fine to leave.
+
 - [x] Step 0: remove the old character code.
 - [x] Piece 1: facts and analysis (public + private).
 - [x] Piece 2: builder and sheet.
