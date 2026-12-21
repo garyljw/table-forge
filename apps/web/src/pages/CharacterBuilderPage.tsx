@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeBasket, encodeEquipmentPicks, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll } from "@table-forge/core";
+import { encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -9,7 +9,7 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
@@ -22,16 +22,17 @@ import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
 import { useArmorCategories, useItemGroups, useShopItems, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
+import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, type EquipmentEnv } from "./builderEquipment.js";
-import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, withPatch } from "./builderSheet.js";
+import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style's name; `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`). */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -95,6 +96,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return k !== undefined && subclassAtLevel1(k) && subclassesOf(options, id).length > 0;
   };
   const subclassPending = clsSubs.length > 0 && subclass === null;
+  // The Fighting Style the class offers at this level (if any), and whether it is still to pick.
+  const styleChoice = fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL);
+  const stylePending = styleChoice !== null && sel.fightingStyle === null;
   // The rules data the equipment step reads: the weapons (also for the "already have" marks on the sheet), armour categories, packs and item-set groups.
   const { weapons, failed: weaponsFailed } = useWeapons();
   const weaponCategories = useMemo(() => weaponCategoriesOf(weapons), [weapons]);
@@ -116,6 +120,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     subraceName: subrace?.summary.name ?? null,
     subracePending,
     subclassPending,
+    stylePending,
     backgroundName: background?.summary.name ?? null,
     abilities,
     increases,
@@ -149,6 +154,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const get = (k: string) => params.get(k);
   // The weapons and the rest of the equipment data arrive after the sheet is first shown, so their arrival never makes the sheet glow.
   const committedModel = buildSheetModel(sel, weaponCategories, equipmentEnv);
+  const wearing = wearingOf(sel, equipmentEnv, committedModel, equipment);
   // Rules data arriving moves the glow baseline without glowing. A load failing changes no value on the sheet, so it does not count.
   const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups, shopState]);
   const glow = useGlow(committedModel, arrived);
@@ -190,6 +196,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     const next = deriveSelection(options, withPatch(get, patch));
     return !toolChoicesDone(next.choices, next.checked)[step];
   };
+  /** True when committing `patch` would leave the class's Fighting Style still to pick. */
+  const stylePendingAfter = (patch: ParamPatch) => {
+    const next = deriveSelection(options, withPatch(get, patch));
+    return fightingStyleChoice(next.cls ? { name: next.cls.summary.name, facts: next.cls.facts } : null, BUILDER_LEVEL) !== null && next.fightingStyle === null;
+  };
   /** A change to one tool choice. The step closes when this pick finishes it (and nothing else in the step is waiting). */
   const setToolPick = (step: PickerId, choiceId: string, next: string[]) => {
     // The new value builds on the latest stored picks, not on this render's.
@@ -214,6 +225,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     commit((cur) => {
       const now = parseBasket(cur.gb).find((l) => l.itemId === itemId)?.quantity ?? 0;
       return { gb: encodeBasket(withQuantity(parseBasket(cur.gb), itemId, now + delta)) || undefined };
+    });
+  /** What is worn, as chosen by the player or (until then) the best choice. A pick changes only what it names. */
+  const setWearing = (patch: Partial<WearingChoice>) =>
+    commit((cur) => {
+      const now = { armorId: cur.wa ?? null, shield: cur.ws === "1" ? true : cur.ws === "0" ? false : null };
+      return encodeWearing({ ...now, ...patch });
     });
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
@@ -247,7 +264,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     repick: narrow,
   });
   // Re-choosing what is already picked must not clear its sub-pick (subclass, subrace, free-choice picks).
-  const classPatch = (c: Card): ParamPatch => (c.primary === cls?.summary.id ? { class: c.primary } : { class: c.primary, subclass: undefined });
+  const classPatch = (c: Card): ParamPatch => (c.primary === cls?.summary.id ? { class: c.primary } : { class: c.primary, subclass: undefined, fs: undefined });
+  const stylePatch = (c: Card): ParamPatch => ({ fs: c.secondary ?? undefined });
   const subclassPatch = (c: Card): ParamPatch => ({
     subclass: c.secondary ?? undefined,
   });
@@ -439,18 +457,32 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <h2>Choose a class</h2>
               {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || toolsPendingAfter(classPatch(c), "class")))} />
+              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || stylePendingAfter(classPatch(c)) || toolsPendingAfter(classPatch(c), "class")))} />
               {cls && clsSubs.length > 0 && (
                 <>
                   <h3 className="b-step-title">Subclass</h3>
                   <p className="b-hint">{cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.</p>
-                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", toolsPendingAfter(subclassPatch(c), "class")))} />
+                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", stylePendingAfter(subclassPatch(c)) || toolsPendingAfter(subclassPatch(c), "class")))} />
+                </>
+              )}
+              {cls && styleChoice && (
+                <>
+                  <h3 className="b-step-title">Fighting Style</h3>
+                  <p className="b-hint">{cls.summary.name} picks a Fighting Style at level 1, so pick one to finish this step.</p>
+                  <CardGroup
+                    label="Fighting Style"
+                    name="fightingStyle"
+                    heading="h4"
+                    cards={fightingStyleCards(cls.summary.id, styleChoice)}
+                    isSelected={(c) => sel.fightingStyle === c.secondary}
+                    {...cardProps(stylePatch, (c) => after("class", clsSubs.length > 0 && subclass === null ? true : toolsPendingAfter(stylePatch(c), "class")))}
+                  />
                 </>
               )}
               {toolPicks("class")}
               <div className="b-foot">
                 {cls && (
-                  <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined })}>
+                  <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined, fs: undefined })}>
                     Clear class
                   </button>
                 )}
@@ -558,6 +590,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
+              {cls && background && <WearingPanel owned={wearing.owned} wearing={wearing.wearing} ac={committedModel.armorClass} onChange={setWearing} />}
               {narrow && (
                 <div className="b-foot">
                   <button

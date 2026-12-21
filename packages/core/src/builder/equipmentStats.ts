@@ -21,6 +21,10 @@ export interface ArmorStats {
   addsDexModifier: boolean;
   /** The most Dexterity modifier that counts, or null for no cap. */
   dexModifierCap: number | null;
+  /** The Strength score that avoids the speed penalty, or null / absent for none. Read by the Armour Class code, not by the stat line. */
+  strengthRequired?: number | null;
+  /** True when wearing it gives disadvantage on Stealth checks. */
+  stealthDisadvantage?: boolean;
 }
 
 /** "1d8 slashing". Dice only when the type is not recorded; null when the weapon does no damage ("0") or has no dice. */

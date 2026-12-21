@@ -20,13 +20,13 @@ async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
   return out;
 }
 
-/** Every armour record's category and AC stats by id, from the builder's documents. */
+/** Every armour record's category, AC stats, Strength requirement and Stealth penalty by id, from the builder's documents. */
 async function loadArmor(signal: AbortSignal): Promise<Map<string, ArmorStats>> {
   const out = new Map<string, ArmorStats>();
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listArmor({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const a of r.items) out.set(a.id, { category: a.category, acBase: a.acBase, addsDexModifier: a.addsDexModifier, dexModifierCap: a.dexModifierCap });
+      for (const a of r.items) out.set(a.id, { category: a.category, acBase: a.acBase, addsDexModifier: a.addsDexModifier, dexModifierCap: a.dexModifierCap, strengthRequired: a.strengthRequired, stealthDisadvantage: a.stealthDisadvantage });
       if (page >= r.totalPages) break;
     }
   }

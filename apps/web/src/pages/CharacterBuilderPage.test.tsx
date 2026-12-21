@@ -3634,3 +3634,185 @@ describe("equipment step", () => {
     });
   });
 });
+
+describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
+  const item = (name: string, ref = "items", itemId: string | null = null) => ({ kind: "item", ref, itemId, name, quantity: 1 });
+  const page = (items: unknown[]) => ({ items, page: 1, pageSize: 100, total: items.length, totalPages: 1 });
+  const armor = (id: string, name: string, category: string, acBase: number, addsDexModifier: boolean, dexModifierCap: number | null, extra: object = {}) => ({ dmOnly: false, id, documentKey: "phb-2014", name, category, acBase, addsDexModifier, dexModifierCap, strengthRequired: null, stealthDisadvantage: false, acDisplay: "", ...extra });
+  const ARMOR = page([
+    armor("zz_zorp-leather", "Zorp leather", "light", 11, true, null),
+    armor("zz_zorp-plate", "Zorp plate", "heavy", 18, false, null, { strengthRequired: 15, stealthDisadvantage: true }),
+    armor("zz_zorp-buckler", "Zorp buckler", "shield", 2, false, null),
+  ]);
+  const fsFact = (level: number) => ({ kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level, source: src("Fighting Style") });
+  const gear = { kind: "startingEquipment", options: [{ entries: [item("Zorp leather", "armor", "zz_zorp-leather"), item("Zorp plate", "armor", "zz_zorp-plate"), item("Zorp buckler", "armor", "zz_zorp-buckler")] }], level: 1, source: src("Equipment") };
+  const AC = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_guardian", "Zorp-guardian", { hitDice: "D10" }),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [
+          { kind: "armorTraining", armor: "light", level: 1, source: src("Proficiencies") },
+          { kind: "armorTraining", armor: "shields", level: 1, source: src("Proficiencies") },
+          fsFact(1),
+          gear,
+        ],
+      },
+      { summary: cls("zz_scout", "Zorp-scout", { hitDice: "D10" }), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [fsFact(2), gear] },
+    ],
+  };
+  const BASE = "/builder?class=zz_guardian&race=zz_skyfolk&background=zz_hermit";
+  const stored = () => {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as { values: Record<string, string> }).values : {};
+  };
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const acValue = () => boxOf("Armour Class").querySelector(".sheet-value")!.textContent!;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(page([])));
+        if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
+        return new Response(JSON.stringify(AC));
+      }),
+    );
+  });
+  const openEquipment = async () => {
+    await screen.findByLabelText("Character name");
+    if (stepBtn("Equipment").getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn("Equipment"));
+    return within(await screen.findByRole("region", { name: "Choose equipment" }));
+  };
+  const isDone = (label: string) => stepBtn(label).parentElement!.classList.contains("is-done");
+
+  it("the Class step is not done until a Fighting Style is picked, then it is, and the pick shows on the sheet", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    expect(isDone("Class")).toBe(false);
+    expect(screen.getByText(/Zorp-guardian picks a Fighting Style at level 1/)).toBeTruthy();
+    expect(boxOf("Fighting Style").textContent).toContain("Not picked yet");
+    fireEvent.click(radio("Zz Guarding"));
+    expect(stored().fs).toBe("Zz Guarding");
+    expect(isDone("Class")).toBe(true);
+    expect(boxOf("Fighting Style").querySelector(".sheet-value")!.textContent).toBe("Zz Guarding");
+    expect(boxOf("Fighting Style").querySelector(".tag")!.textContent).toBe("Zorp-guardian");
+  });
+
+  it("shows our own one-line summary on each style card", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    expect(cards("Fighting Style").join("|")).toContain("+1 AC while wearing armour");
+    expect(cards("Fighting Style").join("|")).toContain("+2 to hit with ranged weapons");
+  });
+
+  it("offers no Fighting Style before the level the class gains it, and a stored one is ignored", async () => {
+    renderAt("/builder?class=zz_scout&race=zz_skyfolk&background=zz_hermit&fs=Zz%20Guarding");
+    await screen.findByLabelText("Character name");
+    expect(screen.queryByRole("radiogroup", { name: "Fighting Style" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Fighting Style" })).toBeNull();
+    expect(isDone("Class")).toBe(true);
+  });
+
+  it("ignores a stored style the class does not offer", async () => {
+    renderAt(`${BASE}&fs=Zz%20Nonsense`);
+    await screen.findByLabelText("Character name");
+    expect(isDone("Class")).toBe(false);
+    expect(boxOf("Fighting Style").textContent).toContain("Not picked yet");
+  });
+
+  it("clears the style when the class changes, and 'Start again' clears every new key", async () => {
+    renderAt(`${BASE}&fs=Zz%20Guarding&wa=none&ws=0`);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    expect(stored().fs).toBeUndefined();
+    expect(stored().wa).toBeUndefined();
+    expect(stored().ws).toBeUndefined();
+  });
+
+  it("shows Armour Class from the best choice that gives no warning, with a note that it was chosen for the player", async () => {
+    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    const panel = await openEquipment();
+    // Scores are all 8 (modifier -1). Leather 11 - 1 + shield 2 + Defense 1 = 13; the heavy plate is untrained.
+    await waitFor(() => expect(acValue()).toContain("13"));
+    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_zorp-leather");
+    expect((panel.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect(panel.getByText(/Chosen for you/)).toBeTruthy();
+    expect(boxOf("Armour Class").textContent).not.toContain("Not trained");
+  });
+
+  it("changing the armour changes the Armour Class and stores the pick", async () => {
+    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    const panel = await openEquipment();
+    await waitFor(() => expect(acValue()).toContain("13"));
+    fireEvent.change(panel.getByLabelText("Armour"), { target: { value: "none" } });
+    expect(stored().wa).toBe("none");
+    // No armour: 10 - 1 Dexterity + shield 2 (Defense needs armour).
+    await waitFor(() => expect(acValue()).toContain("11"));
+    fireEvent.click(panel.getByRole("checkbox"));
+    expect(stored().ws).toBe("0");
+    await waitFor(() => expect(acValue()).toContain("9"));
+  });
+
+  it("warns, never blocks, about armour the character is not trained in", async () => {
+    renderAt(`${BASE}&wa=zz_zorp-plate&fs=Zz%20Guarding`);
+    const panel = await openEquipment();
+    await waitFor(() => expect(acValue()).toContain("21"));
+    const warnings = [...boxOf("Armour Class").querySelectorAll(".ac-warn")].map((l) => l.textContent);
+    expect(warnings.join("|")).toContain("Not trained in heavy armour: disadvantage on Strength and Dexterity checks, saves and attacks, and no spellcasting.");
+    expect(warnings.join("|")).toContain("Speed −10 ft (needs Strength 15).");
+    expect([...boxOf("Armour Class").querySelectorAll(".ac-note")].map((l) => l.textContent)).toContain("Disadvantage on Stealth checks.");
+    // The same warnings are on the panel in the Equipment step.
+    expect(panel.getByText(/Not trained in heavy armour/)).toBeTruthy();
+    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_zorp-plate");
+    expect(panel.queryByText(/Chosen for you/)).toBeNull();
+  });
+
+  it("explains the sum in 'Where from?' with a tag for each source", async () => {
+    renderAt(`${BASE}&fs=Zz%20Guarding`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(acValue()).toContain("13"));
+    const tags = [...boxOf("Armour Class").querySelectorAll(".tag")].map((t) => t.textContent);
+    expect(tags).toEqual(expect.arrayContaining(["Zorp leather", "Dexterity", "Zorp buckler", "Zorp-guardian"]));
+    fireEvent.click(within(boxOf("Armour Class")).getByRole("button", { name: /Where armour class comes from/i }));
+    expect(document.querySelector(".explain-pop")!.textContent).toContain("Armour Class 13: Zorp leather 11 − Dexterity 1 + Zorp buckler 2 + Zz Guarding 1 = 13.");
+  });
+
+  it("shows the Armour Class before any equipment, without glowing when armour data arrives", async () => {
+    renderAt(`/builder?class=zz_brawler&race=zz_skyfolk`);
+    await screen.findByLabelText("Character name");
+    expect(acValue()).toContain("9");
+    expect(boxOf("Armour Class").classList.contains("glow-a")).toBe(false);
+    expect(boxOf("Armour Class").classList.contains("glow-b")).toBe(false);
+  });
+
+  it("on a phone, a Fighting Style pick goes through the tray, and the Armour Class box is on the sheet", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    renderAt(BASE);
+    await screen.findByText(/Step \d of 6/);
+    fireEvent.click(radio("Zz Guarding"));
+    const tray = within(screen.getByRole("region", { name: "If you choose Zz Guarding" }));
+    expect(tray.getByText(/Fighting Style: — → Zz Guarding/)).toBeTruthy();
+    expect(stored().fs).toBeUndefined();
+    fireEvent.click(tray.getByRole("button", { name: "Choose Zz Guarding" }));
+    expect(stored().fs).toBe("Zz Guarding");
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    await waitFor(() => expect(acValue()).toContain("13"));
+  });
+
+  it("hides the 'What you're wearing' panel when nothing wearable is owned", async () => {
+    renderAt("/builder?class=zz_brawler&race=zz_skyfolk&background=zz_hermit");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Equipment"));
+    await screen.findByRole("region", { name: "Choose equipment" });
+    expect(screen.queryByRole("region", { name: "What you're wearing" })).toBeNull();
+  });
+});

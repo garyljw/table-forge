@@ -23,6 +23,8 @@ export interface StepInputs {
   subracePending: boolean;
   /** True when the picked class chooses its subclass at level 1 and none has been chosen yet. */
   subclassPending: boolean;
+  /** True when the picked class offers a Fighting Style at the character's level and none has been picked yet. */
+  stylePending?: boolean;
   backgroundName: string | null;
   abilities: AbilityState;
   /** The picked race's recorded increases, if any. */
@@ -63,10 +65,10 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. Equipment: class and background are picked and every starting-equipment group has a valid option with all its picks made. */
+/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, a Fighting Style when it offers one, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. Equipment: class and background are picked and every starting-equipment group has a valid option with all its picks made. */
 export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return {
-    class: i.className !== null && !i.subclassPending && i.toolsDone.class,
+    class: i.className !== null && !i.subclassPending && !i.stylePending && i.toolsDone.class,
     race: i.raceName !== null && !i.subracePending && i.toolsDone.race,
     abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
     background: i.backgroundName !== null && i.toolsDone.background,

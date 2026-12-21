@@ -211,6 +211,11 @@ export function SheetBody({
               {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
             </Box>
           )}
+          {display.fightingStyle && (
+            <Box title="Fighting Style" entry={display.fightingStyle} hint={VITAL_HINTS.fightingStyle} why={<Meaning meaning="A fighting specialty your class lets you pick once. Pick it in the Class step." />}>
+              {shown("fightingStyle") ?? <Prompt>Not picked yet. Pick one in the Class step.</Prompt>}
+            </Box>
+          )}
           <ToolsBox display={display} />
           <TrainingBox title="Armour" entry={display.armor} none={trainingNone} hint={VITAL_HINTS.armor} meaning="The kinds of armour you are trained in. Your class and race can give it." />
           <TrainingBox title="Weapons" entry={display.weapons} none={trainingNone} hint={VITAL_HINTS.weapons} meaning="The weapons you are trained in: whole groups (simple, martial) and individual weapons. A weapon already in a group you have is dimmed." />

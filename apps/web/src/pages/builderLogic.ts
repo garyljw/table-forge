@@ -13,6 +13,8 @@ import {
   subclassChoiceLevel,
   goodForOf,
   taglineOf,
+  FIGHTING_STYLE_TEXT,
+  type FightingStyleChoice,
   type AbilityRankEntry,
   type ChoicePicks,
   type HowClassFights,
@@ -305,3 +307,8 @@ export function abilityTotals(bases: readonly (number | null)[], inc: SpeciesInc
 
 /** "+2", "+0" or "\u22121" (a true minus sign). */
 export const formatModifier = (n: number): string => (n < 0 ? `\u2212${-n}` : `+${n}`);
+
+/** One card per Fighting Style the class offers: its name and our own one-line summary of what it does. `secondary` is the name stored in the draft. */
+export function fightingStyleCards(classId: string, choice: FightingStyleChoice): Card[] {
+  return choice.options.map((o) => ({ key: o.name, name: o.name, chips: [], fit: null, noFacts: false, tagline: FIGHTING_STYLE_TEXT[o.effect], primary: classId, secondary: o.name }));
+}

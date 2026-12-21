@@ -353,3 +353,60 @@ describe("vitals: what counts as recorded", () => {
     expect(sheet.hitDice!.tags).toEqual([{ text: "Brawler", step: "class" }]);
   });
 });
+
+describe("Armour Class and the Fighting Style on the sheet model", () => {
+  const FS = {
+    classes: [
+      {
+        summary: cls("zz_guardian", "Zorp-guardian"),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [
+          { kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "notAllowed", level: 1, source: src("Zorp Defense") },
+          { kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level: 1, source: src("Fighting Style") },
+        ],
+      },
+      { summary: cls("zz_scout", "Zorp-scout"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 2, source: src("Fighting Style") }] },
+    ],
+    species: [],
+    backgrounds: [],
+    packs: [],
+  } as unknown as BuilderOptionsResponse;
+  const sel = (qs: string) => deriveSelection(FS, draft(qs));
+  const mod = (qs: string) => buildSheetModel(sel(qs));
+
+  it("reads fs and wa/ws defensively, and drops a style the class does not offer", () => {
+    expect(sel("class=zz_guardian&fs=Zz%20Guarding").fightingStyle).toBe("Zz Guarding");
+    expect(sel("class=zz_guardian&fs=Zz%20Nonsense").fightingStyle).toBeNull();
+    expect(sel("class=zz_guardian").fightingStyle).toBeNull();
+    expect(sel("fs=Zz%20Guarding").fightingStyle).toBeNull();
+    expect(sel("class=zz_scout&fs=Zz%20Guarding").fightingStyle).toBeNull();
+    expect(sel("wa=none&ws=1").wearing).toEqual({ armorId: "none", shield: true });
+    expect(sel("wa=&ws=maybe").wearing).toEqual({ armorId: null, shield: null });
+  });
+
+  it("only has a Fighting Style entry when the class offers one at level 1", () => {
+    expect(mod("class=zz_guardian").fightingStyle).toMatchObject({ text: NONE, tags: [] });
+    expect(mod("class=zz_guardian&fs=Zz%20Guarding").fightingStyle).toMatchObject({ text: "Zz Guarding", tags: [{ text: "Zorp-guardian", step: "class" }] });
+    expect(mod("class=zz_guardian&fs=Zz%20Guarding").fightingStyle!.explain).toContain("+1 AC while wearing armour");
+    expect(mod("class=zz_scout").fightingStyle).toBeUndefined();
+    expect(mod("").fightingStyle).toBeUndefined();
+  });
+
+  it("works the Armour Class out from the recorded formula, with tags and a worked explanation", () => {
+    // Dexterity 14 (+2) and Constitution 12 (+1): 10 + 2 + 1.
+    const m = mod("class=zz_guardian&abp=8,14,12,8,8,8");
+    expect(m.armorClass!.text).toBe("13");
+    expect(m.armorClass!.explain).toBe("Armour Class 13: Zorp Defense: Base 10 + Dexterity 2 + Constitution 1 = 13.");
+    expect(m.armorClass!.tags.map((t) => t.text)).toEqual(["Zorp-guardian", "Dexterity", "Constitution"]);
+    expect(m.armorClass!.tags.map((t) => t.step)).toEqual(["class", "abilities", "abilities"]);
+  });
+
+  it("is 10 plus Dexterity with no class, and not worked out while ability scores are missing", () => {
+    expect(mod("abp=8,14,8,8,8,8").armorClass!.text).toBe("12");
+    const unset = mod("abm=array");
+    expect(unset.armorClass!.text).toBe(NONE);
+    expect(unset.armorClass!.explain).toContain("ability scores");
+  });
+});

@@ -5,6 +5,7 @@ import { VITAL_HINTS } from "./skillHints.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 import { Tags, useExplain } from "./sheetView.js";
 import { useHint } from "./Hint.js";
+import { AcMessages } from "./WearingPanel.js";
 
 /** What to show in a box with nothing to show: the entry's own explanation says what is missing, so the box says it briefly. */
 function missing(e: SheetEntry | undefined, needs: "class" | "race"): string {
@@ -20,6 +21,17 @@ function VitalBox({ title, entry, needs, hint, meaning }: { title: string; entry
   return (
     <Box title={title} entry={entry} hint={hint} why={<Meaning meaning={meaning} />}>
       {value ?? <Prompt>{missing(entry, needs)}</Prompt>}
+    </Box>
+  );
+}
+
+/** The Armour Class box: the number, then any warnings and notes about what is worn. */
+function ArmorClassBox({ entry }: { entry: SheetEntry | undefined }) {
+  const value = entry && entry.text !== NONE ? entry.text : null;
+  return (
+    <Box title="Armour Class" entry={entry} hint={VITAL_HINTS.armorClass} why={<Meaning meaning="How hard you are to hit: an attack hits if its roll is at least this number. It comes from what you wear, your Dexterity and some class features. Choose what you wear in the Equipment step." />}>
+      {value ?? <Prompt>{missing(entry, "class")}</Prompt>}
+      {entry?.messages && <AcMessages messages={entry.messages} />}
     </Box>
   );
 }
@@ -61,7 +73,8 @@ function SensesBox({ display }: { display: SheetModel }) {
 /** The row of compact boxes for the character's vital numbers: hit points, hit dice, speed, size and senses. */
 export function VitalsRow({ display }: { display: SheetModel }) {
   return (
-    <div className="sheet-vitals" role="group" aria-label="Hit points, speed and senses">
+    <div className="sheet-vitals" role="group" aria-label="Armour Class, hit points, speed and senses">
+      <ArmorClassBox entry={display.armorClass} />
       <VitalBox title="Hit points" entry={display.hp} needs="class" hint={VITAL_HINTS.hp} meaning="How much damage you can take before you fall unconscious. It comes from your class's hit die, your Constitution modifier and any extra hit points your race or class gives." />
       <VitalBox title="Hit dice" entry={display.hitDice} needs="class" hint={VITAL_HINTS.hitDice} meaning="Dice you can spend during a short rest to heal. You have one for each level, and the size of the die comes from your class." />
       <VitalBox title="Speed" entry={display.speed} needs="race" hint={VITAL_HINTS.speed} meaning="How far you can walk on your turn, in feet. It comes from your race, or from your subrace when that changes it." />

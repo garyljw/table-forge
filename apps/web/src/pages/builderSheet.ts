@@ -11,6 +11,14 @@ import {
   goldEquipment,
   parseBasket,
   parseEquipmentPicks,
+  parseWearing,
+  pickedFightingStyle,
+  resolveWearing,
+  wearablesOf,
+  type FightingStylePick,
+  type Wearables,
+  type Wearing,
+  type WearingChoice,
   parseGoldRoll,
   type BasketLine,
   type GoldRoll,
@@ -22,6 +30,7 @@ import {
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
+  fightingStyleChoice,
   hitDieSides,
   hitPointBonuses,
   hitPoints,
@@ -71,6 +80,7 @@ import {
 import type { StepId } from "./builderSteps.js";
 import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
+import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -97,6 +107,10 @@ export interface Selection {
    * being bought. All three are kept while `on` is false (the equipment picks are kept too), so switching back and forth loses nothing.
    */
   gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
+  /** The Fighting Style the player picked, by name: only a style the class offers now, otherwise null. */
+  fightingStyle: string | null;
+  /** What the player picked to wear (draft keys `wa`, `ws`). Not checked against what is owned here: `wearingOf` does that. */
+  wearing: WearingChoice;
 }
 
 /** The character's level. The builder has no level picker yet, so every sheet is level 1. */
@@ -140,6 +154,9 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
+    // A stored style that the class does not offer (the class changed, or the draft was edited) is ignored.
+    fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), get("fs"))?.name ?? null,
+    wearing: parseWearing(get("wa"), get("ws")),
   };
 }
 
@@ -191,6 +208,8 @@ export interface SheetEntry {
   itemDim?: boolean[];
   /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
   itemStats?: (string | null)[];
+  /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
+  messages?: { kind: "warning" | "note"; text: string }[];
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -341,7 +360,11 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
-  for (const e of equipmentEntries(equipmentOf(s, equipmentEnv), { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
+  const equipment = equipmentOf(s, equipmentEnv);
+  for (const e of equipmentEntries(equipment, { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
+  const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
+  if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
+  add(armorClassEntry(wearingOf(s, equipmentEnv, m, equipment).wearing));
   return m;
 }
 
@@ -376,6 +399,34 @@ export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment 
     if (gold) return gold;
   }
   return startingEquipment({ cls: sources.cls, background: sources.background }, equipmentDataOf(s, env), s.equipmentPicks, BUILDER_LEVEL);
+}
+
+/**
+ * What the character owns that can be worn, and what is worn: the player's picks where they are valid, otherwise the best combination
+ * that raises no warning. `model` must already hold the ability entries (the modifiers and the Strength score come from it).
+ */
+export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, equipment: StartingEquipment = equipmentOf(s, env)): { owned: Wearables; wearing: Wearing } {
+  const owned = wearablesOf(
+    equipment.items,
+    (id) => env.armors.get(id),
+  );
+  // Armour records that have not loaded yet are not "unknown" items: wait for the data before saying anything.
+  if (env.armors.size === 0) owned.unknown = [];
+  const asSet = (r: ClassOption | null) => (r ? { name: r.summary.name, facts: r.facts } : null);
+  const style = fightingStyleChoice(asSet(s.cls), BUILDER_LEVEL);
+  const option = pickedFightingStyle(style, s.fightingStyle);
+  const fightingStyle: FightingStylePick | null = style && option ? { name: option.name, effect: option.effect, owner: style.owner } : null;
+  const strength = Number(model[abilityKey("strength")]?.text);
+  const wearing = resolveWearing(s.wearing, owned, {
+    mods: finalModifiers(model),
+    strength: Number.isFinite(strength) ? strength : null,
+    training: armorTraining(trainingSources(s), BUILDER_LEVEL),
+    cls: asSet(s.cls),
+    subclass: asSet(s.subclass),
+    level: BUILDER_LEVEL,
+    fightingStyle,
+  });
+  return { owned, wearing };
 }
 
 const feet = (n: number) => `${n} ft`;
