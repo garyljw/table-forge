@@ -34,8 +34,8 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "Simple melee · 1d8 slashing", "Martial ranged · 1d8 piercing". The class words come from the record's structured `category` and `kind`;
- * a field that is missing is left out, never guessed. Dice only when the type is not recorded; the damage part is left out when the weapon
- * does no damage ("0") or has no dice. Null when nothing is left to show.
+ * a field that is missing is left out, never guessed. Dice only when the type is not recorded. A weapon with no damage ("0" or no dice)
+ * still gets its class-only line ("Martial ranged"). Null only when nothing at all is known (no class and no damage).
  */
 export function weaponStatLine(w: Partial<WeaponDamage> & { category?: string | null; kind?: string | null }): string | null {
   const dice = w.damageDice?.trim();
@@ -57,7 +57,7 @@ export function armorStatLine(a: ArmorStats): string {
   return `${word}${SEP}${a.dexModifierCap === null ? `AC ${a.acBase} + Dex` : `AC ${a.acBase} + Dex (max ${a.dexModifierCap})`}`;
 }
 
-/** The stat line of one item by its table and id, or null when it is not a weapon or armour, has no id, or its record is not loaded. */
+/** The stat line of one item by its table and id, or null when it is not a weapon or armour, has no id, its record is not loaded, or (for a weapon) nothing at all is known about it. */
 export function itemStatLine(ref: EquipmentTable | null, itemId: string | null, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
   if (itemId === null) return null;
   if (ref === "weapons") {

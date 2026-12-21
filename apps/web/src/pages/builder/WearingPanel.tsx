@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { armorStatLine, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
+import { armorStatLine, type ArmorStats, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
 import type { SheetEntry } from "../builderSheet.js";
 
 /** Messages (warnings and notes) about what is worn, shown calmly: a warning has a ⚠ and a note is muted. */
@@ -48,8 +48,7 @@ export function WearingPanel({ owned, wearing, ac, onChange }: { owned: Wearable
       {shield && (
         <div className="eq-sub">
           <label>
-            <input type="checkbox" checked={wearing.shield !== null} onChange={(e) => onChange({ shield: e.target.checked })} /> Carry a shield ({shield.name}
-            {shield.stats ? ` — ${armorStatLine(shield.stats)}` : ""})
+            <input type="checkbox" checked={wearing.shield !== null} onChange={(e) => onChange({ shield: e.target.checked })} /> Carry a shield ({shieldLabel(shield)})
           </label>
         </div>
       )}
@@ -60,4 +59,11 @@ export function WearingPanel({ owned, wearing, ac, onChange }: { owned: Wearable
       {ac?.messages && <AcMessages messages={ac.messages} />}
     </section>
   );
+}
+
+/** The shield checkbox detail: "Shield · +2 AC" when the record is just called "Shield", otherwise "<name> — <stat line>". */
+export function shieldLabel(shield: { name: string; stats?: ArmorStats | null }): string {
+  if (!shield.stats) return shield.name;
+  const line = armorStatLine(shield.stats);
+  return shield.name.trim().toLowerCase() === "shield" ? line : `${shield.name} — ${line}`;
 }
