@@ -3108,7 +3108,7 @@ describe("equipment step", () => {
     const panel = await openEquipment();
     const g = group(panel, "Zorp-knight: choose one", 0);
     const select = (await within(g).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — 1d8 slashing"]);
+    expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
     fireEvent.change(select, { target: { value: "zz_brine-staff" } });
     expect(stored().eq).toContain("0%3Azz_brine-staff");
     expect(lines("Equipment").join("|")).toContain("Brine staff");
@@ -3303,9 +3303,9 @@ describe("equipment step", () => {
       renderAt(URL_);
       const panel = await openEquipment();
       const fixed = panel.getAllByRole("group")[0]!;
-      await waitFor(() => expect(fixed.textContent).toContain("Zorp vest — AC 11 + Dex"));
-      expect(fixed.textContent).toContain("Zorp buckler — +2 AC");
-      expect(fixed.textContent).toContain("Zorp axe — 1d8 slashing");
+      await waitFor(() => expect(fixed.textContent).toContain("Zorp vest — Light · AC 11 + Dex"));
+      expect(fixed.textContent).toContain("Zorp buckler — Shield · +2 AC");
+      expect(fixed.textContent).toContain("Zorp axe — Martial melee · 1d8 slashing");
       expect(fixed.textContent).toContain("Zorp cloak");
       expect(fixed.textContent).not.toContain("Zorp cloak —");
     });
@@ -3314,7 +3314,7 @@ describe("equipment step", () => {
       renderAt(URL_);
       const panel = await openEquipment();
       const g = group(panel, "Stat-knight: choose one", 0);
-      await waitFor(() => expect(optBtn(g, "Zorp axe").textContent).toContain("Zorp axe — 1d8 slashing"));
+      await waitFor(() => expect(optBtn(g, "Zorp axe").textContent).toContain("Zorp axe — Martial melee · 1d8 slashing"));
       expect(optBtn(g, "Zorp cloak").textContent).not.toContain("—");
     });
 
@@ -3322,19 +3322,19 @@ describe("equipment step", () => {
       renderAt(`${URL_}${eq({ "zz_stat-knight#2": ["0"] })}`);
       const panel = await openEquipment();
       const select = (await within(group(panel, "Stat-knight: choose one", 1)).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
-      expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — 1d8 slashing"]);
+      expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
       fireEvent.change(select, { target: { value: "zz_brine-staff" } });
-      expect(lines("Equipment").join("|")).toContain("Brine staff — 1d8 slashing");
+      expect(lines("Equipment").join("|")).toContain("Brine staff — Simple melee · 1d8 slashing");
       expect(stored().eq).toContain("0%3Azz_brine-staff");
     });
 
     it("shows the stats on the Equipment box lines", async () => {
       renderAt(`${URL_}${eq({ "zz_stat-knight#1": ["1"] })}`);
       await screen.findByLabelText("Character name");
-      await waitFor(() => expect(lines("Equipment").some((l) => l!.includes("Zorp vest — AC 11 + Dex"))).toBe(true));
+      await waitFor(() => expect(lines("Equipment").some((l) => l!.includes("Zorp vest — Light · AC 11 + Dex"))).toBe(true));
       const text = lines("Equipment");
-      expect(text.some((l) => l!.includes("Zorp buckler — +2 AC"))).toBe(true);
-      expect(text.some((l) => l!.includes("Zorp axe — 1d8 slashing"))).toBe(true);
+      expect(text.some((l) => l!.includes("Zorp buckler — Shield · +2 AC"))).toBe(true);
+      expect(text.some((l) => l!.includes("Zorp axe — Martial melee · 1d8 slashing"))).toBe(true);
       expect(text.find((l) => l!.includes("Zorp cloak"))).not.toContain("—");
     });
   });
@@ -3440,7 +3440,7 @@ describe("equipment step", () => {
       buy(panel, "Glow rope", 3);
       expect(total(panel)).toBe("Spent 20 gp 3 sp · 89 gp 7 sp left");
       expect(stored().gb).toBe("zz_zorp-axe:2,zz_glow-rope:3");
-      await waitFor(() => expect(lines("Equipment").join("|")).toContain("2 × Zorp axe — 1d8 slashing"));
+      await waitFor(() => expect(lines("Equipment").join("|")).toContain("2 × Zorp axe — Martial melee · 1d8 slashing"));
       expect(lines("Equipment").join("|")).toContain("3 × Glow rope");
       expect(lines("Equipment").join("|")).toContain("89 gp 7 sp");
       fireEvent.click(panel.getByRole("button", { name: "Buy one fewer Glow rope" }));

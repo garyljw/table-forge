@@ -27,20 +27,34 @@ export interface ArmorStats {
   stealthDisadvantage?: boolean;
 }
 
-/** "1d8 slashing". Dice only when the type is not recorded; null when the weapon does no damage ("0") or has no dice. */
-export function weaponStatLine(w: Partial<WeaponDamage>): string | null {
+/** The separator between the parts of a stat line, everywhere. */
+const SEP = " · ";
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * "Simple melee · 1d8 slashing", "Martial ranged · 1d8 piercing". The class words come from the record's structured `category` and `kind`;
+ * a field that is missing is left out, never guessed. Dice only when the type is not recorded; the damage part is left out when the weapon
+ * does no damage ("0") or has no dice. Null when nothing is left to show.
+ */
+export function weaponStatLine(w: Partial<WeaponDamage> & { category?: string | null; kind?: string | null }): string | null {
   const dice = w.damageDice?.trim();
-  if (!dice || dice === "0") return null;
-  return w.damageType ? `${dice} ${w.damageType}` : dice;
+  const damage = !dice || dice === "0" ? null : w.damageType ? `${dice} ${w.damageType}` : dice;
+  const cls = [w.category, w.kind].filter((x): x is string => !!x).join(" ");
+  const parts = [cls ? capital(cls) : null, damage].filter((x): x is string => x !== null);
+  return parts.length > 0 ? parts.join(SEP) : null;
 }
 
-/** "AC 11 + Dex", "AC 14 + Dex (max 2)", "AC 16", and "+2 AC" for a shield (its `acBase` is the bonus it adds). */
+const ARMOR_CLASS_WORD: Record<ArmorStats["category"], string> = { light: "Light", medium: "Medium", heavy: "Heavy", shield: "Shield" };
+
+/** "Light · AC 11 + Dex", "Medium · AC 14 + Dex (max 2)", "Heavy · AC 16", and "Shield · +2 AC" for a shield (its `acBase` is the bonus it adds). */
 export function armorStatLine(a: ArmorStats): string {
-  if (a.category === "shield") return `+${a.acBase} AC`;
+  const word = ARMOR_CLASS_WORD[a.category];
+  if (a.category === "shield") return `${word}${SEP}+${a.acBase} AC`;
   // A cap of 0 means no Dexterity bonus counts at all, so it reads as a flat AC.
   const dex = a.addsDexModifier && a.dexModifierCap !== 0;
-  if (!dex) return `AC ${a.acBase}`;
-  return a.dexModifierCap === null ? `AC ${a.acBase} + Dex` : `AC ${a.acBase} + Dex (max ${a.dexModifierCap})`;
+  if (!dex) return `${word}${SEP}AC ${a.acBase}`;
+  return `${word}${SEP}${a.dexModifierCap === null ? `AC ${a.acBase} + Dex` : `AC ${a.acBase} + Dex (max ${a.dexModifierCap})`}`;
 }
 
 /** The stat line of one item by its table and id, or null when it is not a weapon or armour, has no id, or its record is not loaded. */

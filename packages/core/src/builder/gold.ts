@@ -170,6 +170,7 @@ export function formatCopper(cp: number): string {
 /**
  * The table and record id of an item's own weapon or armour record, for the stat line and for wearing. Follows the item's structured
  * `armorId` / `weaponId` links (the record id is not always the item's id); an item with neither falls back to its category and own id.
+ * The link is trusted as it stands: one that points outside the loaded builder documents simply shows no stat line and cannot be worn.
  */
 export function shopRecord(item: Pick<ShopItem, "id" | "category" | "weaponId" | "armorId">): { ref: EquipmentTable; itemId: string } {
   if (item.armorId !== null) return { ref: "armor", itemId: item.armorId };

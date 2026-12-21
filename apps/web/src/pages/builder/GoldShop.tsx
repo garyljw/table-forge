@@ -287,7 +287,7 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
           <h4>{s.label}</h4>
           <ul className="shop-list">
             {s.rows.map((i) => (
-              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={(() => { const r = shopRecord(i); return itemStatLine(r.ref, r.itemId, data); })()} onAdjust={(d) => onAdjust(i.id, d)} />
+              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={shopStats(i, data)} onAdjust={(d) => onAdjust(i.id, d)} />
             ))}
           </ul>
         </section>
@@ -295,6 +295,12 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
       {unpriced > 0 && <p className="b-quiet">{unpriced === 1 ? "1 item has" : `${unpriced} items have`} no listed price, so {unpriced === 1 ? "it" : "they"} cannot be bought here.</p>}
     </div>
   );
+}
+
+/** The stat line of a shop item, from its own weapon or armour record. */
+function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
+  const r = shopRecord(item);
+  return itemStatLine(r.ref, r.itemId, data);
 }
 
 /** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. */
