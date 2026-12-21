@@ -34,3 +34,7 @@ export * from "./factKinds.js";
 export * from "./equipment.js";
 export * from "./equipmentStats.js";
 export * from "./gold.js";
+export * from "./fightingStyle.js";
+export * from "./armorClass.js";
+export * from "./wearing.js";
+export * from "./attacks.js";

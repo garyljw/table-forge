@@ -354,7 +354,12 @@ describe("weapons", () => {
       kind: "melee",
       damageDice: "1d8",
       damageType: "slashing",
+      range: null,
+      properties: [{ name: "Versatile", detail: "1d10" }],
     });
+    // The list carries range and property names/details only, never the descriptions.
+    expect(all.items.find((w) => w.id === "srd_dagger")?.range).toEqual({ normalFeet: 20, longFeet: 60 });
+    expect(JSON.stringify(all)).not.toContain("Two hands.");
     expect(await names("/weapons?category=simple")).toEqual(["Dagger", "Shortbow"]);
     expect(await names("/weapons?category=martial")).toEqual(["Longsword", "Net"]);
     expect(await names("/weapons?kind=ranged")).toEqual(["Net", "Shortbow"]);
@@ -367,6 +372,17 @@ describe("weapons", () => {
     const detail = WeaponDetailResponse.parse(await (await get("/weapons/srd_net")).json());
     expect(detail.data).toMatchObject({ damageDice: "0", damageType: null });
     expect(await names("/weapons?damageType=bludgeoning")).toEqual([]);
+  });
+
+  it("an unreadable stored record lists with null properties and range, not an empty list", async () => {
+    await env.DB.prepare("INSERT INTO weapons (id, document_key, name, name_search, category, kind, damage_dice, damage_type, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind("srd_zz_broken", "srd-2014", "Zz Broken", "zz broken", "simple", "melee", "1d4", "piercing", "{not json")
+      .run();
+    const res = await get("/weapons");
+    expect(res.status).toBe(200);
+    const all = WeaponListResponse.parse(await res.json());
+    expect(all.items.find((w) => w.id === "srd_zz_broken")).toMatchObject({ range: null, properties: null });
+    expect(all.items.find((w) => w.id === "srd_longsword")?.properties).toEqual([{ name: "Versatile", detail: "1d10" }]);
   });
 
   it("returns properties and range, and never serves a private document's weapon", async () => {
@@ -576,6 +592,14 @@ describe("items", () => {
     expect(list.items.map((i) => i.name)).toEqual(["Test Chain Mail", "Test Gadget", "Test Longsword", "Test Lute", "Test Rope", "Test Shield"]);
     expect(list.items.find((i) => i.name === "Test Rope")).toMatchObject({ category: "adventuring-gear", costGp: 1, weightLb: 10 });
     expect(list.items.find((i) => i.name === "Test Gadget")).toMatchObject({ costGp: 0, weightLb: null });
+  });
+
+  it("lists each item's weapon and armour record links (null when it has none)", async () => {
+    const list = ItemListResponse.parse(await (await get("/items")).json());
+    const link = (n: string) => list.items.find((i) => i.name === n);
+    expect(link("Test Longsword")).toMatchObject({ weaponId: "srd_longsword", armorId: null });
+    expect(link("Test Chain Mail")).toMatchObject({ weaponId: null, armorId: "srd_chain-mail" });
+    expect(link("Test Rope")).toMatchObject({ weaponId: null, armorId: null });
   });
 
   it("filters by category, gear-only, source and name", async () => {

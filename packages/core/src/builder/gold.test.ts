@@ -38,11 +38,13 @@ const bgFacts: BackgroundFact[] = [
 const background = { id: "zz_hermit", name: "Zorp-hermit", facts: bgFacts };
 
 const ITEMS: ShopItem[] = [
-  { id: "zz_zorp-axe", name: "Zorp axe", category: "weapon", costGp: 10 },
-  { id: "zz_zorp-mail", name: "Zorp mail", category: "armor", costGp: 50 },
-  { id: "zz_glow-rope", name: "Glow rope", category: "adventuring-gear", costGp: 0.1 },
-  { id: "zz_glow-pebble", name: "Glow pebble", category: "adventuring-gear", costGp: 0.05 },
-  { id: "zz_free-thing", name: "Free thing", category: "adventuring-gear", costGp: 0 },
+  { id: "zz_zorp-axe", name: "Zorp axe", category: "weapon", costGp: 10, weaponId: "zz_zorp-axe", armorId: null },
+  { id: "zz_zorp-mail", name: "Zorp mail", category: "armor", costGp: 50, weaponId: null, armorId: "zz_zorp-mail" },
+  { id: "zz_glow-rope", name: "Glow rope", category: "adventuring-gear", costGp: 0.1, weaponId: null, armorId: null },
+  { id: "zz_glow-pebble", name: "Glow pebble", category: "adventuring-gear", costGp: 0.05, weaponId: null, armorId: null },
+  { id: "zz_quilted-armor", name: "Quilted armor", category: "armor", costGp: 5, weaponId: null, armorId: "zz_quilted" },
+  { id: "zz_zorp-blade-item", name: "Zorp blade", category: "weapon", costGp: 8, weaponId: "zz_zorp-blade", armorId: null },
+  { id: "zz_free-thing", name: "Free thing", category: "adventuring-gear", costGp: 0, weaponId: null, armorId: null },
 ];
 
 /** A die source that returns the given faces (1-based) in order. */
@@ -187,6 +189,13 @@ describe("gold instead of equipment", () => {
     expect(gold.gold).toHaveLength(1);
     expect(gold.gold[0]!.cp).toBe(12000);
     expect(gold.gold[0]!.gp).toBe(120);
+  });
+  it("a bought item uses the id of its own armour or weapon record, not its own id", () => {
+    const gold = goldEquipment({ sources, level: 1, roll, basket: [{ itemId: "zz_quilted-armor", quantity: 1 }, { itemId: "zz_zorp-blade-item", quantity: 1 }], items: ITEMS })!;
+    expect(gold.items.map((i) => [i.name, i.ref, i.itemId])).toEqual([
+      ["Quilted armor", "armor", "zz_quilted"],
+      ["Zorp blade", "weapons", "zz_zorp-blade"],
+    ]);
   });
   it("lists what is bought, tagged Bought, with the leftover gold", () => {
     const gold = goldEquipment({ sources, level: 1, roll, basket: [{ itemId: "zz_zorp-axe", quantity: 2 }, { itemId: "zz_glow-rope", quantity: 3 }], items: ITEMS })!;

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ArmorStats, EquipmentWeapon, ShopItem } from "@table-forge/core";
+import { normaliseWeaponProperties, type ArmorStats, type EquipmentWeapon, type ShopItem } from "@table-forge/core";
 import { getItemSet, listArmor, listItems, listWeapons } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { BUILDER_DOCUMENTS } from "../builderLogic.js";
@@ -13,20 +13,23 @@ async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listWeapons({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const w of r.items) out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType });
+      for (const w of r.items) {
+        const p = normaliseWeaponProperties(w.properties);
+        out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType, properties: w.properties === null ? null : p.properties, versatileDice: p.versatileDice, range: w.range ?? null });
+      }
       if (page >= r.totalPages) break;
     }
   }
   return out;
 }
 
-/** Every armour record's category and AC stats by id, from the builder's documents. */
+/** Every armour record's category, AC stats, Strength requirement and Stealth penalty by id, from the builder's documents. */
 async function loadArmor(signal: AbortSignal): Promise<Map<string, ArmorStats>> {
   const out = new Map<string, ArmorStats>();
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listArmor({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const a of r.items) out.set(a.id, { category: a.category, acBase: a.acBase, addsDexModifier: a.addsDexModifier, dexModifierCap: a.dexModifierCap });
+      for (const a of r.items) out.set(a.id, { category: a.category, acBase: a.acBase, addsDexModifier: a.addsDexModifier, dexModifierCap: a.dexModifierCap, strengthRequired: a.strengthRequired, stealthDisadvantage: a.stealthDisadvantage });
       if (page >= r.totalPages) break;
     }
   }
@@ -92,13 +95,13 @@ export function useItemGroups(ids: readonly string[]): { groups: ReadonlyMap<str
   }, [state, key]);
 }
 
-/** Every item of the item list from the builder's documents (weapons and armour included, under the same ids as their own records). */
+/** Every item of the item list from the builder's documents (weapons and armour included; each carries the id of its own weapon or armour record, which can differ from the item id). */
 async function loadShopItems(signal: AbortSignal): Promise<ShopItem[]> {
   const out: ShopItem[] = [];
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listItems({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const i of r.items) out.push({ id: i.id, name: i.name, category: i.category, costGp: i.costGp });
+      for (const i of r.items) out.push({ id: i.id, name: i.name, category: i.category, costGp: i.costGp, weaponId: i.weaponId, armorId: i.armorId });
       if (page >= r.totalPages) break;
     }
   }

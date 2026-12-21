@@ -91,6 +91,10 @@ export function describeClassFact(fact: ClassFact): string {
       return "Starting equipment";
     case "startingWealth":
       return `Starting wealth: ${fact.dice}d${fact.sides}${fact.multiplier === 1 ? "" : ` × ${fact.multiplier}`} gp`;
+    case "unarmoredArmorClass":
+      return `Armour Class without armour: ${[String(fact.base), ...fact.abilities.map(abilityName)].join(" + ")}; ${fact.shield === "allowed" ? "a shield still counts" : "not with a shield"}`;
+    case "armorRestriction":
+      return fact.shields === "nonMetalOnly" ? "Won't wear metal armour; shields must not be metal" : fact.shields === "forbidden" ? "Won't wear metal armour or use shields" : "Won't wear metal armour; shields are fine";
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;
@@ -133,6 +137,8 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return SIZE_NAMES[fact.size];
     case "darkvision":
       return `Darkvision ${fact.feet} ft`;
+    case "heavyArmorNoSpeedPenalty":
+      return "Speed is not reduced by heavy armour";
     case "hitPointsPerLevel":
       return `Hit point maximum +${fact.amount} per level`;
     case "tagline":

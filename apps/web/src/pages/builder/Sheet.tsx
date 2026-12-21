@@ -11,7 +11,7 @@ import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
 import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
 import { VITAL_HINTS } from "./skillHints.js";
-import { VitalsRow } from "./Vitals.js";
+import { AttacksBox, VitalsRow } from "./Vitals.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import type { StepId } from "../builderSteps.js";
 
@@ -113,6 +113,7 @@ export function SheetBody({
       <div className="sheet-body">
         {part === "all" && abilityArea}
         <VitalsRow display={display} />
+        <AttacksBox display={display} />
         <div className="sheet-profs">
           <SavesBox display={display} />
           <SkillsBox display={display} onOpenStep={onOpenStep} />
@@ -209,6 +210,11 @@ export function SheetBody({
             >
               {shown("subclass") ?? <Prompt>Not picked yet. {cls.summary.name} chooses one at level 1.</Prompt>}
               {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
+            </Box>
+          )}
+          {display.fightingStyle && (
+            <Box title="Fighting Style" entry={display.fightingStyle} hint={VITAL_HINTS.fightingStyle} why={<Meaning meaning="A fighting specialty your class lets you pick once. Pick it in the Class step." />}>
+              {shown("fightingStyle") ?? <Prompt>Not picked yet. Pick one in the Class step.</Prompt>}
             </Box>
           )}
           <ToolsBox display={display} />

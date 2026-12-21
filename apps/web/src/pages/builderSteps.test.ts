@@ -39,6 +39,11 @@ describe("step completeness", () => {
     expect(stepsDone({ ...none, className: "Zed", subclassName: "Path" }).class).toBe(true);
   });
 
+  it("class is not done while its Fighting Style is still to pick", () => {
+    expect(stepsDone({ ...none, className: "Zed", stylePending: true }).class).toBe(false);
+    expect(stepsDone({ ...none, className: "Zed", stylePending: false }).class).toBe(true);
+  });
+
   it("race needs a subrace (or 'just the race') when it has subraces", () => {
     expect(stepsDone({ ...none, raceName: "Alpha" }).race).toBe(true);
     expect(stepsDone({ ...none, raceName: "Alpha", subracePending: true }).race).toBe(false);

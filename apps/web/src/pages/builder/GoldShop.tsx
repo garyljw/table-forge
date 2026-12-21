@@ -12,7 +12,7 @@ import {
   rollText,
   rollWealth,
   shopGroupOf,
-  shopTable,
+  shopRecord,
   wealthRange,
   wealthText,
   type BasketLine,
@@ -66,6 +66,7 @@ export function GoldShop({
   data,
   onRoll,
   onAdjust,
+  onClear,
 }: {
   equipment: StartingEquipment;
   wealth: Wealth;
@@ -78,6 +79,8 @@ export function GoldShop({
   onRoll: (roll: GoldRoll) => void;
   /** Buy one more (+1) or one fewer (-1) of an item. */
   onAdjust: (itemId: string, delta: number) => void;
+  /** Put everything in the basket back (the gold roll stays). */
+  onClear: () => void;
 }) {
   const checked = checkGoldRoll(wealth, roll);
   return (
@@ -90,7 +93,7 @@ export function GoldShop({
           ))}
         </ul>
       )}
-      {checked.ok && <Shop equipment={equipment} items={items} failed={failed} basket={basket} data={data} onAdjust={onAdjust} />}
+      {checked.ok && <Shop equipment={equipment} items={items} failed={failed} basket={basket} data={data} onAdjust={onAdjust} onClear={onClear} />}
     </div>
   );
 }
@@ -223,7 +226,7 @@ function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll; gp: 
   );
 }
 
-function Shop({ equipment, items, failed, basket, data, onAdjust }: { equipment: StartingEquipment; items: readonly ShopItem[] | null; failed: boolean; basket: readonly BasketLine[]; data: Pick<EquipmentData, "weapons" | "armorStatsOf">; onAdjust: (id: string, delta: number) => void }) {
+function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { equipment: StartingEquipment; items: readonly ShopItem[] | null; failed: boolean; basket: readonly BasketLine[]; data: Pick<EquipmentData, "weapons" | "armorStatsOf">; onAdjust: (id: string, delta: number) => void; onClear: () => void }) {
   const searchId = useId();
   const groupId = useId();
   const [q, setQ] = useState("");
@@ -245,9 +248,12 @@ function Shop({ equipment, items, failed, basket, data, onAdjust }: { equipment:
   const sections = SHOP_GROUPS.map((g) => ({ ...g, rows: shown.filter((i) => shopGroupOf(i.category) === g.id).sort((a, b) => a.name.localeCompare(b.name)) })).filter((s) => s.rows.length > 0);
   return (
     <div className="shop">
-      <p className={`shop-total${shop.over ? " is-over" : ""}`} aria-live="polite">
-        <span>Spent {formatCopper(shop.spentCp)}</span> {"·"} <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong>
-      </p>
+      <div className={`shop-total${shop.over ? " is-over" : ""}`}>
+        <p className="shop-sum" aria-live="polite">
+          <span>Spent {formatCopper(shop.spentCp)}</span> {"·"} <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong>
+        </p>
+        {basket.length > 0 && <EmptyBasket onClear={onClear} />}
+      </div>
       <div className="shop-filters">
         <label htmlFor={searchId}>Search the items</label> <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} />{" "}
         <label htmlFor={groupId}>Show</label>{" "}
@@ -281,12 +287,72 @@ function Shop({ equipment, items, failed, basket, data, onAdjust }: { equipment:
           <h4>{s.label}</h4>
           <ul className="shop-list">
             {s.rows.map((i) => (
-              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={itemStatLine(shopTable(i.category), i.id, data)} onAdjust={(d) => onAdjust(i.id, d)} />
+              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={shopStats(i, data)} onAdjust={(d) => onAdjust(i.id, d)} />
             ))}
           </ul>
         </section>
       ))}
       {unpriced > 0 && <p className="b-quiet">{unpriced === 1 ? "1 item has" : `${unpriced} items have`} no listed price, so {unpriced === 1 ? "it" : "they"} cannot be bought here.</p>}
+    </div>
+  );
+}
+
+/** The stat line of a shop item, from its own weapon or armour record. */
+function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
+  const r = shopRecord(item);
+  return itemStatLine(r.ref, r.itemId, data);
+}
+
+/** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. */
+function EmptyBasket({ onClear }: { onClear: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (confirming) yesRef.current?.focus();
+    else if (refocus.current) {
+      refocus.current = false;
+      btnRef.current?.focus();
+    }
+  }, [confirming]);
+  const close = () => {
+    refocus.current = true;
+    setConfirming(false);
+  };
+  if (!confirming) {
+    return (
+      <button type="button" ref={btnRef} className="b-btn" onClick={() => setConfirming(true)}>
+        Empty basket
+      </button>
+    );
+  }
+  return (
+    <div
+      role="group"
+      aria-label="Confirm empty basket"
+      className="b-reset-confirm"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <span>Put everything back?</span>
+      <button
+        type="button"
+        ref={yesRef}
+        className="b-btn b-danger"
+        onClick={() => {
+          // The basket is empty afterwards, so the button is gone; there is nothing to return focus to.
+          onClear();
+        }}
+      >
+        Yes, empty it
+      </button>
+      <button type="button" className="b-btn" onClick={close}>
+        Cancel
+      </button>
     </div>
   );
 }

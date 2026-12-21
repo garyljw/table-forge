@@ -25,6 +25,10 @@ export const WeaponSummary = z.object({
   damageDice: z.string().min(1),
   /** Damage type slug, e.g. `slashing`; null when the source gives none. */
   damageType: z.string().min(1).nullable(),
+  /** Ammunition or thrown range in feet; null for a melee-only weapon. */
+  range: z.object({ normalFeet: z.number().int().min(0), longFeet: z.number().int().min(0) }).nullable(),
+  /** The weapon's properties by name and detail only (the list never carries the descriptions). Null when the stored record cannot be read ("not recorded", not "none"). */
+  properties: z.array(WeaponProperty.pick({ name: true, detail: true })).nullable(),
 });
 export type WeaponSummary = z.infer<typeof WeaponSummary>;
 
@@ -32,8 +36,6 @@ export const Weapon = WeaponSummary.extend({
   dmOnly: DmOnly,
   /** An improvised weapon (no SRD 5.1 entry is one). */
   improvised: z.boolean(),
-  /** Ammunition or thrown range in feet; null for a melee-only weapon. */
-  range: z.object({ normalFeet: z.number().int().min(0), longFeet: z.number().int().min(0) }).nullable(),
   properties: z.array(WeaponProperty),
 });
 export type Weapon = z.infer<typeof Weapon>;

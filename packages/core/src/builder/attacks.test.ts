@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import type { AbilityKey } from "@table-forge/shared";
+import { attackLines, normaliseWeaponProperties, type AttackInput, type EquipmentWeapon, type WeaponTrainingResult } from "./index.js";
+
+const MODS = (o: Partial<Record<AbilityKey, number>> = {}): Record<AbilityKey, number> => ({ strength: 3, dexterity: 1, constitution: 0, intelligence: 0, wisdom: 0, charisma: 0, ...o });
+const w = (id: string, name: string, o: Partial<EquipmentWeapon> = {}): EquipmentWeapon => ({ id, name, category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing", properties: [], ...o });
+const owned = (rec: EquipmentWeapon) => ({ id: rec.id, name: rec.name, record: rec });
+const TRAIN_ALL: WeaponTrainingResult = { categories: [{ category: "simple", sources: [] }, { category: "martial", sources: [] }], specific: [] };
+const TRAIN_NONE: WeaponTrainingResult = { categories: [], specific: [] };
+const style = (effect: "archery" | "dueling" | "greatWeaponFighting" | "twoWeaponFighting" | "protection" | "defense") => ({ name: "Zorp Style", effect, owner: "Zorper" });
+const base = (weapons: AttackInput["weapons"], o: Partial<AttackInput> = {}): AttackInput => ({ mods: MODS(), proficiencyBonus: 2, weapons, training: TRAIN_ALL, fightingStyle: null, ...o });
+const line = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => attackLines(base([owned(rec)], o))[0]!;
+
+describe("normaliseWeaponProperties", () => {
+  it("lowercases, ignores unknown names, dedupes and reads a strict versatile die", () => {
+    const r = normaliseWeaponProperties([
+      { name: "Finesse", detail: null },
+      { name: "TWO-HANDED", detail: null },
+      { name: "Versatile", detail: "1d10" },
+      { name: "Zorp", detail: null },
+      { name: "finesse", detail: null },
+    ]);
+    expect(r.properties).toEqual(["finesse", "two-handed", "versatile"]);
+    expect(r.versatileDice).toBe("1d10");
+  });
+  it("ignores a versatile detail that is not a plain die", () => {
+    expect(normaliseWeaponProperties([{ name: "Versatile", detail: "1d10 slashing" }]).versatileDice).toBeNull();
+    expect(normaliseWeaponProperties([{ name: "Versatile", detail: null }]).versatileDice).toBeNull();
+  });
+  it("copes with no properties", () => {
+    expect(normaliseWeaponProperties(undefined)).toEqual({ properties: [], versatileDice: null });
+  });
+});
+
+describe("ability and bonus", () => {
+  it("a melee weapon uses Strength plus proficiency", () => {
+    const l = line(w("zz_sword", "Zorp sword"));
+    expect(l.bonus).toBe(5);
+    expect(l.damage).toBe("1d8+3 slashing");
+    expect(l.bonusParts.map((p) => [p.label, p.value])).toEqual([["Strength", 3], ["Proficiency", 2]]);
+    expect(l.damageParts.map((p) => [p.label, p.value])).toEqual([["Strength", 3]]);
+  });
+  it("a ranged weapon uses Dexterity", () => {
+    const l = line(w("zz_bow", "Zorp bow", { kind: "ranged", damageDice: "1d6", damageType: "piercing", properties: ["ammunition"], range: { normalFeet: 80, longFeet: 320 } }), { mods: MODS({ strength: 3, dexterity: 4 }) });
+    expect(l.bonus).toBe(6);
+    expect(l.damage).toBe("1d6+4 piercing");
+    expect(l.notes).toEqual(["range 80/320 ft", "ammunition"]);
+  });
+  it("finesse takes Dexterity when it is higher, and says so", () => {
+    const l = line(w("zz_rapier", "Zorp rapier", { properties: ["finesse"] }), { mods: MODS({ strength: 1, dexterity: 4 }) });
+    expect(l.bonus).toBe(6);
+    expect(l.bonusParts[0]).toMatchObject({ label: "Dexterity", value: 4 });
+    expect(l.bonusParts[0]!.detail).toMatch(/finesse/);
+    expect(l.damage).toBe("1d8+4 slashing");
+  });
+  it("finesse takes Strength when it is higher, and on a tie", () => {
+    const f = w("zz_rapier", "Zorp rapier", { properties: ["finesse"] });
+    expect(line(f, { mods: MODS({ strength: 3, dexterity: 1 }) }).bonusParts[0]).toMatchObject({ label: "Strength", value: 3 });
+    expect(line(f, { mods: MODS({ strength: 2, dexterity: 2 }) }).bonusParts[0]).toMatchObject({ label: "Strength" });
+  });
+  it("a thrown melee weapon uses its melee ability, with a thrown range note", () => {
+    const l = line(w("zz_spear", "Zorp spear", { damageDice: "1d6", properties: ["thrown"], range: { normalFeet: 20, longFeet: 60 } }), { mods: MODS({ strength: 2, dexterity: 4 }) });
+    expect(l.bonusParts[0]).toMatchObject({ label: "Strength", value: 2 });
+    expect(l.notes).toContain("thrown 20/60 ft");
+  });
+  it("a negative modifier still applies", () => {
+    const l = line(w("zz_club", "Zorp club", { damageDice: "1d4" }), { mods: MODS({ strength: -1 }) });
+    expect(l.bonus).toBe(1);
+    expect(l.damage).toBe("1d4-1 slashing");
+  });
+  it("a zero modifier adds nothing to the dice", () => {
+    expect(line(w("zz_club", "Zorp club"), { mods: MODS({ strength: 0 }) }).damage).toBe("1d8 slashing");
+  });
+  it("no ability scores: no bonus and no damage figure", () => {
+    const l = line(w("zz_sword", "Zorp sword"), { mods: null });
+    expect(l.bonus).toBeNull();
+    expect(l.damage).toBeNull();
+    expect(l.recorded).toBe(true);
+  });
+});
+
+describe("training", () => {
+  it("trained by category adds proficiency; untrained does not and says so", () => {
+    expect(line(w("zz_sword", "Zorp sword", { category: "martial" }), { training: { categories: [{ category: "martial", sources: [] }], specific: [] } }).bonus).toBe(5);
+    const u = line(w("zz_sword", "Zorp sword", { category: "martial" }), { training: { categories: [{ category: "simple", sources: [] }], specific: [] } });
+    expect(u.bonus).toBe(3);
+    expect(u.notes).toContain("Not trained: no proficiency bonus");
+    expect(u.bonusParts.map((p) => p.label)).toEqual(["Strength"]);
+  });
+  it("trained by a specific weapon id", () => {
+    const t: WeaponTrainingResult = { categories: [], specific: [{ weaponId: "zz_sword", name: "Zorp sword", sources: [], coveredBy: null }] };
+    expect(line(w("zz_sword", "Zorp sword"), { training: t }).bonus).toBe(5);
+    expect(line(w("zz_other", "Zorp other"), { training: t }).bonus).toBe(3);
+  });
+  it("a specific training with no id matches by name ignoring case", () => {
+    const t: WeaponTrainingResult = { categories: [], specific: [{ weaponId: null, name: "zorp SWORD", sources: [], coveredBy: null }] };
+    expect(line(w("zz_sword", "Zorp sword"), { training: t }).bonus).toBe(5);
+  });
+  it("untrained weapons still show", () => {
+    expect(line(w("zz_sword", "Zorp sword"), { training: TRAIN_NONE }).damage).toBe("1d8+3 slashing");
+  });
+});
+
+describe("fighting styles", () => {
+  const bow = w("zz_bow", "Zorp bow", { kind: "ranged", damageDice: "1d6", damageType: "piercing", properties: ["ammunition"], range: { normalFeet: 80, longFeet: 320 } });
+  it("Archery adds 2 to hit with ranged weapons only", () => {
+    const l = line(bow, { fightingStyle: style("archery"), mods: MODS({ dexterity: 3 }) });
+    expect(l.bonus).toBe(7);
+    expect(l.bonusParts.at(-1)).toMatchObject({ value: 2, from: "feature", owner: "Zorper" });
+    expect(l.damage).toBe("1d6+3 piercing");
+  });
+  it("Archery does not apply to a thrown melee weapon or a melee weapon", () => {
+    const spear = w("zz_spear", "Zorp spear", { properties: ["thrown"], range: { normalFeet: 20, longFeet: 60 } });
+    expect(line(spear, { fightingStyle: style("archery") }).bonus).toBe(5);
+    expect(line(w("zz_sword", "Zorp sword"), { fightingStyle: style("archery") }).bonus).toBe(5);
+  });
+  it("Dueling adds 2 damage to a melee weapon that is not two-handed, with a note", () => {
+    const l = line(w("zz_sword", "Zorp sword"), { fightingStyle: style("dueling") });
+    expect(l.damage).toBe("1d8+5 slashing");
+    expect(l.notes).toContain("Dueling +2 only with no other weapon in hand");
+    expect(l.damageParts.at(-1)).toMatchObject({ value: 2, from: "feature" });
+    expect(l.bonus).toBe(5);
+  });
+  it("Dueling does not apply to two-handed or ranged weapons", () => {
+    const gs = w("zz_great", "Zorp greatsword", { damageDice: "2d6", properties: ["heavy", "two-handed"] });
+    expect(line(gs, { fightingStyle: style("dueling") }).damage).toBe("2d6+3 slashing");
+    expect(line(bow, { fightingStyle: style("dueling") }).damage).toBe("1d6+1 piercing");
+  });
+  it("versatile shows both figures; Dueling does not touch the two-handed one", () => {
+    const sword = w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" });
+    expect(line(sword).damage).toBe("1d8+3 slashing (1d10+3 two-handed)");
+    expect(line(sword, { fightingStyle: style("dueling") }).damage).toBe("1d8+5 slashing (1d10+3 two-handed)");
+    expect(line(sword).twoHandedDice).toBe("1d10");
+  });
+  it("versatile without a recorded die shows only the one-handed figure", () => {
+    expect(line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: null })).damage).toBe("1d8+3 slashing");
+  });
+  it("Great Weapon Fighting is a note on two-handed and versatile melee weapons, with no number change", () => {
+    const gs = w("zz_great", "Zorp greatsword", { damageDice: "2d6", properties: ["two-handed"] });
+    const vs = w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" });
+    const g = line(gs, { fightingStyle: style("greatWeaponFighting") });
+    expect(g.notes).toContain("Reroll 1s and 2s on damage");
+    expect(g.damage).toBe("2d6+3 slashing");
+    expect(line(vs, { fightingStyle: style("greatWeaponFighting") }).notes).toContain("Reroll 1s and 2s on damage (two hands)");
+    expect(line(w("zz_dagger", "Zorp dagger"), { fightingStyle: style("greatWeaponFighting") }).notes).toEqual([]);
+    expect(line(bow, { fightingStyle: style("greatWeaponFighting") }).notes.join()).not.toMatch(/Reroll/);
+  });
+  it("Two-Weapon Fighting is a note on light melee weapons", () => {
+    const dagger = w("zz_dagger", "Zorp dagger", { damageDice: "1d4", properties: ["light", "finesse"] });
+    const l = line(dagger, { fightingStyle: style("twoWeaponFighting") });
+    expect(l.notes).toContain("Add your modifier to the off-hand attack's damage");
+    expect(l.damage).toBe("1d4+3 slashing");
+    expect(line(w("zz_sword", "Zorp sword"), { fightingStyle: style("twoWeaponFighting") }).notes).toEqual([]);
+  });
+  it("Protection and Defense change nothing on attacks", () => {
+    const a = line(w("zz_sword", "Zorp sword"));
+    expect(line(w("zz_sword", "Zorp sword"), { fightingStyle: style("protection") })).toEqual(a);
+    expect(line(w("zz_sword", "Zorp sword"), { fightingStyle: style("defense") })).toEqual(a);
+  });
+});
+
+describe("damage forms", () => {
+  it("flat damage adds the modifier", () => {
+    const blow = w("zz_blow", "Zorp blowgun", { kind: "ranged", damageDice: "1", damageType: "piercing" });
+    expect(line(blow, { mods: MODS({ dexterity: 2 }) }).damage).toBe("3 piercing");
+    expect(line(blow, { mods: MODS({ dexterity: -3 }) }).damage).toBe("0 piercing");
+  });
+  it("no damage (0 or empty) is Special with no breakdown", () => {
+    for (const dice of ["0", "", "  "]) {
+      const l = line(w("zz_net", "Zorp net", { damageDice: dice, damageType: null, kind: "ranged", properties: ["special", "thrown"], range: { normalFeet: 5, longFeet: 15 } }));
+      expect(l.damage).toBe("Special");
+      expect(l.damageParts).toEqual([]);
+      expect(l.notes).toContain("special rules");
+    }
+  });
+  it("unreadable dice are Not recorded (null), never guessed", () => {
+    const l = line(w("zz_odd", "Zorp odd", { damageDice: "d8+" }));
+    expect(l.damage).toBeNull();
+    expect(l.bonus).toBe(5);
+  });
+  it("a missing damage type just leaves the type out", () => {
+    expect(line(w("zz_odd", "Zorp odd", { damageType: null })).damage).toBe("1d8+3");
+  });
+  it("reach, loading and heavy get short notes", () => {
+    const l = line(w("zz_pike", "Zorp pike", { properties: ["heavy", "reach", "two-handed"] }));
+    expect(l.notes).toEqual(["reach", "heavy"]);
+    expect(line(w("zz_xbow", "Zorp crossbow", { kind: "ranged", properties: ["loading", "ammunition"] })).notes).toEqual(["ammunition", "loading"]);
+  });
+});
+
+describe("lines", () => {
+  it("one line per distinct weapon, then the unarmed strike", () => {
+    const a = owned(w("zz_a", "A"));
+    const lines = attackLines(base([a, a, owned(w("zz_b", "B"))]));
+    expect(lines.map((l) => l.name)).toEqual(["A", "B", "Unarmed strike"]);
+  });
+  it("a weapon whose record is not loaded is not recorded", () => {
+    const lines = attackLines(base([{ id: "zz_gone", name: "Gone", record: null }]));
+    expect(lines[0]).toMatchObject({ name: "Gone", weaponId: "zz_gone", bonus: null, damage: null, recorded: false });
+  });
+  it("the unarmed strike is Strength plus proficiency, 1 + Strength bludgeoning, even untrained", () => {
+    const l = attackLines(base([], { training: TRAIN_NONE }))[0]!;
+    expect(l).toMatchObject({ name: "Unarmed strike", weaponId: null, bonus: 5, damage: "4 bludgeoning" });
+    expect(l.bonusParts.map((p) => p.label)).toEqual(["Strength", "Proficiency"]);
+  });
+  it("the unarmed strike with a negative Strength modifier", () => {
+    expect(attackLines(base([], { mods: MODS({ strength: -1 }) }))[0]).toMatchObject({ bonus: 1, damage: "0 bludgeoning" });
+  });
+  it("the unarmed strike has no figures before the scores are set", () => {
+    expect(attackLines(base([], { mods: null }))[0]).toMatchObject({ bonus: null, damage: null, recorded: true });
+  });
+  it("a Monk is not special-cased (Martial Arts is not a recorded fact)", () => {
+    expect(attackLines(base([], { fightingStyle: null }))[0]!.damage).toBe("4 bludgeoning");
+  });
+});
+
+describe("review fixes", () => {
+  it("unreadable properties (null) still give a line, as plain melee or ranged, with a note", () => {
+    const l = line(w("zz_blade", "Zorp blade", { properties: null }));
+    expect(l.recorded).toBe(true);
+    expect(l.bonus).toBe(5);
+    expect(l.damage).toBe("1d8+3 slashing");
+    expect(l.notes).toContain("Weapon properties not recorded: finesse, versatile and thrown can't be checked.");
+    const r = line(w("zz_bow", "Zorp bow", { kind: "ranged", properties: null }));
+    expect(r.bonus).toBe(3);
+  });
+  it("an empty property list is not the same as unreadable", () => {
+    expect(line(w("zz_blade", "Zorp blade")).notes.join()).not.toContain("not recorded");
+  });
+  it("flat damage never goes below 0", () => {
+    const l = line(w("zz_pin", "Zorp pin", { damageDice: "1", damageType: "piercing" }), { mods: MODS({ strength: -2 }) });
+    expect(l.damage).toBe("0 piercing");
+    expect(l.notes).toContain("Damage is never below 0");
+    const unarmed = attackLines(base([], { mods: MODS({ strength: -2 }) })).at(-1)!;
+    expect(unarmed.damage).toBe("0 bludgeoning");
+    expect(unarmed.notes).toContain("Damage is never below 0");
+  });
+  it("dice damage that can go below 0 gets the note, once, for either figure", () => {
+    const one = line(w("zz_twig", "Zorp twig", { damageDice: "1d4" }), { mods: MODS({ strength: -3 }) });
+    expect(one.damage).toBe("1d4-3 slashing");
+    expect(one.notes.filter((n) => n === "Damage is never below 0")).toHaveLength(1);
+    const two = line(w("zz_staff", "Zorp staff", { damageDice: "2d4", versatileDice: "1d4", properties: ["versatile"] }), { mods: MODS({ strength: -2 }) });
+    expect(two.damage).toBe("2d4-2 slashing (1d4-2 two-handed)");
+    expect(two.notes.filter((n) => n === "Damage is never below 0")).toHaveLength(1);
+    expect(line(w("zz_ok", "Zorp ok", { damageDice: "1d8" }), { mods: MODS({ strength: -1 }) }).notes).not.toContain("Damage is never below 0");
+    expect(line(w("zz_ok2", "Zorp ok2", { damageDice: "1d4" }), { mods: MODS({ strength: -1 }) }).notes).not.toContain("Damage is never below 0");
+  });
+  it("dice damage keeps its negative modifier", () => {
+    expect(line(w("zz_dirk", "Zorp dirk", { damageDice: "1d6" }), { mods: MODS({ strength: -1 }) }).damage).toBe("1d6-1 slashing");
+  });
+  it("a versatile weapon whose die is not a plain die notes that two-handed damage is not recorded", () => {
+    const l = line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: null }));
+    expect(l.notes).toContain("Two-handed damage not recorded.");
+    expect(l.damage).toBe("1d8+3 slashing");
+    expect(line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" })).notes).not.toContain("Two-handed damage not recorded.");
+  });
+});

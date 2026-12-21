@@ -12,7 +12,9 @@ const classFacts = [
   { kind: "weaponTraining", category: "martial", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "weaponTrainingSpecific", weaponId: null, name: "Glaive of Zorp", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass", level: 1, source: src },
-  { kind: "fightingStyle", level: 1, source: src },
+  { kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level: 1, source: src },
+  { kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "allowed", level: 1, source: src },
+  { kind: "armorRestriction", forbiddenArmorIds: ["zz_chain-shirt"], shields: "nonMetalOnly", level: 1, source: { featureId: null, name: "Proficiencies" } },
   { kind: "subclassChoice", level: 3, source: src },
 ];
 describe("ClassFact", () => {
@@ -33,6 +35,16 @@ describe("ClassFact", () => {
     { ...classFacts[4], armor: "plate" },
     { ...classFacts[5], category: "exotic" },
     { ...classFacts[7], abilities: [] },
+    { ...classFacts[8], options: [] },
+    { ...classFacts[8], options: undefined },
+    { ...classFacts[8], options: [{ name: "Zz", effect: "magic" }] },
+    { ...classFacts[8], options: Array.from({ length: 11 }, (_, i) => ({ name: `Zz ${i}`, effect: "archery" })) },
+    { ...classFacts[9], base: 9 },
+    { ...classFacts[9], base: 21 },
+    { ...classFacts[9], abilities: ["strength", "dexterity", "wisdom"] },
+    { ...classFacts[9], shield: "maybe" },
+    { ...classFacts[10], forbiddenArmorIds: [] },
+    { ...classFacts[10], shields: "metalOnly" },
     { ...classFacts[7], use: "vibes" },
     { ...classFacts[7], mode: "some" },
     { ...classFacts[0], source: { featureId: null, name: "" } },
@@ -46,6 +58,13 @@ describe("SpeciesFact", () => {
   it("accepts a fixed increase and a choice", () => {
     expect(SpeciesFact.safeParse({ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }).success).toBe(true);
     expect(SpeciesFact.safeParse({ kind: "abilityScoreChoice", count: 2, amount: 1, excludes: ["charisma"], source: src }).success).toBe(true);
+  });
+  it("accepts heavyArmorNoSpeedPenalty, at most once per species record", () => {
+    const fact = { kind: "heavyArmorNoSpeedPenalty", source: src };
+    expect(SpeciesFact.safeParse(fact).success).toBe(true);
+    const rf = (facts: unknown[]) => RecordFacts.safeParse({ table: "species", recordId: "zz_folk", documentKey: "zz-doc", facts });
+    expect(rf([fact]).success).toBe(true);
+    expect(rf([fact, fact]).success).toBe(false);
   });
   it.each([
     { kind: "abilityScoreIncrease", ability: "strength", amount: 3, source: src },
@@ -121,6 +140,26 @@ describe("goodFor fact", () => {
 });
 
 const speciesFacts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 2, source: src }];
+
+describe("RecordFacts: armour class and fighting style facts", () => {
+  const file = (facts: unknown[]) => RecordFacts.safeParse({ table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts }).success;
+  it("rejects duplicate option names, two unarmoredArmorClass and two armorRestriction", () => {
+    expect(file([{ ...classFacts[8], options: [{ name: "Zz A", effect: "archery" }, { name: "Zz A", effect: "defense" }] }])).toBe(false);
+    expect(file([classFacts[9], classFacts[9]])).toBe(false);
+    expect(file([classFacts[10], classFacts[10]])).toBe(false);
+  });
+  it("rejects two fightingStyle facts and duplicate effects", () => {
+    expect(file([classFacts[8], classFacts[8]])).toBe(false);
+    expect(file([{ ...classFacts[8], options: [{ name: "Zz A", effect: "archery" }, { name: "Zz B", effect: "archery" }] }])).toBe(false);
+  });
+  it("rejects duplicate abilities and duplicate armour ids", () => {
+    expect(file([{ ...classFacts[9], abilities: ["dexterity", "dexterity"] }])).toBe(false);
+    expect(file([{ ...classFacts[10], forbiddenArmorIds: ["zz_a", "zz_a"] }])).toBe(false);
+  });
+  it("accepts one of each", () => {
+    expect(file([classFacts[8], classFacts[9], classFacts[10]])).toBe(true);
+  });
+});
 
 describe("RecordFacts", () => {
   it("accepts a classes file and a species file", () => {

@@ -55,6 +55,12 @@ export function speciesTraits(race: FactSet<SpeciesFact> | null | undefined, sub
   };
 }
 
+/** The record that says heavy armour never slows the character (a `heavyArmorNoSpeedPenalty` fact on the race or subrace), or null. */
+export function heavyArmorNoSpeedPenalty(race: FactSet<SpeciesFact> | null | undefined, subrace: FactSet<SpeciesFact> | null | undefined): { sourceName: string } | null {
+  for (const set of [subrace, race]) if (set?.facts?.some((f) => f.kind === "heavyArmorNoSpeedPenalty")) return { sourceName: set.name };
+  return null;
+}
+
 /** Extra hit points from a trait or feature that adds some per level. */
 export interface HpBonus {
   /** The total added at the character's level. */

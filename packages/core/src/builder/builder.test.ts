@@ -122,7 +122,7 @@ describe("spellcasting weight from slots and cantrips", () => {
 
 describe("fighting style weights", () => {
   it("splits Fighting Style between Strength and Dexterity", () => {
-    const r = analyseClassAbilities({ facts: [cf({ kind: "fightingStyle" })], savingThrows: [] });
+    const r = analyseClassAbilities({ facts: [cf({ kind: "fightingStyle", options: [{ name: "Zz Style", effect: "defense" }] })], savingThrows: [] });
     expect(get(r, "strength").weight).toBe(1);
     expect(get(r, "dexterity").weight).toBe(1);
     expect(get(r, "strength").reasons[0]!.label).toBe("Fighting Style: weapon fighting uses Strength or Dexterity");
@@ -159,9 +159,31 @@ describe("attackStyle ability weights", () => {
   });
 });
 
+describe("armour class facts", () => {
+  it("describe the shield rule and the restriction", () => {
+    expect(describeClassFact(cf({ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "allowed" }))).toMatch(/; a shield still counts$/);
+    expect(describeClassFact(cf({ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity"], shield: "notAllowed" }))).toMatch(/; not with a shield$/);
+    const r = (shields: "nonMetalOnly" | "forbidden" | "allowed") => describeClassFact(cf({ kind: "armorRestriction", forbiddenArmorIds: ["zz_a"], shields }));
+    expect(r("nonMetalOnly")).toBe("Won't wear metal armour; shields must not be metal");
+    expect(r("forbidden")).toBe("Won't wear metal armour or use shields");
+    expect(r("allowed")).toBe("Won't wear metal armour; shields are fine");
+  });
+  it("leave the analysis and the rule fact list unchanged", () => {
+    const base = [cf({ kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass" })];
+    const extra = [
+      ...base,
+      cf({ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "allowed" }),
+      cf({ kind: "armorRestriction", forbiddenArmorIds: ["zz_chain-shirt"], shields: "nonMetalOnly" }),
+    ];
+    expect(analyseClassAbilities({ facts: extra, savingThrows: [] })).toEqual(analyseClassAbilities({ facts: base, savingThrows: [] }));
+    expect(analyseHowClassFights({ facts: extra, savingThrows: [] })).toEqual(analyseHowClassFights({ facts: base, savingThrows: [] }));
+    expect(classRuleFacts(extra).map((f) => f.kind)).toEqual(["abilityUse"]);
+  });
+});
+
 describe("analyseHowClassFights", () => {
   const martial = cf({ kind: "weaponTraining", category: "martial" });
-  const fs = cf({ kind: "fightingStyle" });
+  const fs = cf({ kind: "fightingStyle", options: [{ name: "Zz Style", effect: "defense" }] });
   const fight = (facts: ClassFact[], subclassFacts?: ClassFact[], maxLevel?: number) => analyseHowClassFights({ facts, subclassFacts, savingThrows: [], maxLevel });
   it("a caster with plenty of cantrips and slots and no weapon facts fights with spells", () => {
     const r = fight([casting(), slots(6), cantrips(3)]);

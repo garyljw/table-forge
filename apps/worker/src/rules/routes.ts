@@ -58,9 +58,11 @@ import {
   SpellDetailResponse,
   SpellListQuery,
   SpellListResponse,
+  Weapon,
   WeaponDetailResponse,
   WeaponListQuery,
   WeaponListResponse,
+  type WeaponSummary,
 } from "@table-forge/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env.js";
@@ -385,6 +387,19 @@ interface WeaponRow extends NamedRow {
   kind: string;
   damage_dice: string;
   damage_type: string | null;
+  data: string;
+}
+
+/** The range and properties (name and detail only) from a weapon row's stored record; empty when the record does not parse. */
+function weaponExtras(data: string): Pick<WeaponSummary, "range" | "properties"> {
+  try {
+    const w = Weapon.safeParse(JSON.parse(data));
+    if (w.success) return { range: w.data.range, properties: w.data.properties.map((p) => ({ name: p.name, detail: p.detail })) };
+  } catch {
+    // fall through
+  }
+  // Unreadable is not "no properties": null tells the caller the properties are not recorded.
+  return { range: null, properties: null };
 }
 
 rulesRoutes.get("/weapons", async (c) => {
@@ -399,7 +414,7 @@ rulesRoutes.get("/weapons", async (c) => {
   const { rows, total } = await selectPage<WeaponRow>(
     c.env.DB,
     "weapons",
-    "t.id, t.document_key, t.name, t.category, t.kind, t.damage_dice, t.damage_type",
+    "t.id, t.document_key, t.name, t.category, t.kind, t.damage_dice, t.damage_type, t.data",
     where,
     q.page,
     q.pageSize,
@@ -412,6 +427,7 @@ rulesRoutes.get("/weapons", async (c) => {
     kind: r.kind,
     damageDice: r.damage_dice,
     damageType: r.damage_type,
+    ...weaponExtras(r.data),
   }));
   return c.json(WeaponListResponse.parse(pageEnvelope(items, total, q.page, q.pageSize)));
 });
@@ -614,6 +630,8 @@ interface ItemRow extends NamedRow {
   category: string;
   cost_gp: number;
   weight_lb: number | null;
+  weapon_id: string | null;
+  armor_id: string | null;
 }
 
 rulesRoutes.get("/items", async (c) => {
@@ -624,8 +642,8 @@ rulesRoutes.get("/items", async (c) => {
   const where = new Where(scope).nameContains(q.q).document(q.document).coreOnly(q.core);
   if (q.category !== undefined) where.add("t.category = ?", q.category);
   if (q.gear === true) where.add(`t.category NOT IN (${WEAPON_ARMOR_CATEGORIES.map(() => "?").join(", ")})`, ...WEAPON_ARMOR_CATEGORIES);
-  const { rows, total } = await selectPage<ItemRow>(c.env.DB, "items", "t.id, t.document_key, t.name, t.category, t.cost_gp, t.weight_lb", where, q.page, q.pageSize);
-  const items = rows.map((r) => ({ id: r.id, documentKey: r.document_key, name: r.name, category: r.category, costGp: r.cost_gp, weightLb: r.weight_lb }));
+  const { rows, total } = await selectPage<ItemRow>(c.env.DB, "items", "t.id, t.document_key, t.name, t.category, t.cost_gp, t.weight_lb, t.weapon_id, t.armor_id", where, q.page, q.pageSize);
+  const items = rows.map((r) => ({ id: r.id, documentKey: r.document_key, name: r.name, category: r.category, costGp: r.cost_gp, weightLb: r.weight_lb, weaponId: r.weapon_id, armorId: r.armor_id }));
   return c.json(ItemListResponse.parse(pageEnvelope(items, total, q.page, q.pageSize)));
 });
 
