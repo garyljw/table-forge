@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ArmorStats, EquipmentWeapon, ShopItem } from "@table-forge/core";
+import { normaliseWeaponProperties, type ArmorStats, type EquipmentWeapon, type ShopItem } from "@table-forge/core";
 import { getItemSet, listArmor, listItems, listWeapons } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { BUILDER_DOCUMENTS } from "../builderLogic.js";
@@ -13,7 +13,10 @@ async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
   for (const document of BUILDER_DOCUMENTS) {
     for (let page = 1; ; page++) {
       const r = await listWeapons({ document, page, pageSize: PAGE_SIZE }, signal);
-      for (const w of r.items) out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType });
+      for (const w of r.items) {
+        const p = normaliseWeaponProperties(w.properties);
+        out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType, properties: p.properties, versatileDice: p.versatileDice, range: w.range ?? null });
+      }
       if (page >= r.totalPages) break;
     }
   }

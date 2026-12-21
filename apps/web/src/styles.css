@@ -420,6 +420,15 @@ thead th { background: var(--tag-bg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .sheet-vitals { display: grid; gap: 10px; margin-top: 10px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .sheet-sense + .sheet-sense { margin-top: 6px; }
+.sheet-attacks { margin-top: 10px; }
+.atk-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.sheet-attack { display: grid; grid-template-columns: minmax(8em, 1.2fr) 4.5em minmax(10em, 2fr); gap: 2px 12px; align-items: baseline; padding-top: 8px; border-top: 1px solid var(--border, rgba(128, 128, 128, 0.3)); }
+.sheet-attack:first-child { border-top: 0; padding-top: 0; }
+.atk-name { font-weight: 600; }
+.atk-bonus { font-weight: 700; }
+.atk-notes { grid-column: 1 / -1; color: var(--muted); font-size: 0.9em; }
+.sheet-attack > .tags, .sheet-attack > .was, .sheet-attack > .b-why-btn, .sheet-attack > .explain-pop { grid-column: 1 / -1; }
+@media (max-width: 600px) { .sheet-attack { grid-template-columns: 1fr auto; } .atk-damage { grid-column: 1 / -1; } }
 .sheet-profs { display: grid; gap: 10px; margin-top: 10px; grid-template-columns: 1fr; align-items: start; }
 @media (min-width: 900px) { .sheet-profs { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
 .prof-list { list-style: none; margin: 0; padding: 0; }

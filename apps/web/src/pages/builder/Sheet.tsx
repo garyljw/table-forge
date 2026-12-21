@@ -11,7 +11,7 @@ import { joinList } from "../../format.js";
 import { Tags, useExplain } from "./sheetView.js";
 import { PendingChoices, SavesBox, SkillsBox } from "./Proficiencies.js";
 import { VITAL_HINTS } from "./skillHints.js";
-import { VitalsRow } from "./Vitals.js";
+import { AttacksBox, VitalsRow } from "./Vitals.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import type { StepId } from "../builderSteps.js";
 
@@ -113,6 +113,7 @@ export function SheetBody({
       <div className="sheet-body">
         {part === "all" && abilityArea}
         <VitalsRow display={display} />
+        <AttacksBox display={display} />
         <div className="sheet-profs">
           <SavesBox display={display} />
           <SkillsBox display={display} onOpenStep={onOpenStep} />

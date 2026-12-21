@@ -21,7 +21,7 @@ function body(url: string): unknown {
     return { data: { ...elf, description: "Elves are graceful.", traits: [{ name: "Darkvision", description: "See in the dark.", type: null }] }, document: SRD_DOCUMENT, subspecies: [highElf] };
   if (url.startsWith("/api/rules/species")) return page(url.includes("kind=subspecies") ? [highElf] : [elf]);
   if (url.startsWith("/api/rules/weapons"))
-    return page([{ id: "srd_longsword", documentKey: "srd-2014", name: "Longsword", category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing" }]);
+    return page([{ id: "srd_longsword", documentKey: "srd-2014", name: "Longsword", category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing", range: null, properties: [] }]);
   if (url.startsWith("/api/rules/armor"))
     return page([
       { id: "srd_chain-mail", documentKey: "srd-2014", name: "Chain Mail", category: "heavy", acBase: 16, addsDexModifier: false, dexModifierCap: null, strengthRequired: 13, stealthDisadvantage: true, acDisplay: "16" },

@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { SheetEntry, SheetModel } from "../builderSheet.js";
 import { NONE } from "../builderSheet.js";
+import { ATTACK_KEY_PREFIX, NOT_RECORDED } from "../builderAttacks.js";
 import { VITAL_HINTS } from "./skillHints.js";
 import { Box, Meaning, Prompt } from "./parts.js";
 import { Tags, useExplain } from "./sheetView.js";
@@ -81,5 +82,53 @@ export function VitalsRow({ display }: { display: SheetModel }) {
       <VitalBox title="Size" entry={display.size} needs="race" meaning="How big your character is. It comes from your race." />
       <SensesBox display={display} />
     </div>
+  );
+}
+
+/** One attack line, with its own tags, preview, glow and "Where from?". */
+function AttackRow({ entry }: { entry: SheetEntry }) {
+  const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
+  const a = entry.attack;
+  return (
+    <li className={`sheet-attack${className ? ` ${className}` : ""}`} {...boxProps}>
+      <span className="atk-name">{entry.label}</span>
+      <span className="atk-bonus" aria-label="Attack bonus">
+        {a?.state === "ok" ? a.bonus : a?.state === "unrecorded" ? <Prompt>{NOT_RECORDED}</Prompt> : <Prompt>—</Prompt>}
+      </span>
+      <span className="atk-damage" aria-label="Damage">
+        {a?.state === "ok" ? (a.damage ?? <Prompt>{NOT_RECORDED}</Prompt>) : a?.state === "scores" ? <Prompt>Needs ability scores</Prompt> : null}
+      </span>
+      {a && a.notes.length > 0 && <span className="atk-notes">{a.notes.join(" · ")}</span>}
+      {view.was !== null && <span className="was">was {view.was}</span>}
+      <Tags entry={entry} isNew={view.isNewTag} />
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} attack comes from`} {...buttonProps}>
+        Where from?
+      </button>
+      {pop}
+    </li>
+  );
+}
+
+/** The Attacks box: one line per weapon the character owns, then the unarmed strike. Lines are the sheet's `attack.*` entries. */
+export function AttacksBox({ display }: { display: SheetModel }) {
+  const headId = useId();
+  const tip = useHint("Attacks", VITAL_HINTS.attacks);
+  const lines = Object.values(display).filter((e) => e.key.startsWith(ATTACK_KEY_PREFIX));
+  return (
+    <section className="sheet-box sheet-attacks" aria-labelledby={headId}>
+      <h2 id={headId} ref={tip.ref} {...tip.props}>
+        Attacks
+      </h2>
+      {tip.tip}
+      {lines.length === 0 ? (
+        <Prompt>Not worked out yet.</Prompt>
+      ) : (
+        <ul className="atk-list">
+          {lines.map((e) => (
+            <AttackRow key={e.key} entry={e} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

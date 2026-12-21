@@ -354,7 +354,12 @@ describe("weapons", () => {
       kind: "melee",
       damageDice: "1d8",
       damageType: "slashing",
+      range: null,
+      properties: [{ name: "Versatile", detail: "1d10" }],
     });
+    // The list carries range and property names/details only, never the descriptions.
+    expect(all.items.find((w) => w.id === "srd_dagger")?.range).toEqual({ normalFeet: 20, longFeet: 60 });
+    expect(JSON.stringify(all)).not.toContain("Two hands.");
     expect(await names("/weapons?category=simple")).toEqual(["Dagger", "Shortbow"]);
     expect(await names("/weapons?category=martial")).toEqual(["Longsword", "Net"]);
     expect(await names("/weapons?kind=ranged")).toEqual(["Net", "Shortbow"]);

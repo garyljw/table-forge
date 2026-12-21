@@ -58,9 +58,11 @@ import {
   SpellDetailResponse,
   SpellListQuery,
   SpellListResponse,
+  Weapon,
   WeaponDetailResponse,
   WeaponListQuery,
   WeaponListResponse,
+  type WeaponSummary,
 } from "@table-forge/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../env.js";
@@ -385,6 +387,18 @@ interface WeaponRow extends NamedRow {
   kind: string;
   damage_dice: string;
   damage_type: string | null;
+  data: string;
+}
+
+/** The range and properties (name and detail only) from a weapon row's stored record; empty when the record does not parse. */
+function weaponExtras(data: string): Pick<WeaponSummary, "range" | "properties"> {
+  try {
+    const w = Weapon.safeParse(JSON.parse(data));
+    if (w.success) return { range: w.data.range, properties: w.data.properties.map((p) => ({ name: p.name, detail: p.detail })) };
+  } catch {
+    // fall through
+  }
+  return { range: null, properties: [] };
 }
 
 rulesRoutes.get("/weapons", async (c) => {
@@ -399,7 +413,7 @@ rulesRoutes.get("/weapons", async (c) => {
   const { rows, total } = await selectPage<WeaponRow>(
     c.env.DB,
     "weapons",
-    "t.id, t.document_key, t.name, t.category, t.kind, t.damage_dice, t.damage_type",
+    "t.id, t.document_key, t.name, t.category, t.kind, t.damage_dice, t.damage_type, t.data",
     where,
     q.page,
     q.pageSize,
@@ -412,6 +426,7 @@ rulesRoutes.get("/weapons", async (c) => {
     kind: r.kind,
     damageDice: r.damage_dice,
     damageType: r.damage_type,
+    ...weaponExtras(r.data),
   }));
   return c.json(WeaponListResponse.parse(pageEnvelope(items, total, q.page, q.pageSize)));
 });

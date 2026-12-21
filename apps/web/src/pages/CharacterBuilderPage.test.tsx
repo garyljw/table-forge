@@ -2794,7 +2794,7 @@ describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
 describe("the armour and weapons boxes", () => {
   const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
   const items = (title: string) => [...boxOf(title).querySelectorAll(".tool-list li")].map((li) => li.textContent);
-  const weapon = (id: string, name: string, category: "simple" | "martial") => ({ id, documentKey: "phb-2014", name, category, kind: "melee", damageDice: "1d8", damageType: "slashing" });
+  const weapon = (id: string, name: string, category: "simple" | "martial") => ({ id, documentKey: "phb-2014", name, category, kind: "melee", damageDice: "1d8", damageType: "slashing", range: null, properties: [] });
   const WEAPONS = { items: [weapon("zz_zorp-blade", "Zorp blade", "martial"), weapon("zz_brine-staff", "Brine staff", "simple")], page: 1, pageSize: 100, total: 2, totalPages: 1 };
   const WITH_TRAINING = {
     ...OPTIONS,
@@ -2910,7 +2910,7 @@ describe("the armour and weapons boxes", () => {
 
 describe("the arrival of weapon categories", () => {
   it("does not make the Weapons box glow when the weapons finish loading", async () => {
-    const weapon = { id: "zz_zorp-blade", documentKey: "phb-2014", name: "Zorp blade", category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing" };
+    const weapon = { id: "zz_zorp-blade", documentKey: "phb-2014", name: "Zorp blade", category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing", range: null, properties: [] };
     const OPT = {
       ...OPTIONS,
       classes: [{ summary: cls("zz_warden2", "Warden"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [{ kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") }] }],
@@ -2942,7 +2942,7 @@ describe("the arrival of weapon categories", () => {
 describe("equipment step", () => {
   const item = (name: string, quantity = 1, ref = "items", itemId: string | null = null) => ({ kind: "item", ref, itemId, name, quantity });
   const anyOf = (of: string, quantity = 1) => ({ kind: "anyOf", of, quantity });
-  const weapon = (id: string, name: string, category: "simple" | "martial", kind = "melee") => ({ id, documentKey: "phb-2014", name, category, kind, damageDice: "1d8", damageType: "slashing" });
+  const weapon = (id: string, name: string, category: "simple" | "martial", kind = "melee") => ({ id, documentKey: "phb-2014", name, category, kind, damageDice: "1d8", damageType: "slashing", range: null, properties: [] });
   const page = (items: unknown[]) => ({ items, page: 1, pageSize: 100, total: items.length, totalPages: 1 });
   const WEAPONS = page([weapon("zz_zorp-axe", "Zorp axe", "martial"), weapon("zz_zorp-bow", "Zorp bow", "martial", "ranged"), weapon("zz_brine-staff", "Brine staff", "simple")]);
   const ARMOR = page([{ dmOnly: false, id: "zz_zorp-plate", documentKey: "phb-2014", name: "Zorp plate", category: "heavy", acBase: 18, addsDexModifier: false, dexModifierCap: null, strengthRequired: null, stealthDisadvantage: false, acDisplay: "18" }]);
@@ -3906,5 +3906,114 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     fireEvent.click(stepBtn("Equipment"));
     await screen.findByRole("region", { name: "Choose equipment" });
     expect(screen.queryByRole("region", { name: "What you're wearing" })).toBeNull();
+  });
+});
+
+describe("Attacks (step 6, piece 3)", () => {
+  const item = (name: string, ref = "items", itemId: string | null = null) => ({ kind: "item", ref, itemId, name, quantity: 1 });
+  const page = (items: unknown[]) => ({ items, page: 1, pageSize: 100, total: items.length, totalPages: 1 });
+  const weapon = (id: string, name: string, category: string, kind: string, damageDice: string, properties: { name: string; detail: string | null }[], range: { normalFeet: number; longFeet: number } | null = null) => ({ id, documentKey: "phb-2014", name, category, kind, damageDice, damageType: "slashing", range, properties });
+  const WEAPONS = page([
+    weapon("zz_zorp-blade", "Zorp blade", "martial", "melee", "1d8", [{ name: "Versatile", detail: "1d10" }]),
+    weapon("zz_zorp-bow", "Zorp bow", "martial", "ranged", "1d6", [{ name: "Ammunition", detail: null }], { normalFeet: 80, longFeet: 320 }),
+    weapon("zz_zorp-net", "Zorp net", "martial", "ranged", "0", [{ name: "Special", detail: null }]),
+  ]);
+  const fsFact = { kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level: 1, source: src("Fighting Style") };
+  const gear = { kind: "startingEquipment", options: [{ entries: [item("Zorp blade", "weapons", "zz_zorp-blade"), item("Zorp bow", "weapons", "zz_zorp-bow"), item("Zorp net", "weapons", "zz_zorp-net")] }], level: 1, source: src("Equipment") };
+  const DATA = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_ranger", "Zorp-ranger", { hitDice: "D10" }),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [{ kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") }, fsFact, gear],
+      },
+      {
+        summary: cls("zz_novice", "Zorp-novice", { hitDice: "D8" }),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [gear],
+      },
+    ],
+  };
+  const BASE = "/builder?class=zz_ranger&race=zz_skyfolk&background=zz_hermit";
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const rowOf = (name: string) => [...boxOf("Attacks").querySelectorAll("li.sheet-attack")].find((li) => li.querySelector(".atk-name")!.textContent === name) as HTMLElement;
+  const bonusOf = (name: string) => rowOf(name).querySelector(".atk-bonus")!.textContent!;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
+        if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(page([])));
+        return new Response(JSON.stringify(DATA));
+      }),
+    );
+  });
+
+  it("lists a line for each owned weapon, then the unarmed strike", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp blade")).toBeTruthy());
+    const names = [...boxOf("Attacks").querySelectorAll(".atk-name")].map((n) => n.textContent);
+    expect(names).toEqual(["Zorp blade", "Zorp bow", "Zorp net", "Unarmed strike"]);
+    expect(rowOf("Zorp blade").querySelector(".atk-damage")!.textContent).toMatch(/^1d8[+-]?\d* slashing \(1d10[+-]?\d* two-handed\)$/);
+    expect(rowOf("Zorp bow").querySelector(".atk-notes")!.textContent).toBe("range 80/320 ft · ammunition");
+    expect(rowOf("Zorp net").querySelector(".atk-damage")!.textContent).toBe("Special");
+    expect(rowOf("Unarmed strike").querySelector(".atk-damage")!.textContent).toMatch(/bludgeoning$/);
+  });
+
+  it("hovering a Fighting Style previews the changed attack, without committing it", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp bow")).toBeTruthy());
+    const before = bonusOf("Zorp bow");
+    fireEvent.mouseEnter(radio("Zz Shooting"));
+    await waitFor(() => expect(rowOf("Zorp bow").classList.contains("is-preview")).toBe(true));
+    expect(rowOf("Zorp bow").textContent).toContain(`was ${before} ·`);
+    expect(rowOf("Zorp blade").classList.contains("is-preview")).toBe(false);
+  });
+
+  it("picking Archery adds 2 to a ranged weapon's bonus and leaves a melee weapon alone", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp bow")).toBeTruthy());
+    const bow = Number(bonusOf("Zorp bow").replace("−", "-"));
+    const blade = bonusOf("Zorp blade");
+    fireEvent.click(radio("Zz Shooting"));
+    await waitFor(() => expect(Number(bonusOf("Zorp bow").replace("−", "-"))).toBe(bow + 2));
+    expect(bonusOf("Zorp blade")).toBe(blade);
+  });
+
+  it("explains the sum in 'Where from?', and adds the style as a tag", async () => {
+    renderAt(`${BASE}&fs=zz_ranger:Zz%2520Shooting`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp bow")).toBeTruthy());
+    fireEvent.click(within(rowOf("Zorp bow")).getByRole("button", { name: /Where zorp bow attack comes from/i }));
+    const text = document.querySelector(".explain-pop")!.textContent!;
+    expect(text).toMatch(/Zorp bow: Dexterity [+−]\d+ \+ proficiency \+2 \+ Zz Shooting \+2 = [+−]\d+/);
+    expect(text).toContain("damage 1d6 − Dexterity 1 = 1d6-1 slashing");
+    expect([...rowOf("Zorp bow").querySelectorAll(".tag")].map((t) => t.textContent)).toEqual(expect.arrayContaining(["Zorp bow", "Dexterity", "Zz Shooting"]));
+  });
+
+  it("says when a weapon is not trained", async () => {
+    renderAt("/builder?class=zz_novice&race=zz_skyfolk&background=zz_hermit");
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp blade")).toBeTruthy());
+    expect(rowOf("Zorp blade").querySelector(".atk-notes")!.textContent).toContain("Not trained: no proficiency bonus");
+  });
+
+  it("does not glow when the weapon records finish loading", async () => {
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rowOf("Zorp blade")).toBeTruthy());
+    for (const li of boxOf("Attacks").querySelectorAll("li.sheet-attack")) {
+      expect(li.classList.contains("glow-a") || li.classList.contains("glow-b")).toBe(false);
+    }
   });
 });

@@ -84,6 +84,7 @@ import type { StepId } from "./builderSteps.js";
 import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
+import { attackEntries } from "./builderAttacks.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -213,6 +214,8 @@ export interface SheetEntry {
   itemStats?: (string | null)[];
   /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
+  /** Attack lines only: the pieces the Attacks box shows. Display only (the entry's `text` is what is compared). */
+  attack?: { bonus: string | null; damage: string | null; notes: string[]; state: "ok" | "scores" | "unrecorded" };
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -369,6 +372,18 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing));
+  const pick = pickedFightingStyle(style, s.fightingStyle);
+  const attackData = equipmentDataOf(s, equipmentEnv);
+  for (const e of attackEntries({
+    mods: finalModifiers(m),
+    proficiencyBonus: proficiencyBonus(BUILDER_LEVEL),
+    equipment,
+    weapons: equipmentEnv.weapons,
+    weaponsFailed: equipmentEnv.failed.weapons,
+    training: attackData.weaponTraining,
+    fightingStyle: style && pick ? { name: pick.name, effect: pick.effect, owner: style.owner } : null,
+  }))
+    add(e);
   return m;
 }
 
