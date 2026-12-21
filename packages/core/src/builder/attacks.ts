@@ -80,7 +80,7 @@ const signed = (n: number) => (n < 0 ? `-${-n}` : n === 0 ? "" : `+${n}`);
 /** The figure for one damage roll: "1d8+3", "1d6", "4" (a flat 1 plus 3), or null when the dice are not recorded in a form we can read. */
 function figure(dice: string, modifier: number): string | null {
   if (DICE.test(dice)) return `${dice}${signed(modifier)}`;
-  if (FLAT.test(dice)) return String(Number(dice) + modifier);
+  if (FLAT.test(dice)) return String(Math.max(0, Number(dice) + modifier));
   return null;
 }
 
@@ -110,6 +110,7 @@ export function attackLines(input: AttackInput): AttackLine[] {
       out.push(unrecorded(owned.name, owned.id));
       continue;
     }
+    const propsUnknown = w.properties === null;
     const props = new Set<string>(w.properties ?? []);
     const melee = w.kind === "melee";
     const notes: string[] = [];
@@ -154,9 +155,13 @@ export function attackLines(input: AttackInput): AttackLine[] {
         const two = props.has("versatile") && w.versatileDice && DICE.test(w.versatileDice) ? figure(w.versatileDice, mod) : null;
         if (two !== null) twoHandedDice = w.versatileDice ?? null;
         damage = `${base}${type}${two !== null ? ` (${two} two-handed)` : ""}`;
+        if (FLAT.test(dice) && Number(dice) + oneHand < 0) notes.push("Damage is never below 0");
         if (dueling) notes.push("Dueling +2 only with no other weapon in hand");
       }
     }
+
+    if (propsUnknown) notes.push("Weapon properties not recorded: finesse, versatile and thrown can't be checked.");
+    else if (props.has("versatile") && !(w.versatileDice && DICE.test(w.versatileDice))) notes.push("Two-handed damage not recorded.");
 
     // Style reminders (no change to the numbers).
     if (style === "greatWeaponFighting" && melee && (props.has("two-handed") || props.has("versatile"))) notes.push(props.has("two-handed") ? "Reroll 1s and 2s on damage" : "Reroll 1s and 2s on damage (two hands)");
@@ -182,6 +187,7 @@ export function attackLines(input: AttackInput): AttackLine[] {
     unarmed.bonus = str + pb;
     unarmed.damageParts = [ab];
     unarmed.damage = `${figure("1", str)} bludgeoning`;
+    if (1 + str < 0) unarmed.notes.push("Damage is never below 0");
   }
   out.push(unarmed);
   return out;

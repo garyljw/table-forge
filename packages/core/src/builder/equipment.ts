@@ -33,8 +33,8 @@ export interface EquipmentWeapon {
   /** Damage, for the stat line beside the name (optional: a weapon without it just shows no stats). */
   damageDice?: string;
   damageType?: string | null;
-  /** Normalised property keys (see `normaliseWeaponProperties`), for the attack lines. */
-  properties?: readonly string[];
+  /** Normalised property keys (see `normaliseWeaponProperties`), for the attack lines. Null when the weapon's properties could not be read (not recorded). */
+  properties?: readonly string[] | null;
   /** The two-handed die of a versatile weapon ("1d10"), when recorded as a plain die. */
   versatileDice?: string | null;
   /** Ammunition or thrown range in feet. */

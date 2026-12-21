@@ -27,8 +27,8 @@ export const WeaponSummary = z.object({
   damageType: z.string().min(1).nullable(),
   /** Ammunition or thrown range in feet; null for a melee-only weapon. */
   range: z.object({ normalFeet: z.number().int().min(0), longFeet: z.number().int().min(0) }).nullable(),
-  /** The weapon's properties by name and detail only (the list never carries the descriptions). */
-  properties: z.array(WeaponProperty.pick({ name: true, detail: true })),
+  /** The weapon's properties by name and detail only (the list never carries the descriptions). Null when the stored record cannot be read ("not recorded", not "none"). */
+  properties: z.array(WeaponProperty.pick({ name: true, detail: true })).nullable(),
 });
 export type WeaponSummary = z.infer<typeof WeaponSummary>;
 

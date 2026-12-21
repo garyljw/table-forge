@@ -132,8 +132,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
   const [openId, setOpenId] = useState<StepId | null>(() => firstUnfinished(done));
-  // Opening or closing a step closes any open pop-up.
-  useEffect(() => closeAllPopups(), [openId]);
+  // Opening or closing a step closes any open pop-up. Not on first mount: a pop-up opened right after the page appears is not "a step change"
+  // (the mount effect used to run after such a click and close it, a race that tests hit under load).
+  const lastOpenId = useRef(openId);
+  useEffect(() => {
+    if (lastOpenId.current === openId) return;
+    lastOpenId.current = openId;
+    closeAllPopups();
+  }, [openId]);
   useEffect(() => {
     if (focusPanel.current && openId !== null) {
       focusPanel.current = false;

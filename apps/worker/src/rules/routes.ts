@@ -398,7 +398,8 @@ function weaponExtras(data: string): Pick<WeaponSummary, "range" | "properties">
   } catch {
     // fall through
   }
-  return { range: null, properties: [] };
+  // Unreadable is not "no properties": null tells the caller the properties are not recorded.
+  return { range: null, properties: null };
 }
 
 rulesRoutes.get("/weapons", async (c) => {

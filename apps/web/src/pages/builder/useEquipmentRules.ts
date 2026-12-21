@@ -15,7 +15,7 @@ async function loadWeapons(signal: AbortSignal): Promise<EquipmentWeapon[]> {
       const r = await listWeapons({ document, page, pageSize: PAGE_SIZE }, signal);
       for (const w of r.items) {
         const p = normaliseWeaponProperties(w.properties);
-        out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType, properties: p.properties, versatileDice: p.versatileDice, range: w.range ?? null });
+        out.push({ id: w.id, name: w.name, category: w.category, kind: w.kind, damageDice: w.damageDice, damageType: w.damageType, properties: w.properties === null ? null : p.properties, versatileDice: p.versatileDice, range: w.range ?? null });
       }
       if (page >= r.totalPages) break;
     }

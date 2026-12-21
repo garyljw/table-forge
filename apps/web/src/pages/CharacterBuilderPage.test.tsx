@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from "@testing-library/react";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,6 +109,21 @@ function memoryStorage(): Storage {
     setItem: (k, v) => void m.set(k, String(v)),
   };
 }
+
+/**
+ * Every findBy* and waitFor in this file also lets React finish its effects before returning.
+ * They can return the moment the DOM exists, before the mount effects have run (the pop-up store's subscription among them).
+ * A click in that gap opens a pop-up nothing is listening to yet, so it never draws; a hover can likewise miss its listener.
+ * On a busy machine the gap is wide enough to hit, which was the "flaky" builder tests. A user cannot click that fast, so this is a test-only race.
+ */
+const rtlAsyncWrapper = getConfig().asyncWrapper;
+configure({
+  asyncWrapper: async (cb) => {
+    const result = await rtlAsyncWrapper(cb);
+    await act(async () => {});
+    return result;
+  },
+});
 
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());

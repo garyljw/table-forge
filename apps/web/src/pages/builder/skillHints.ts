@@ -35,7 +35,7 @@ export const SAVE_HINTS: Record<AbilityKey, string> = {
 /** One plain sentence for the vitals boxes, by sheet entry key. */
 export const VITAL_HINTS: Record<string, string> = {
   armorClass: "How hard you are to hit: an attack hits you if its roll is at least your Armour Class.",
-  attacks: "Roll a d20 and add the attack bonus; if the total beats the target's Armour Class it hits, and you roll the damage.",
+  attacks: "Roll a d20 and add the attack bonus; if the total meets or beats the target's Armour Class it hits, and you roll the damage.",
   fightingStyle: "A fighting specialty you pick once. It gives a small, permanent bonus.",
   hp: "How much damage you can take before you fall unconscious.",
   hitDice: "Dice you can spend during a short rest to heal some hit points.",

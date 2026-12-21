@@ -374,6 +374,17 @@ describe("weapons", () => {
     expect(await names("/weapons?damageType=bludgeoning")).toEqual([]);
   });
 
+  it("an unreadable stored record lists with null properties and range, not an empty list", async () => {
+    await env.DB.prepare("INSERT INTO weapons (id, document_key, name, name_search, category, kind, damage_dice, damage_type, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind("srd_zz_broken", "srd-2014", "Zz Broken", "zz broken", "simple", "melee", "1d4", "piercing", "{not json")
+      .run();
+    const res = await get("/weapons");
+    expect(res.status).toBe(200);
+    const all = WeaponListResponse.parse(await res.json());
+    expect(all.items.find((w) => w.id === "srd_zz_broken")).toMatchObject({ range: null, properties: null });
+    expect(all.items.find((w) => w.id === "srd_longsword")?.properties).toEqual([{ name: "Versatile", detail: "1d10" }]);
+  });
+
   it("returns properties and range, and never serves a private document's weapon", async () => {
     const detail = WeaponDetailResponse.parse(await (await get("/weapons/srd_dagger")).json());
     expect(detail.data.range).toEqual({ normalFeet: 20, longFeet: 60 });

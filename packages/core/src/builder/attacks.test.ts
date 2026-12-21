@@ -163,7 +163,7 @@ describe("damage forms", () => {
   it("flat damage adds the modifier", () => {
     const blow = w("zz_blow", "Zorp blowgun", { kind: "ranged", damageDice: "1", damageType: "piercing" });
     expect(line(blow, { mods: MODS({ dexterity: 2 }) }).damage).toBe("3 piercing");
-    expect(line(blow, { mods: MODS({ dexterity: -3 }) }).damage).toBe("-2 piercing");
+    expect(line(blow, { mods: MODS({ dexterity: -3 }) }).damage).toBe("0 piercing");
   });
   it("no damage (0 or empty) is Special with no breakdown", () => {
     for (const dice of ["0", "", "  "]) {
@@ -211,5 +211,37 @@ describe("lines", () => {
   });
   it("a Monk is not special-cased (Martial Arts is not a recorded fact)", () => {
     expect(attackLines(base([], { fightingStyle: null }))[0]!.damage).toBe("4 bludgeoning");
+  });
+});
+
+describe("review fixes", () => {
+  it("unreadable properties (null) still give a line, as plain melee or ranged, with a note", () => {
+    const l = line(w("zz_blade", "Zorp blade", { properties: null }));
+    expect(l.recorded).toBe(true);
+    expect(l.bonus).toBe(5);
+    expect(l.damage).toBe("1d8+3 slashing");
+    expect(l.notes).toContain("Weapon properties not recorded: finesse, versatile and thrown can't be checked.");
+    const r = line(w("zz_bow", "Zorp bow", { kind: "ranged", properties: null }));
+    expect(r.bonus).toBe(3);
+  });
+  it("an empty property list is not the same as unreadable", () => {
+    expect(line(w("zz_blade", "Zorp blade")).notes.join()).not.toContain("not recorded");
+  });
+  it("flat damage never goes below 0", () => {
+    const l = line(w("zz_pin", "Zorp pin", { damageDice: "1", damageType: "piercing" }), { mods: MODS({ strength: -2 }) });
+    expect(l.damage).toBe("0 piercing");
+    expect(l.notes).toContain("Damage is never below 0");
+    const unarmed = attackLines(base([], { mods: MODS({ strength: -2 }) })).at(-1)!;
+    expect(unarmed.damage).toBe("0 bludgeoning");
+    expect(unarmed.notes).toContain("Damage is never below 0");
+  });
+  it("dice damage keeps its negative modifier", () => {
+    expect(line(w("zz_dirk", "Zorp dirk", { damageDice: "1d6" }), { mods: MODS({ strength: -1 }) }).damage).toBe("1d6-1 slashing");
+  });
+  it("a versatile weapon whose die is not a plain die notes that two-handed damage is not recorded", () => {
+    const l = line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: null }));
+    expect(l.notes).toContain("Two-handed damage not recorded.");
+    expect(l.damage).toBe("1d8+3 slashing");
+    expect(line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" })).notes).not.toContain("Two-handed damage not recorded.");
   });
 });
