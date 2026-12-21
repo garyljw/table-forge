@@ -91,6 +91,10 @@ export function describeClassFact(fact: ClassFact): string {
       return "Starting equipment";
     case "startingWealth":
       return `Starting wealth: ${fact.dice}d${fact.sides}${fact.multiplier === 1 ? "" : ` × ${fact.multiplier}`} gp`;
+    case "unarmoredArmorClass":
+      return `Armour Class without armour: ${[String(fact.base), ...fact.abilities.map(abilityName)].join(" + ")}`;
+    case "armorRestriction":
+      return "Will not wear some armour";
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;

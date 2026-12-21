@@ -140,6 +140,10 @@ const classFactBase = {
   source: FactSource,
 };
 
+/** What a Fighting Style option does, as far as the app can apply it. */
+export const FightingStyleEffect = z.enum(["archery", "defense", "dueling", "greatWeaponFighting", "protection", "twoWeaponFighting"]);
+export type FightingStyleEffect = z.infer<typeof FightingStyleEffect>;
+
 /** What a numbered use of an ability can be for (see `abilityUse`). */
 export const AbilityUseKind = z.enum(["armorClass", "attack", "damage", "saveDC", "featureUses", "abilityCheck", "savingThrow", "hitPoints"]);
 export type AbilityUseKind = z.infer<typeof AbilityUseKind>;
@@ -225,10 +229,40 @@ export const ClassFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("abilityUse"), abilities: z.array(AbilityKey).min(1), mode: z.enum(["all", "either"]), use: AbilityUseKind, ...classFactBase }),
   /**
-   * The class gains the Fighting Style feature. Every option shapes weapon fighting, so it is recorded once, without the chosen option.
-   * `level` is the class level the feature is gained at; `source` is that feature.
+   * The class gains the Fighting Style feature. `level` is the class level the feature is gained at; `source` is that feature.
+   * `options` lists the styles the class can pick from, each with its name as printed and the `effect` the app knows how to apply
+   * (`archery`, `defense`, `dueling`, `greatWeaponFighting`, `protection`, `twoWeaponFighting`). Names are unique within the fact.
+   * The available options are recorded here; the player's own pick is not (it is part of the character).
+   * Example: an invented class whose Fighting Style offers two styles records
+   * `{ kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level: 1, source: { featureId: "zz_brawler_fighting-style", name: "Fighting Style" } }`.
    */
-  z.object({ kind: z.literal("fightingStyle"), ...classFactBase }),
+  z.object({
+    kind: z.literal("fightingStyle"),
+    options: z.array(z.object({ name: z.string().trim().min(1).max(60), effect: FightingStyleEffect })).min(1).max(10),
+    ...classFactBase,
+  }),
+  /**
+   * The exact Armour Class a feature gives while the character wears no armour: `base` + the modifier of each ability in `abilities`
+   * (0 to 2 of them). `shield` says whether holding a shield keeps the benefit (`allowed`; the shield's +2 then adds) or ends it (`notAllowed`).
+   * At most one per record. The `abilityUse` / `armorClass` fact still exists for the ability analysis; this one is for the AC maths.
+   * Example: an invented "Stoneskin: while wearing no armor, your AC is 10 + Dexterity + Constitution" (shields fine) records
+   * `{ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "allowed", level: 1, source: { featureId: "zz_brawler_stoneskin", name: "Stoneskin" } }`.
+   */
+  z.object({
+    kind: z.literal("unarmoredArmorClass"),
+    base: z.number().int().min(10).max(20),
+    abilities: z.array(AbilityKey).max(2),
+    shield: z.enum(["allowed", "notAllowed"]),
+    ...classFactBase,
+  }),
+  /**
+   * Armour the class will not wear. `forbiddenArmorIds` are armour record ids (min 1). `shields` is `nonMetalOnly` (may use a shield that is not metal),
+   * `forbidden` or `allowed`. At most one per record.
+   * The book says "metal" but does not say which armours are metal, so the list is a recorded judgement (not-metal: padded, leather, studded leather, hide;
+   * every other armour is metal). The shield can be wood or metal, hence `nonMetalOnly`.
+   * Example: `{ kind: "armorRestriction", forbiddenArmorIds: ["zz_chain-shirt"], shields: "nonMetalOnly", level: 1, source: { featureId: null, name: "Proficiencies" } }`.
+   */
+  z.object({ kind: z.literal("armorRestriction"), forbiddenArmorIds: z.array(z.string().min(1)).min(1), shields: z.enum(["nonMetalOnly", "forbidden", "allowed"]), ...classFactBase }),
   /**
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */
@@ -480,7 +514,15 @@ export const RecordFacts = z.discriminatedUnion("table", [
   };
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision"]) atMostOne(kind);
-  if (rf.table === "classes") atMostOne("startingWealth");
+  if (rf.table === "classes") {
+    for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction"]) atMostOne(kind);
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "fightingStyle") return;
+      if (new Set(f.options.map((o) => o.name)).size !== f.options.length) {
+        ctx.addIssue({ code: "custom", path: ["facts", fi, "options"], message: "Fighting style option names must be unique" });
+      }
+    });
+  }
   if (rf.table === "item_sets") atMostOne("packContents");
   if (rf.table === "backgrounds") {
     atMostOne("pouchGold");
