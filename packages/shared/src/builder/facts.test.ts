@@ -141,6 +141,14 @@ describe("RecordFacts: armour class and fighting style facts", () => {
     expect(file([classFacts[9], classFacts[9]])).toBe(false);
     expect(file([classFacts[10], classFacts[10]])).toBe(false);
   });
+  it("rejects two fightingStyle facts and duplicate effects", () => {
+    expect(file([classFacts[8], classFacts[8]])).toBe(false);
+    expect(file([{ ...classFacts[8], options: [{ name: "Zz A", effect: "archery" }, { name: "Zz B", effect: "archery" }] }])).toBe(false);
+  });
+  it("rejects duplicate abilities and duplicate armour ids", () => {
+    expect(file([{ ...classFacts[9], abilities: ["dexterity", "dexterity"] }])).toBe(false);
+    expect(file([{ ...classFacts[10], forbiddenArmorIds: ["zz_a", "zz_a"] }])).toBe(false);
+  });
   it("accepts one of each", () => {
     expect(file([classFacts[8], classFacts[9], classFacts[10]])).toBe(true);
   });

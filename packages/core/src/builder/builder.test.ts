@@ -160,6 +160,14 @@ describe("attackStyle ability weights", () => {
 });
 
 describe("armour class facts", () => {
+  it("describe the shield rule and the restriction", () => {
+    expect(describeClassFact(cf({ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity", "constitution"], shield: "allowed" }))).toMatch(/; a shield still counts$/);
+    expect(describeClassFact(cf({ kind: "unarmoredArmorClass", base: 10, abilities: ["dexterity"], shield: "notAllowed" }))).toMatch(/; not with a shield$/);
+    const r = (shields: "nonMetalOnly" | "forbidden" | "allowed") => describeClassFact(cf({ kind: "armorRestriction", forbiddenArmorIds: ["zz_a"], shields }));
+    expect(r("nonMetalOnly")).toBe("Won't wear metal armour; shields must not be metal");
+    expect(r("forbidden")).toBe("Won't wear metal armour or use shields");
+    expect(r("allowed")).toBe("Won't wear metal armour; shields are fine");
+  });
   it("leave the analysis and the rule fact list unchanged", () => {
     const base = [cf({ kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass" })];
     const extra = [

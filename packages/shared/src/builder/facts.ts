@@ -231,7 +231,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
   /**
    * The class gains the Fighting Style feature. `level` is the class level the feature is gained at; `source` is that feature.
    * `options` lists the styles the class can pick from, each with its name as printed and the `effect` the app knows how to apply
-   * (`archery`, `defense`, `dueling`, `greatWeaponFighting`, `protection`, `twoWeaponFighting`). Names are unique within the fact.
+   * (`archery`, `defense`, `dueling`, `greatWeaponFighting`, `protection`, `twoWeaponFighting`). Names and effects are unique within the fact, and a record has at most one `fightingStyle` fact.
    * The available options are recorded here; the player's own pick is not (it is part of the character).
    * Example: an invented class whose Fighting Style offers two styles records
    * `{ kind: "fightingStyle", options: [{ name: "Zz Shooting", effect: "archery" }, { name: "Zz Guarding", effect: "defense" }], level: 1, source: { featureId: "zz_brawler_fighting-style", name: "Fighting Style" } }`.
@@ -251,7 +251,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("unarmoredArmorClass"),
     base: z.number().int().min(10).max(20),
-    abilities: z.array(AbilityKey).max(2),
+    abilities: z.array(AbilityKey).max(2).refine((a) => new Set(a).size === a.length, "Abilities must be unique"),
     shield: z.enum(["allowed", "notAllowed"]),
     ...classFactBase,
   }),
@@ -262,7 +262,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * every other armour is metal). The shield can be wood or metal, hence `nonMetalOnly`.
    * Example: `{ kind: "armorRestriction", forbiddenArmorIds: ["zz_chain-shirt"], shields: "nonMetalOnly", level: 1, source: { featureId: null, name: "Proficiencies" } }`.
    */
-  z.object({ kind: z.literal("armorRestriction"), forbiddenArmorIds: z.array(z.string().min(1)).min(1), shields: z.enum(["nonMetalOnly", "forbidden", "allowed"]), ...classFactBase }),
+  z.object({ kind: z.literal("armorRestriction"), forbiddenArmorIds: z.array(z.string().min(1)).min(1).refine((a) => new Set(a).size === a.length, "Armour ids must be unique"), shields: z.enum(["nonMetalOnly", "forbidden", "allowed"]), ...classFactBase }),
   /**
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */
@@ -515,11 +515,14 @@ export const RecordFacts = z.discriminatedUnion("table", [
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision"]) atMostOne(kind);
   if (rf.table === "classes") {
-    for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction"]) atMostOne(kind);
+    for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle"]) atMostOne(kind);
     rf.facts.forEach((f, fi) => {
       if (f.kind !== "fightingStyle") return;
       if (new Set(f.options.map((o) => o.name)).size !== f.options.length) {
         ctx.addIssue({ code: "custom", path: ["facts", fi, "options"], message: "Fighting style option names must be unique" });
+      }
+      if (new Set(f.options.map((o) => o.effect)).size !== f.options.length) {
+        ctx.addIssue({ code: "custom", path: ["facts", fi, "options"], message: "Fighting style option effects must be unique" });
       }
     });
   }

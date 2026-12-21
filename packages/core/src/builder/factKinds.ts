@@ -2,7 +2,11 @@
  * The fact kinds that are not rules, kept in ONE place. They are descriptions (`tagline`, `goodFor`) or equipment the player picks
  * from (`startingEquipment`, `startingWealth`, `pouchGold`, `packContents`), so they never take part in rankings, rule lists,
  * proficiency maths or choices.
- * `unarmoredArmorClass` and `armorRestriction` feed the Armour Class maths and its warnings (a later piece), not the ability analysis or the fact lists. Everything that has to skip them uses `isNonRuleFact` or the `NonRuleKind` type.
+ *
+ * NON_RULE_KINDS means "not shown in fact lists and not used by the ability analysis". It does NOT mean "not a rule":
+ * `unarmoredArmorClass` and `armorRestriction` ARE rules, read directly from the raw facts by the Armour Class code.
+ * That code must not go through `ruleFactsOf` / `classRuleFacts`, which drop them.
+ * Everything that has to skip these kinds uses `isNonRuleFact` or the `NonRuleKind` type.
  */
 export const NON_RULE_KINDS = ["tagline", "goodFor", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction"] as const;
 export type NonRuleKind = (typeof NON_RULE_KINDS)[number];
