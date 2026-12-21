@@ -526,6 +526,8 @@ thead th { background: var(--tag-bg); }
 .gold-typed input { width: 5em; }
 .gold-result { margin: 8px 0 0; }
 .shop-total { position: sticky; top: 0; z-index: 2; margin: 0 0 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--parchment-border); border-radius: 8px; }
+.shop-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.shop-sum { margin: 0; }
 .shop-total.is-over { border-color: #b3261e; color: #b3261e; }
 .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
 .shop-group h4, .shop-gone h4 { margin: 10px 0 4px; }

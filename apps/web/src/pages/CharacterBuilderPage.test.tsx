@@ -3539,6 +3539,33 @@ describe("equipment step", () => {
       await waitFor(() => expect(document.activeElement).toBe(panel.getByRole("button", { name: "Roll again" })));
     });
 
+    it("Empty basket shows only with items, asks first, and keeps the gold", async () => {
+      renderAt(`${BASE}${GOLD}&gr=t.11`);
+      let panel = await openEquipment();
+      await panel.findByRole("button", { name: "Buy one more Zorp axe" });
+      expect(panel.queryByRole("button", { name: "Empty basket" })).toBeNull();
+      cleanup();
+      renderAt(`${BASE}${GOLD}&gr=t.11&gb=zz_zorp-axe:1`);
+      panel = await openEquipment();
+      await waitFor(() => expect(lines("Equipment").join("|")).toContain("Zorp axe"));
+      fireEvent.click(await panel.findByRole("button", { name: "Empty basket" }));
+      expect(panel.getByText("Put everything back?")).toBeTruthy();
+      fireEvent.click(panel.getByRole("button", { name: "Cancel" }));
+      expect(stored().gb).toBe("zz_zorp-axe:1");
+      await waitFor(() => expect(document.activeElement).toBe(panel.getByRole("button", { name: "Empty basket" })));
+      fireEvent.click(panel.getByRole("button", { name: "Empty basket" }));
+      fireEvent.keyDown(panel.getByRole("group", { name: "Confirm empty basket" }), { key: "Escape" });
+      expect(stored().gb).toBe("zz_zorp-axe:1");
+      await waitFor(() => expect(panel.queryByText("Put everything back?")).toBeNull());
+      fireEvent.click(panel.getByRole("button", { name: "Empty basket" }));
+      fireEvent.click(panel.getByRole("button", { name: "Yes, empty it" }));
+      expect(stored().gb).toBeUndefined();
+      expect(stored().gr).toBe("t.11");
+      expect(stored().gm).toBe("1");
+      await waitFor(() => expect(lines("Equipment").join("|")).not.toContain("Zorp axe"));
+      expect(panel.queryByRole("button", { name: "Empty basket" })).toBeNull();
+    });
+
     it("disables + at the quantity cap and says why", async () => {
       renderAt(`${BASE}${GOLD}&gr=t.11&gb=zz_glow-pebble:99`);
       const panel = await openEquipment();

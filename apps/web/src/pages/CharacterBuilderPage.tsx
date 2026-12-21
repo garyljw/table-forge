@@ -226,6 +226,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       const now = parseBasket(cur.gb).find((l) => l.itemId === itemId)?.quantity ?? 0;
       return { gb: encodeBasket(withQuantity(parseBasket(cur.gb), itemId, now + delta)) || undefined };
     });
+  const clearBasket = () => commit({ gb: undefined });
   /** What is worn, as chosen by the player or (until then) the best choice. A pick changes only what it names. */
   const setWearing = (patch: Partial<WearingChoice>) =>
     commit((cur) => {
@@ -586,7 +587,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
               ))}
               {goldOn && wealth ? (
-                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shopState.items} failed={shopState.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} />
+                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shopState.items} failed={shopState.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
