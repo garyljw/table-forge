@@ -21,6 +21,12 @@ function damageSumText(dice: string, parts: readonly AttackPart[]): string {
   return parts.reduce((s, p) => (p.value < 0 ? `${s} − ${p.label} ${-p.value}` : `${s} + ${p.label} ${p.value}`), dice);
 }
 
+/** " = −1, at least 0 → 0" when flat damage is floored at 0 (so the breakdown still adds up), else " = 3". */
+function damageResultText(dice: string, parts: readonly AttackPart[], damage: string): string {
+  const flat = /^\d+$/.test(dice) ? Number(dice) + parts.reduce((n, p) => n + p.value, 0) : null;
+  return flat !== null && flat < 0 ? ` = ${formatModifier(flat)}, at least 0 → ${damage}` : ` = ${damage}`;
+}
+
 function explainLine(l: AttackLine, scoresMissing: boolean): string {
   if (!l.recorded) return `${l.name}: its record is not available, so its attack and damage are not recorded.`;
   if (scoresMissing) return `${l.name}: needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.`;
@@ -29,7 +35,7 @@ function explainLine(l: AttackLine, scoresMissing: boolean): string {
   if (l.bonus !== null) bits.push(`${l.name}: ${sumText(l.bonusParts)} = ${formatModifier(l.bonus)}${detail ? ` (${detail})` : ""}`);
   if (l.damage === "Special") bits.push("damage: special (see the weapon's rules)");
   else if (l.damage === null) bits.push(`damage: ${NOT_RECORDED}`);
-  else if (l.dice) bits.push(`damage ${damageSumText(l.dice, l.damageParts)} = ${l.damage}`);
+  else if (l.dice) bits.push(`damage ${damageSumText(l.dice, l.damageParts)}${damageResultText(l.dice, l.damageParts, l.damage)}`);
   if (l.twoHandedDice) bits.push(`two-handed: ${damageSumText(l.twoHandedDice, l.damageParts.filter((p) => p.from === "ability"))}`);
   const text = bits.join("; ");
   return `${text}.${l.notes.length > 0 ? ` ${l.notes.map((n) => (n.endsWith(".") ? n : `${n}.`)).join(" ")}` : ""}`;

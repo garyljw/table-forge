@@ -155,7 +155,8 @@ export function attackLines(input: AttackInput): AttackLine[] {
         const two = props.has("versatile") && w.versatileDice && DICE.test(w.versatileDice) ? figure(w.versatileDice, mod) : null;
         if (two !== null) twoHandedDice = w.versatileDice ?? null;
         damage = `${base}${type}${two !== null ? ` (${two} two-handed)` : ""}`;
-        if (FLAT.test(dice) && Number(dice) + oneHand < 0) notes.push("Damage is never below 0");
+        const lowest = (d: string, m: number) => (FLAT.test(d) ? Number(d) : Number(d.split("d")[0])) + m;
+        if (lowest(dice, oneHand) < 0 || (two !== null && lowest(w.versatileDice!, mod) < 0)) notes.push("Damage is never below 0");
         if (dueling) notes.push("Dueling +2 only with no other weapon in hand");
       }
     }

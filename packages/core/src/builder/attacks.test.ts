@@ -235,6 +235,16 @@ describe("review fixes", () => {
     expect(unarmed.damage).toBe("0 bludgeoning");
     expect(unarmed.notes).toContain("Damage is never below 0");
   });
+  it("dice damage that can go below 0 gets the note, once, for either figure", () => {
+    const one = line(w("zz_twig", "Zorp twig", { damageDice: "1d4" }), { mods: MODS({ strength: -3 }) });
+    expect(one.damage).toBe("1d4-3 slashing");
+    expect(one.notes.filter((n) => n === "Damage is never below 0")).toHaveLength(1);
+    const two = line(w("zz_staff", "Zorp staff", { damageDice: "2d4", versatileDice: "1d4", properties: ["versatile"] }), { mods: MODS({ strength: -2 }) });
+    expect(two.damage).toBe("2d4-2 slashing (1d4-2 two-handed)");
+    expect(two.notes.filter((n) => n === "Damage is never below 0")).toHaveLength(1);
+    expect(line(w("zz_ok", "Zorp ok", { damageDice: "1d8" }), { mods: MODS({ strength: -1 }) }).notes).not.toContain("Damage is never below 0");
+    expect(line(w("zz_ok2", "Zorp ok2", { damageDice: "1d4" }), { mods: MODS({ strength: -1 }) }).notes).not.toContain("Damage is never below 0");
+  });
   it("dice damage keeps its negative modifier", () => {
     expect(line(w("zz_dirk", "Zorp dirk", { damageDice: "1d6" }), { mods: MODS({ strength: -1 }) }).damage).toBe("1d6-1 slashing");
   });
