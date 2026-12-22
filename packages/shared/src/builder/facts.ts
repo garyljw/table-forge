@@ -388,6 +388,12 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("abilityScoreChoice"), count: z.number().int().min(1).max(6), amount: z.number().int().min(1).max(2), excludes: z.array(AbilityKey), source: FactSource }),
   /**
+   * Recorded on a subrace whose ability score increases replace the parent's instead of adding to them: only the subrace's own
+   * `abilityScoreIncrease` / `abilityScoreChoice` facts count. Nothing else of the parent is affected. At most one per record.
+   * Example: `{ kind: "replacesParentAbilityIncreases", source: { featureId: null, name: "Ability Score Increase" } }`.
+   */
+  z.object({ kind: z.literal("replacesParentAbilityIncreases"), source: FactSource }),
+  /**
    * One fixed skill the species makes the character proficient in. ONE fact per skill.
    * Example: `{ kind: "skillProficiency", skill: "perception", source: { featureId: null, name: "Zorp Senses" } }`.
    */
@@ -553,7 +559,7 @@ export const RecordFacts = z.discriminatedUnion("table", [
     }
   };
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
-  if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty"]) atMostOne(kind);
+  if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty", "replacesParentAbilityIncreases"]) atMostOne(kind);
   if (rf.table === "classes") {
     for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle", "martialArts"]) atMostOne(kind);
     rf.facts.forEach((f, fi) => {

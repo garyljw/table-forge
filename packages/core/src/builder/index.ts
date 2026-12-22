@@ -7,6 +7,7 @@ export { abilityName, ABILITY_ORDER, describeClassFact, describeSpeciesFact } fr
 export { analyseClassAbilities, analyseHowClassFights, subclassChoiceLevel, type AbilityReason, type AbilityRankEntry, type ClassAbilityInput } from "./analysis.js";
 export {
   speciesAbilityIncreases,
+  speciesIncreasesByOwner,
   raceFitForClass,
   rankRacesForClass,
   rankClassesForRace,

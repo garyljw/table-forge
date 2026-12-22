@@ -525,6 +525,19 @@ describe("ability scores on the sheet", () => {
     expect(sheet().queryByRole("button", { name: /^Choose a subrace/ })).toBeNull();
   });
 
+  it("counts only the subrace's increases when they replace the race's", async () => {
+    const facts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src("Own Increase") }, { kind: "replacesParentAbilityIncreases", source: src("Own Increase") }];
+    const species = [...OPTIONS.species, { summary: sp("zz_apartfolk", "Apartfolk", "zz_rockfolk"), facts }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, species }))));
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_apartfolk");
+    await openAbilities();
+    expect(score("CON")).toBe("8");
+    expect(score("STR")).toBe("9");
+    expect(tagsOf("STR")).toEqual(["Base 8", "+1 Apartfolk"]);
+    expect(tagsOf("CON")).toEqual(["Base 8"]);
+    expect(partsOf("strength")).toEqual(["8 point buy", "+1 Apartfolk"]);
+  });
+
   describe("free-choice increases", () => {
     const pick = (name: string) => within(screen.getByRole("region", { name: "Ability scores" })).getByRole("button", { name: new RegExp(`^${name}`) });
     const picked = () => ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"].filter((n) => pick(n).getAttribute("aria-pressed") === "true");

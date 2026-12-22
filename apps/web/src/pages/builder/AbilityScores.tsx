@@ -3,7 +3,7 @@ import {
   ABILITY_ORDER,
   abilityName,
   encodeChoicePicks,
-  speciesAbilityIncreases,
+  speciesIncreasesByOwner,
   validateChoicePicks,
   type AbilityRankEntry,
   type ChoicePicks,
@@ -56,7 +56,7 @@ export function AbilityScores({
   onPreview?: (patch: ParamPatch | null) => void;
 }) {
   const headId = useId();
-  const own = [race, subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
+  const own = speciesIncreasesByOwner(race && { name: race.summary.name, facts: race.facts }, subrace && { name: subrace.summary.name, facts: subrace.facts });
   /** Each recorded fixed increase with the record (race or subrace) it came from. */
   const fixedByOwner = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount, sources: f.sources })));
   /** Every free choice, in the same order as `increases.choices`; `i` is that index. */

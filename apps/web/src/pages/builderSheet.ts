@@ -51,7 +51,7 @@ import {
   SKILL_ABILITY,
   skillName,
   skillTotals,
-  speciesAbilityIncreases,
+  speciesIncreasesByOwner,
   speciesTraits,
   weaponTraining,
   type BuilderChoice,
@@ -265,7 +265,7 @@ export function abilityEntries(i: {
   picks: ChoicePicks;
 }): SheetEntry[] {
   const totals = abilityTotals(baseScores(i.abilities), i.increases, i.picks);
-  const own = [i.race, i.subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
+  const own = speciesIncreasesByOwner(i.race && { name: i.race.summary.name, facts: i.race.facts }, i.subrace && { name: i.subrace.summary.name, facts: i.subrace.facts });
   const fixed = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount })));
   const choiceOwners = own.flatMap((o) => o.inc.choices.map(() => o.name));
   const chosen = i.increases ? choiceBonuses(i.increases.choices, i.picks) : [];
