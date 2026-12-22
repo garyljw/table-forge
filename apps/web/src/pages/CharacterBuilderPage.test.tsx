@@ -1923,6 +1923,20 @@ describe("re-choosing what is already picked", () => {
   });
 });
 
+describe("phone: re-choosing the picked subrace", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+  });
+  it("keeps the ability picks", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk&abc=strength");
+    await screen.findByText(/Step \d of 6/);
+    fireEvent.click(stepBtn("Race"));
+    fireEvent.click(await screen.findByRole("radio", { name: "Hillfolk" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose Hillfolk" }));
+    expect(draftUrl()).toContain("abc=strength");
+  });
+});
+
 describe("phone: re-choosing the picked class", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -3614,6 +3628,25 @@ describe("equipment step", () => {
       await waitFor(() => expect(itemCalls().length).toBeGreaterThan(0));
     });
 
+    it("says in the bar that the gold is not set", async () => {
+      renderAt(`${BASE}${GOLD}`);
+      await openEquipment();
+      expect(document.querySelector(".nextbar-main")!.textContent).toBe("Set your starting gold");
+    });
+
+    it("says in the bar that the basket is over the gold", async () => {
+      renderAt(`${BASE}${GOLD}&gr=t.11`);
+      const panel = await openEquipment();
+      await panel.findByRole("region", { name: "Equipment packs" });
+      const name = panel.getAllByRole("button", { name: /^Buy one more / })[0]!.getAttribute("aria-label")!.replace("Buy one more ", "");
+      // Keep buying while the gold lasts, so the basket is worth more than the least that can be rolled.
+      for (let n = 0; n < 20; n++) buy(panel, name);
+      // Less gold than what is already in the basket.
+      fireEvent.change(panel.getByRole("textbox", { name: /Or type in your own roll as gold/ }), { target: { value: "40" } });
+      fireEvent.click(panel.getByRole("button", { name: "Use this gold" }));
+      await waitFor(() => expect(document.querySelector(".nextbar-main")!.textContent).toBe("Over your gold: take something out"));
+    });
+
     it("cannot be taken by a class with no recorded wealth", async () => {
       renderAt("/builder?class=zz_plain-class&race=zz_skyfolk&background=zz_gambler");
       const panel = await openEquipment();
@@ -4861,6 +4894,15 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
     await openPick("Class");
     expect(screen.queryByRole("button", { name: "Change class" })).toBeNull();
     expect(shownRadios(/^Class/).length).toBeGreaterThan(1);
+  });
+
+  it("Escape from the bar closes the step", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    main().focus();
+    fireEvent.keyDown(main(), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Choose a class" })).toBeNull();
+    expect(document.activeElement).toBe(stepBtn("Class"));
   });
 
   it("stays unfolded while the arrow keys move through the cards, and folds when focus leaves", async () => {

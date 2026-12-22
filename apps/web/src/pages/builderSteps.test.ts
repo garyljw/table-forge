@@ -244,6 +244,30 @@ describe("what is left in a step", () => {
     const choices = [mk("a", "class", "tool", 1, ["artisansTools", "musicalInstrument"]), mk("b", "class", "tool", 1, ["artisansTools"]), mk("c", "skills", "skill", 2), mk("d", "skills", "language")];
     const checked = { c: { picks: ["x"], problems: [], valid: ["x"], complete: false }, d: { picks: ["x"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: [], complete: false } };
     expect(toolsLeft(choices, checked, "class").map((t) => t.label)).toEqual(["an artisan's tool or musical instrument", "a type of artisan's tools"]);
-    expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language to fix"]);
+    expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language pick"]);
+  });
+
+  it("counts only the tool picks still to make, and calls a full but invalid choice a fix", () => {
+    const choices = [mk("a", "class", "tool", 3, ["musicalInstrument"]), mk("b", "class", "tool", 1, ["gamingSet"])];
+    const bad = { picks: ["y"], problems: [{ value: "y", reason: "notAnOption" as const }], valid: [], complete: false };
+    const left = toolsLeft(choices, { a: { picks: ["x"], problems: [], valid: ["x"], complete: false }, b: bad }, "class");
+    expect(left).toMatchObject([{ label: "2 musical instruments", count: 2 }, { label: "a tool pick", fix: true }]);
+    expect(todoMessage(left)).toBe("2 more to choose: 2 musical instruments · 1 to fix");
+    // Over-full: every pick made, and one more besides.
+    const over = { picks: ["x", "y"], problems: [{ value: "y", reason: "pickedTwice" as const }], valid: ["x"], complete: false };
+    expect(todoMessage(toolsLeft([choices[1]!], { b: over }, "class"))).toBe("Fix a tool pick");
+  });
+
+  it("leads with the total picks left and never says a number twice", () => {
+    const skills = { target: "pick:a", label: "2 skills", count: 2 };
+    const languages = { target: "pick:b", label: "2 languages", count: 2 };
+    const fix = { target: "pick:c", label: "a skill pick", fix: true };
+    expect(todoMessage([skills])).toBe("Choose 2 skills");
+    expect(todoMessage([{ target: "group:a", label: "Zorp axes", count: 2 }])).toBe("2 more to choose: Zorp axes");
+    expect(todoMessage([skills, languages])).toBe("4 more to choose: 2 skills, 2 languages");
+    expect(todoMessage([skills, languages, skills])).toBe("6 more to choose: 2 skills, 2 languages and 2 more");
+    expect(todoMessage([fix])).toBe("Fix a skill pick");
+    expect(todoMessage([fix, { ...fix, label: "a language pick" }])).toBe("2 to fix: a skill pick, a language pick");
+    expect(todoMessage([skills, fix])).toBe("2 more to choose: 2 skills · 1 to fix");
   });
 });

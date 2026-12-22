@@ -45,8 +45,12 @@ export interface StepInputs {
 export interface Todo {
   /** The `data-todo` of the element in the step's panel that holds it. */
   target: string;
-  /** Its name in a list: "a subclass". */
+  /** Its name in a list: "a subclass", "2 skills". */
   label: string;
+  /** How many picks it still takes (1 when not given). */
+  count?: number;
+  /** Something stored to put right, not a pick still to make. */
+  fix?: boolean;
   /** What to say when it is the only one, in place of "1 more to choose: …". */
   say?: string;
   /** The step that has to be dealt with before this one can be. */
@@ -155,29 +159,51 @@ export function stepsDone(i: StepInputs): Record<StepId, boolean> {
 /** The most characters two names may take together in the bar before only the first is named. */
 const NAMES_FIT = 60;
 
-/** The words for what is left, short enough for two lines. */
+const picksOf = (items: readonly Todo[]) => items.reduce((n, t) => n + (t.count ?? 1), 0);
+
+/** The first one or two names, and how much the others come to. */
+function namesOf(items: readonly Todo[]): string {
+  let named = items.slice(0, 2);
+  if (named.map((t) => t.label).join(", ").length > NAMES_FIT) named = named.slice(0, 1);
+  const rest = picksOf(items) - picksOf(named);
+  return `${named.map((t) => t.label).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+}
+
+/** The words for what is left, short enough for two lines. The leading number counts picks, never fixes. */
 export function todoMessage(items: readonly Todo[]): string {
   const [first] = items;
   if (!first) return "";
-  if (items.length === 1) return first.say ?? `1 more to choose: ${first.label}`;
+  if (items.length === 1) {
+    if (first.say) return first.say;
+    if (first.fix) return `Fix ${first.label}`;
+    const n = first.count ?? 1;
+    // "Choose 2 skills" where the name already says the number.
+    return n > 1 && first.label.startsWith(`${n} `) ? `Choose ${first.label}` : `${n} more to choose: ${first.label}`;
+  }
   // Ability scores: each item is a sentence of its own.
   if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) return items.map((t) => t.say ?? t.label).join(" · ");
-  let named = items.slice(0, 2).map((t) => t.label);
-  if (named.join(", ").length > NAMES_FIT) named = named.slice(0, 1);
-  const rest = items.length - named.length;
-  return `${items.length} more to choose: ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+  const picks = items.filter((t) => !t.fix);
+  const fixes = items.filter((t) => t.fix);
+  if (picks.length === 0) return `${fixes.length} to fix: ${namesOf(fixes.map((t) => ({ ...t, count: 1 })))}`;
+  return `${picksOf(picks)} more to choose: ${namesOf(picks)}${fixes.length > 0 ? ` · ${fixes.length} to fix` : ""}`;
 }
 
-const many = (n: number, one: string) => (n === 1 ? `a ${one}` : `${n} ${one}s`);
+const many = (n: number, one: string) => (n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${one}s`);
+
+/** How many picks a choice still takes; 0 when there is no room to add one, so what is stored has to be put right. */
+const toMake = (c: BuilderChoice, checked: CheckedChoice | undefined) => ((checked?.picks.length ?? 0) >= c.count ? 0 : c.count - (checked?.valid.length ?? 0));
 
 /** The unfinished tool choices of one step. */
 export function toolsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>, step: BuilderChoice["step"]): Todo[] {
   return choices
     .filter((c) => c.kind === "tool" && c.step === step && checked[c.id]?.complete !== true)
     .map((c) => {
-      const phrase = c.categories ? toolChoicePhrase(c.count, c.categories) : null;
-      const label = phrase === null ? many(c.count, "tool") : c.count === 1 ? phrase.replace(/^1 type of/, "a type of").replace(/^1 (?=[aeiou])/i, "an ").replace(/^1 /, "a ") : phrase;
-      return { target: `tool:${c.id}`, label };
+      const target = `tool:${c.id}`;
+      const n = toMake(c, checked[c.id]);
+      if (n === 0) return { target, label: "a tool pick", fix: true };
+      const phrase = c.categories ? toolChoicePhrase(n, c.categories) : null;
+      const label = phrase === null ? many(n, "tool") : n === 1 ? phrase.replace(/^1 (?=type of|[^aeiou])/i, "a ").replace(/^1 /, "an ") : phrase;
+      return { target, label, count: n };
     });
 }
 
@@ -186,10 +212,10 @@ export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<
   return choices
     .filter((c) => c.step === "skills" && checked[c.id]?.complete !== true)
     .map((c) => {
-      const n = c.count - (checked[c.id]?.valid.length ?? 0);
+      const target = `pick:${c.id}`;
       const noun = c.kind === "language" ? "language" : c.kind === "expertise" ? "expertise pick" : "skill";
-      const label = (checked[c.id]?.problems.length ?? 0) > 0 ? `a ${noun} to fix` : n === 1 && c.kind === "expertise" ? "an expertise pick" : many(n, noun);
-      return { target: `pick:${c.id}`, label };
+      const n = toMake(c, checked[c.id]);
+      return n === 0 ? { target, label: many(1, c.kind === "skill" ? "skill pick" : c.kind === "language" ? "language pick" : noun), fix: true } : { target, label: many(n, noun), count: n };
     });
 }
 
@@ -197,8 +223,8 @@ export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<
 export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData, roll: GoldRoll | null): Todo[] {
   if (equipment.complete) return [];
   if (equipment.mode === "gold") {
-    const gold = (say: string): Todo[] => [{ target: "gold", label: say, say }];
-    if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold");
+    const gold = (say: string, fix = true): Todo[] => [{ target: "gold", label: say, say, fix }];
+    if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold", false);
     if (equipment.shop?.over) return gold("Over your gold: take something out");
     if (equipment.shop && equipment.shop.gone.length > 0) return gold("Take out what is no longer sold");
     return gold("Check what you are buying");
@@ -209,7 +235,9 @@ export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData,
     .map((c) => {
       const title = titles.get(c.group.id)!;
       const owner = `${c.group.ownerName}: `;
-      return { target: `group:${c.group.id}`, label: title.startsWith(owner) ? title.slice(owner.length) : title };
+      const name = (title.startsWith(owner) ? title.slice(owner.length) : title).replace(/^pick /, "");
+      const target = `group:${c.group.id}`;
+      return c.problems.length > 0 ? { target, label: name, fix: true } : { target, label: name, count: c.option === null ? 1 : Math.max(c.missing, 1) };
     });
 }
 

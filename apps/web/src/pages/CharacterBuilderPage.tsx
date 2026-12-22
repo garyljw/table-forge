@@ -367,10 +367,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const panelRef = useRef<HTMLElement>(null);
   const closeOnEscape = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || openId === null) return;
-    // Only from inside the open panel or its own button (not, say, the name box).
-    const t = e.target as Node;
+    // Only from inside the open panel, the bar under it or its own button (not, say, the name box).
+    const t = e.target as Element;
     const btn = btnFor(openId);
-    if (!panelRef.current?.contains(t) && !btn.current?.contains(t)) return;
+    if (!panelRef.current?.contains(t) && !btn.current?.contains(t) && !t.closest(".nextbar")) return;
     e.stopPropagation();
     setOpenId(null);
     if (narrow) setPhoneView("sheet");
