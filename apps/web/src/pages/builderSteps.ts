@@ -1,6 +1,6 @@
-import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
+import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type CheckedGroup, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
-import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
+import { anyOfText, groupTitles, optionText, slotsLeft, type SlotsLeft } from "./builderEquipment.js";
 
 /** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
 export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
@@ -130,7 +130,7 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
             : pointBuy
               ? `${n} point${n === 1 ? "" : "s"} left to spend`
               : `${n} score${n === 1 ? "" : "s"} still to set`;
-        out.push({ target: "scores", label: say, say, short: say.replace(/ (to spend|still to set)$/, "").replace("Fix your point buy scores", "fix point buy") });
+        out.push({ target: "scores", label: say, say, short: say.replace(/ (to spend|still to set)$/, "").replace("Fix your point buy scores", "Fix point buy") });
       }
       if (i.increases && !choicesComplete(i.increases, i.picks)) {
         out.push({ target: bonusTarget(i.increases, i.picks), label: "your race's ability bonus", say: "Pick your race's ability bonus", short: "race bonus" });
@@ -158,7 +158,7 @@ export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return Object.fromEntries(STEPS.map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
 }
 
-/** The longest message the bar takes without being cut off, on a phone too. */
+/** Keeps the bar's message short, about two lines on a phone: names are dropped to stay within it (nothing is truncated). */
 export const MESSAGE_FITS = 46;
 
 const picksOf = (items: readonly Todo[]) => items.reduce((n, t) => n + (t.count ?? 1), 0);
@@ -264,24 +264,54 @@ export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData,
     if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold", false);
     if (equipment.shop?.over) return gold("Over your gold: take something out");
     if (equipment.shop && equipment.shop.gone.length > 0) return gold("Take out what is no longer sold");
+    // Nothing can be bought or checked until the list is there.
+    if (!equipment.shop) return gold("No item list yet", false);
     return gold("Check what you are buying");
   }
   const titles = groupTitles(equipment.groups, data);
-  return equipment.groups
-    .filter((c) => !c.complete)
-    .flatMap((c): Todo[] => {
-      const target = `group:${c.group.id}`;
-      const owner = `${c.group.ownerName}: `;
-      const title = titles.get(c.group.id)!;
-      // With several options and none in force, the pick to make is the option itself (a stale saved one included).
-      if (c.option === null && c.group.options.length > 1) return [{ target, label: title.startsWith(owner) ? title.slice(owner.length) : title, count: 1 }];
+  const titleOf = (c: CheckedGroup) => {
+    const title = titles.get(c.group.id)!;
+    const owner = `${c.group.ownerName}: `;
+    return (title.startsWith(owner) ? title.slice(owner.length) : title).replace(/^pick /, "");
+  };
+  const picks: { todo: Todo; of?: SlotsLeft["of"]; title: string }[] = [];
+  const out: Todo[] = [];
+  for (const c of equipment.groups.filter((g) => !g.complete)) {
+    const target = `group:${c.group.id}`;
+    const title = titleOf(c);
+    const add = (todo: Todo, of?: SlotsLeft["of"]) => {
+      picks.push({ todo, of, title });
+      out.push(todo);
+    };
+    // With no option in force, the pick to make is the option itself (a stale saved one included).
+    if (c.option === null) {
+      add({ target, label: title, count: 1 });
+      continue;
+    }
+    // An option that may not be used can only be swapped: nothing picked inside it would help.
+    if (!c.problems.some((p) => p.reason === "notAllowed")) {
       const left = slotsLeft(c, data);
-      return [
-        ...(left.count > 0 ? [{ target, label: left.label, count: left.count }] : []),
-        ...(c.option !== null && c.problems.length > 0 ? [{ target, label: optionText(c, data), fix: true }] : []),
-      ];
-    });
+      if (left.count > 0) add({ target, label: left.clash ? title : left.label, count: left.count }, left.clash ? undefined : left.of);
+      if (left.failed) out.push({ target, label: "a list that did not load", say: "Reload: a list did not load", fix: true });
+    }
+    if (c.problems.length > 0) out.push({ target, label: optionText(c, data), fix: true });
+  }
+  // Groups asking for the same kind of thing are added up into the first; other names that read the same are told apart by group.
+  for (const [n, p] of picks.entries()) {
+    if (!out.includes(p.todo)) continue;
+    const same = picks.slice(n + 1).filter((q) => p.of !== undefined && q.of === p.of);
+    if (same.length === 0) continue;
+    const count = same.reduce((sum, q) => sum + q.todo.count!, p.todo.count!);
+    p.todo.count = count;
+    p.todo.label = anyOfText(p.of!, count, data);
+    for (const q of same) out.splice(out.indexOf(q.todo), 1);
+  }
+  const kept = picks.filter((p) => out.includes(p.todo));
+  const names = kept.map((p) => p.todo.label);
+  for (const p of kept) if (names.filter((x) => x === p.todo.label).length > 1) p.todo.label = p.title;
+  return out;
 }
+
 
 
 /** The first step that is not done and is not the one currently open (null when there is none). */

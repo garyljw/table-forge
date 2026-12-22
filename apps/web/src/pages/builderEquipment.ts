@@ -74,26 +74,51 @@ export function groupTitles(groups: readonly CheckedGroup[], data: EquipmentData
   return distinctTitles(groups, (c) => c.group.id, short, long);
 }
 
-/** The entries of the option in force (the only one, for a group with no other). */
-const entriesOf = (c: CheckedGroup) => c.group.options[c.option ?? 0]!.entries;
+/** The entries of the option in force. */
+const entriesOf = (c: CheckedGroup) => (c.option === null ? [] : c.group.options[c.option]!.entries);
 
 /** The words naming the option in force. */
 export const optionText = (c: CheckedGroup, data: EquipmentData): string => joinAnd(entriesOf(c).map((e) => entryWords(e, data)));
 
-/** What the option in force still asks for, named for the number left: "a martial weapon" once one of two is picked. */
-export function slotsLeft(c: CheckedGroup, data: EquipmentData): { label: string; count: number } {
-  const names: string[] = [];
+type AnyOf = Extract<BackgroundEquipmentEntry, { kind: "anyOf" }>["of"];
+
+/** "a martial weapon", "2 simple weapons". */
+export const anyOfText = (of: AnyOf, quantity: number, data: EquipmentData): string => describeEntry({ kind: "anyOf", of, quantity }, data);
+
+export interface SlotsLeft {
+  /** The selects and rolls still empty, named for that number. */
+  label: string;
+  count: number;
+  /** Set when they are all one kind of thing, so that groups asking for the same kind can be added up. */
+  of?: AnyOf;
+  /** Two entries read the same and cannot be added up: the group has to be named instead. */
+  clash: boolean;
+  /** A list or table did not load, so there is no control to pick from. */
+  failed: boolean;
+}
+
+/** What the option in force still has room for: every stored pick or roll takes its place, a bad one too (that is a fix, not a pick). */
+export function slotsLeft(c: CheckedGroup, data: EquipmentData): SlotsLeft {
+  const kinds = new Map<AnyOf, number>();
+  const others: string[] = [];
   let count = 0;
+  let failed = false;
   entriesOf(c).forEach((e, index) => {
     const s = slotOf(e, data);
     if (s.type !== "pick" && s.type !== "roll") return;
-    const n = (s.type === "pick" ? s.count : 1) - (c.slots.find((x) => x.index === index)?.picks.filter((p) => p.valid).length ?? 0);
+    const n = (s.type === "pick" ? s.count : 1) - (c.slots.find((x) => x.index === index)?.picks.length ?? 0);
     if (n <= 0) return;
+    if (s.failed) {
+      failed = true;
+      return;
+    }
     count += n;
-    if (e.kind === "anyOf") names.push(describeEntry({ ...e, quantity: n }, data));
-    else names.push(s.type === "roll" ? entryWords(e, data) : toPick([e], data)!.replace(/^pick /, ""));
+    if (e.kind === "anyOf") kinds.set(e.of, (kinds.get(e.of) ?? 0) + n);
+    else others.push(s.type === "roll" ? entryWords(e, data) : toPick([e], data)!.replace(/^pick /, ""));
   });
-  return { label: joinAnd(names), count };
+  const names = [...[...kinds].map(([of, n]) => anyOfText(of, n, data)), ...others];
+  const of = kinds.size === 1 && others.length === 0 ? [...kinds.keys()][0] : undefined;
+  return { label: joinAnd(names), count, ...(of ? { of } : {}), clash: new Set(names).size < names.length, failed };
 }
 
 /** "3 × Zorp rope", or just the name for one. */

@@ -239,6 +239,11 @@ describe("what is left in a step", () => {
     expect(todoMessage(lots)).toBe("2 more things to choose · 1 to fix");
   });
 
+  it("capitalises the short point-buy message when it leads", () => {
+    const items = outstanding("abilities", { ...none, abilities: { ...state(""), pointBuy: [15, 15, 15, 15, 15, 15] }, increases: choice(1) });
+    expect(todoMessage(items)).toBe("Fix point buy · race bonus");
+  });
+
   it("says what the ability scores still need", () => {
     const say = (qs: string, increases: SpeciesIncreases | null = null) => todoMessage(outstanding("abilities", { ...none, abilities: state(qs), increases }));
     expect(say("abp=15,14,13,8,8,8")).toBe("6 points left to spend");
@@ -324,10 +329,40 @@ describe("what is left in the equipment step", () => {
     expect(todoMessage(one)).toBe("1 more to choose: a martial weapon");
   });
 
-  it("counts the picks missing as well as the fix", () => {
+  it("counts a bad pick as taking its place: a fix, never also a pick", () => {
     const bad = left(two, (id) => ({ [id]: { option: 0, subs: [{ slot: 0, value: "gone", at: 0 }] } }));
-    expect(bad.map((t) => [t.count, t.fix])).toEqual([[2, undefined], [undefined, true]]);
-    expect(todoMessage(bad)).toContain("· 1 to fix");
+    expect(bad.map((t) => [t.count, t.fix])).toEqual([[1, undefined], [undefined, true]]);
+    expect(todoMessage(bad)).toBe("1 more to choose: a martial weapon · 1 to fix");
+    const full = left(two, (id) => ({ [id]: { option: 1, subs: [{ slot: 0, value: "gone", at: 0 }] } }));
+    expect(full.map((t) => t.fix)).toEqual([true]);
+  });
+
+  it("asks only for another option when the chosen one may not be used", () => {
+    const options = [{ entries: [weapon(2)], ifProficient: true }, { entries: [weapon(1)] }];
+    const sources = { cls: cls(options), background: null };
+    const untrained = { ...data, weaponTraining: { categories: [], specific: [] } } as EquipmentData;
+    const id = startingEquipment(sources, untrained, {}, 1).groups[0]!.group.id;
+    const todos = equipmentLeft(startingEquipment(sources, untrained, { [id]: { option: 0, subs: [] } }, 1), untrained, null);
+    expect(todos.map((t) => t.fix)).toEqual([true]);
+  });
+
+  it("has nothing left for a one-option group whose stored number is stale but whose picks are good", () => {
+    expect(left([{ entries: [weapon(1)] }], (id) => ({ [id]: { option: 7, subs: [{ slot: 0, value: "axe", at: 0 }] } }))).toEqual([]);
+    expect(todoMessage(left([{ entries: [weapon(2)] }], (id) => ({ [id]: { option: 7, subs: [] } })))).toBe("Choose 2 martial weapons");
+  });
+
+  it("adds up entries and groups that ask for the same kind of thing", () => {
+    expect(todoMessage(left([{ entries: [weapon(1), weapon(1)] }]))).toBe("Choose 2 martial weapons");
+    const sources = { cls: { id: "zz", name: "Zorp-knight", facts: [1, 2].map(() => ({ kind: "startingEquipment", options: [{ entries: [weapon(1)] }], level: 1, source: src })) } as never, background: null };
+    const todos = equipmentLeft(startingEquipment(sources, data, {}, 1), data, null);
+    expect(todos).toHaveLength(1);
+    expect(todoMessage(todos)).toBe("Choose 2 martial weapons");
+  });
+
+  it("asks to reload, not to pick, when a list did not load", () => {
+    const failed = { ...data, weapons: null, loadFailed: { weapons: true, groups: new Set<string>() } } as EquipmentData;
+    const todos = equipmentLeft(startingEquipment({ cls: cls([{ entries: [weapon(1)] }]), background: null }, failed, {}, 1), failed, null);
+    expect(todoMessage(todos)).toBe("Reload: a list did not load");
   });
 
   it("treats a stale saved option as a pick to make, not a fix", () => {

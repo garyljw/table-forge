@@ -369,12 +369,9 @@ export function checkEquipment(groups: readonly EquipmentGroup[], picks: Equipme
     const stored = picks[group.id];
     const availability = group.options.map((o) => optionAvailability(o, data));
     const problems: EquipmentProblem[] = [];
+    // With one option there is nothing to choose, whatever number was stored: it is in force, and the stored sub-picks still count.
     let option: number | null = group.options.length === 1 ? 0 : (stored?.option ?? null);
-    // A single-option group also honours a stored option 0; any other stored number is flagged.
-    if (group.options.length === 1 && stored?.option !== undefined && stored.option !== null && stored.option !== 0) {
-      problems.push({ reason: "noSuchOption", option: stored.option });
-      option = null;
-    } else if (option !== null && (option < 0 || option >= group.options.length)) {
+    if (option !== null && (option < 0 || option >= group.options.length)) {
       problems.push({ reason: "noSuchOption", option });
       option = null;
     }
