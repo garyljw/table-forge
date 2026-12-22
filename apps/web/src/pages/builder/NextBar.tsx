@@ -25,7 +25,8 @@ export function NextBar({
   /** Given on the last step on a phone. */
   onSheet?: () => void;
 }) {
-  const [first] = items;
+  // What did not load is what the message is about, so it is where the button leads.
+  const first = items.find((t) => t.reload) ?? items[0];
   const message = todoMessage(items);
   const main = (text: string, press: () => void, arrow: boolean) => (
     <button type="button" className="b-btn b-next nextbar-main" onClick={press}>

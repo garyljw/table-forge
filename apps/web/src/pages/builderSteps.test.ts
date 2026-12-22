@@ -364,20 +364,25 @@ describe("what is left in the equipment step", () => {
     expect(todos.some((t) => t.fix)).toBe(false);
   });
 
-  it("keeps the count of what can still be picked beside a list that did not load", () => {
+  it("says only to reload when a list did not load, whatever else is left", () => {
     const failed = { ...data, weapons: null, loadFailed: { weapons: true, groups: new Set<string>() } } as EquipmentData;
     const two = [{ entries: [weapon(1)] }, { entries: [{ kind: "item", ref: "items", itemId: null, name: "Zorp rope", quantity: 1 }] }];
-    const facts = [[{ entries: [weapon(1)] }], two].map((options) => ({ kind: "startingEquipment", options, level: 1, source: src }));
+    const facts = [two, [{ entries: [weapon(1)] }]].map((options) => ({ kind: "startingEquipment", options, level: 1, source: src }));
     const sources = { cls: { id: "zz", name: "Zorp-knight", facts } as never, background: null };
-    const message = todoMessage(equipmentLeft(startingEquipment(sources, failed, {}, 1), failed, null));
-    expect(message).toMatch(/^1 more .* · reload for the rest$/);
-    expect(message).not.toContain("to fix");
+    const todos = equipmentLeft(startingEquipment(sources, failed, {}, 1), failed, null);
+    // The other group is still to pick, and comes first.
+    expect(todos.map((t) => t.reload)).toEqual([undefined, true]);
+    expect(todoMessage(todos)).toBe("Reload: a list did not load");
+    expect(todoMessage(todos).length).toBeLessThanOrEqual(MESSAGE_FITS);
   });
 
   it("says to reload for a failed item list in gold mode, and only waits while it loads", () => {
     const equipment = { complete: false, mode: "gold", wealth: { dice: 4, sides: 4, multiplier: 10 }, shop: null, groups: [], problems: [] } as never;
     const roll = { kind: "typed", total: 11 } as never;
-    expect(todoMessage(equipmentLeft(equipment, data, roll, true))).toBe("Reload: the item list did not load");
+    for (const r of [roll, null]) {
+      expect(todoMessage(equipmentLeft(equipment, data, r, true))).toBe("Reload: the item list did not load");
+      expect(todoMessage(equipmentLeft(equipment, data, r, true)).length).toBeLessThanOrEqual(MESSAGE_FITS);
+    }
     expect(todoMessage(equipmentLeft(equipment, data, roll, false))).toBe("No item list yet");
   });
 

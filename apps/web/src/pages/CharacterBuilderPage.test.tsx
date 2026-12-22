@@ -3173,6 +3173,11 @@ describe("equipment step", () => {
     await waitFor(() => expect(within(g).getByRole("alert").textContent).toContain("The weapons list could not be loaded. Reload the page to try again."));
     expect(within(g).queryByText(/Loading the list/)).toBeNull();
     expect(summary("Equipment")).not.toBe("All chosen");
+    // Other groups are still to choose, but the bar says only to reload, and leads to the group that failed.
+    const main = document.querySelector(".nextbar-main") as HTMLButtonElement;
+    expect(main.textContent).toBe("Reload: a list did not load");
+    fireEvent.click(main);
+    expect(document.activeElement).toBe(g);
   });
 
   it("says so when an item-set group cannot be loaded, and does not turn it into a plain line", async () => {

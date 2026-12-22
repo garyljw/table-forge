@@ -187,14 +187,14 @@ function addUp(items: readonly Todo[]): Todo[] {
 }
 
 /** "<lead>: a, b and 3 more<tail>" with as many names (two at most, full before short) as fit, or null when none does or two read alike. */
-function withNames(lead: string, items: readonly Todo[], tail: string, fits: number): string | null {
+function withNames(lead: string, items: readonly Todo[], tail: string): string | null {
   if (items.some((t) => t.unnamed) || new Set(items.map((t) => t.label)).size < items.length) return null;
   for (const take of [2, 1]) {
     for (const short of [false, true]) {
       const named = items.slice(0, take);
       const rest = picksOf(items) - picksOf(named);
       const text = `${lead}: ${named.map((t) => (short ? (t.short ?? t.label) : t.label)).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}${tail}`;
-      if (text.length <= fits) return text;
+      if (text.length <= MESSAGE_FITS) return text;
     }
   }
   return null;
@@ -213,35 +213,28 @@ function oneMessage(t: Todo): string {
   return short && short.length <= MESSAGE_FITS ? short : `${n} more ${n === 1 ? "thing" : "things"} to choose`;
 }
 
-/** The words for the picks and fixes left, within `fits` characters where names are used. */
-function leftMessage(items: readonly Todo[], fits: number): string {
+/**
+ * The words for what is left. They are never cut off: names are dropped until the message fits. The leading number counts picks,
+ * never fixes. When something did not load, that is all the bar says.
+ */
+export function todoMessage(all: readonly Todo[]): string {
+  const failed = all.find((t) => t.reload);
+  if (failed) return failed.say ?? failed.label;
+  const items = addUp(all);
   const [first] = items;
   if (!first) return "";
   if (items.length === 1) return oneMessage(first);
   // Ability scores: each item is a sentence of its own.
   if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) {
     const joined = [items.map((t) => t.say ?? t.label), items.map((t) => t.short ?? t.label)].map((x) => x.join(" · "));
-    return joined.find((x) => x.length <= fits) ?? `${things(items.length)} to choose`;
+    return joined.find((x) => x.length <= MESSAGE_FITS) ?? `${things(items.length)} to choose`;
   }
   const picks = items.filter((t) => !t.fix);
   const fixes = items.filter((t) => t.fix);
-  if (picks.length === 0) return withNames(`${fixes.length} to fix`, fixes.map((t) => ({ ...t, count: 1 })), "", fits) ?? `${things(fixes.length)} to fix`;
+  if (picks.length === 0) return withNames(`${fixes.length} to fix`, fixes.map((t) => ({ ...t, count: 1 })), "") ?? `${things(fixes.length)} to fix`;
   const n = picksOf(picks);
   const tail = fixes.length > 0 ? ` · ${fixes.length} to fix` : "";
-  return withNames(`${n} more to choose`, picks, tail, fits) ?? `${n} more ${n === 1 ? "thing" : "things"} to choose${tail}`;
-}
-
-const RELOAD_TAIL = " · reload for the rest";
-
-/**
- * The words for what is left. They are never cut off: names are dropped until the message fits. The leading number counts picks,
- * never fixes. What did not load is only mentioned: alone, its own sentence; otherwise after the rest.
- */
-export function todoMessage(items: readonly Todo[]): string {
-  const failed = items.find((t) => t.reload);
-  const rest = addUp(items.filter((t) => !t.reload));
-  if (!failed) return leftMessage(rest, MESSAGE_FITS);
-  return rest.length === 0 ? (failed.say ?? failed.label) : leftMessage(rest, MESSAGE_FITS - RELOAD_TAIL.length) + RELOAD_TAIL;
+  return withNames(`${n} more to choose`, picks, tail) ?? `${n} more ${n === 1 ? "thing" : "things"} to choose${tail}`;
 }
 
 const many = (n: number, one: string) => (n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${one}s`);
@@ -297,15 +290,16 @@ export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<
 export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData, roll: GoldRoll | null, itemsFailed = false): Todo[] {
   if (equipment.complete) return [];
   if (equipment.mode === "gold") {
+    if (itemsFailed) {
+      const say = "Reload: the item list did not load";
+      return [{ target: "gold", label: say, say, reload: true }];
+    }
     const gold = (say: string, fix = true): Todo[] => [{ target: "gold", label: say, say, fix }];
     if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold", false);
     if (equipment.shop?.over) return gold("Over your gold: take something out");
     if (equipment.shop && equipment.shop.gone.length > 0) return gold("Take out what is no longer sold");
     // Nothing can be bought or checked until the list is there.
-    if (!equipment.shop) {
-      const say = "Reload: the item list did not load";
-      return itemsFailed ? [{ target: "gold", label: say, say, reload: true }] : gold("No item list yet", false);
-    }
+    if (!equipment.shop) return gold("No item list yet", false);
     return gold("Check what you are buying");
   }
   const titles = groupTitles(equipment.groups, data);
@@ -330,9 +324,6 @@ export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData,
       return out;
     });
 }
-
-
-
 
 /** The first step that is not done and is not the one currently open (null when there is none). */
 export function nextStep(done: Record<StepId, boolean>, open: StepId | null): StepId | null {

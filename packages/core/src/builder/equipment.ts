@@ -361,7 +361,8 @@ export interface CheckedGroup {
 
 /**
  * Checks every group against the picks. Nothing is removed for being invalid: a pick that is no longer allowed or no longer a choice is
- * flagged in `problems` (and gives no item) so the player can fix it. Picks beyond what an entry asks for are ignored.
+ * flagged in `problems` (and gives no item) so the player can fix it. Picks beyond what an entry asks for are ignored. The one exception:
+ * in a group with one option, picks saved under another option number belonged to another option and are dropped.
  */
 export function checkEquipment(groups: readonly EquipmentGroup[], picks: EquipmentPicks, data: EquipmentData): Record<string, CheckedGroup> {
   const out: Record<string, CheckedGroup> = {};
