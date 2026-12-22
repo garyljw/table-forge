@@ -361,20 +361,21 @@ export interface CheckedGroup {
 
 /**
  * Checks every group against the picks. Nothing is removed for being invalid: a pick that is no longer allowed or no longer a choice is
- * flagged in `problems` (and gives no item) so the player can fix it. Picks beyond what an entry asks for are ignored.
+ * flagged in `problems` (and gives no item) so the player can fix it. Picks beyond what an entry asks for are ignored. The one exception:
+ * in a group with one option, picks saved under another option number belonged to another option and are dropped.
  */
 export function checkEquipment(groups: readonly EquipmentGroup[], picks: EquipmentPicks, data: EquipmentData): Record<string, CheckedGroup> {
   const out: Record<string, CheckedGroup> = {};
   for (const group of groups) {
-    const stored = picks[group.id];
+    const saved = picks[group.id];
+    // With one option there is nothing to choose, so it is in force whatever number was stored. Picks saved under another number
+    // belonged to another option: they are dropped, so that an old roll is never read against a new table.
+    const one = group.options.length === 1;
+    const stored = one && saved && saved.option !== null && saved.option !== 0 ? undefined : saved;
     const availability = group.options.map((o) => optionAvailability(o, data));
     const problems: EquipmentProblem[] = [];
-    let option: number | null = group.options.length === 1 ? 0 : (stored?.option ?? null);
-    // A single-option group also honours a stored option 0; any other stored number is flagged.
-    if (group.options.length === 1 && stored?.option !== undefined && stored.option !== null && stored.option !== 0) {
-      problems.push({ reason: "noSuchOption", option: stored.option });
-      option = null;
-    } else if (option !== null && (option < 0 || option >= group.options.length)) {
+    let option: number | null = one ? 0 : (stored?.option ?? null);
+    if (option !== null && (option < 0 || option >= group.options.length)) {
       problems.push({ reason: "noSuchOption", option });
       option = null;
     }

@@ -77,7 +77,8 @@ export function resolveHands(input: HandsInput): { wearing: Wearing; hands: Hand
   let wearing: Wearing;
   const hasShield = wearables.shields.length > 0;
   if (bothHands || pickedOff !== null) wearing = { ...wear(false), shieldChosen: hasShield };
-  else if (choice.shield === null && weapons.length > 0 && weapons.every((w) => isTwoHanded(w.record))) wearing = { ...wear(false), shieldChosen: false };
+  // Only while a weapon could still be filled in: a main hand emptied on purpose leaves a hand free for the shield.
+  else if (choice.shield === null && pickedMain !== "none" && weapons.length > 0 && weapons.every((w) => isTwoHanded(w.record))) wearing = { ...wear(false), shieldChosen: false };
   else wearing = wear(choice.shield);
   const shield = wearing.shield !== null;
 

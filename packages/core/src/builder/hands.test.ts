@@ -121,6 +121,11 @@ describe("defaults", () => {
     expect(run([great, bow], { wear: SHIELD })).toMatchObject({ main: "great", shield: false, ac: 12, shieldChosen: false });
     expect(run([great], { wear: SHIELD, choice: { shield: true } })).toMatchObject({ main: null, off: null, shield: true });
   });
+  it("carries it after all when the main hand is emptied on purpose, unless the player left it off", () => {
+    expect(run([great, bow], { wear: SHIELD, choice: { main: "none" } })).toMatchObject({ main: null, off: null, shield: true, ac: 14, shieldChosen: false });
+    expect(run([great], { wear: SHIELD, choice: { main: "none", shield: false } })).toMatchObject({ shield: false, ac: 12, shieldChosen: true });
+    expect(run([great], { wear: SHIELD, choice: { main: "none", off: "none" } })).toMatchObject({ shield: false });
+  });
   it("still carries a shield with no weapons at all", () => {
     expect(run([], { wear: SHIELD })).toMatchObject({ main: null, shield: true });
   });

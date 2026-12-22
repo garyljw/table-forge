@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { skillName, toolChoicePhrase, type BuilderChoice, type CheckedChoice, type PickProblemReason } from "@table-forge/core";
 import type { SkillKey } from "@table-forge/shared";
+import { distinctTitles } from "../builderPicks.js";
 
 const REASON_TEXT: Record<PickProblemReason, string> = {
   notAnOption: "is not one of the options",
@@ -24,16 +25,17 @@ const label = (c: BuilderChoice, value: string) => (c.kind === "skill" || (c.kin
  * screen, marked, so the player can see and fix them.
  */
 export function ToolPicks({ choices, checked, onChange }: { choices: readonly BuilderChoice[]; checked: Readonly<Record<string, CheckedChoice>>; onChange: (choiceId: string, picks: string[]) => void }) {
+  const titles = distinctTitles(choices, (c) => c.id, toolPrompt, (c) => `${toolPrompt(c)} (${c.sourceName})`);
   return (
     <>
       {choices.map((c) => (
-        <ToolChoice key={c.id} choice={c} checked={checked[c.id]} onChange={(p) => onChange(c.id, p)} />
+        <ToolChoice key={c.id} title={titles.get(c.id)!} choice={c} checked={checked[c.id]} onChange={(p) => onChange(c.id, p)} />
       ))}
     </>
   );
 }
 
-function ToolChoice({ choice: c, checked, onChange }: { choice: BuilderChoice; checked: CheckedChoice | undefined; onChange: (picks: string[]) => void }) {
+function ToolChoice({ title, choice: c, checked, onChange }: { title: string; choice: BuilderChoice; checked: CheckedChoice | undefined; onChange: (picks: string[]) => void }) {
   const headId = useId();
   const picks = checked?.picks ?? [];
   const problems = checked?.problems ?? [];
@@ -47,9 +49,9 @@ function ToolChoice({ choice: c, checked, onChange }: { choice: BuilderChoice; c
   // A stored pick that is not among the options still shows, so it can be seen and removed.
   const shown = [...c.options, ...picks.filter((p) => !c.options.includes(p))];
   return (
-    <div className="tool-pick" role="group" aria-labelledby={headId}>
+    <div className="tool-pick" role="group" aria-labelledby={headId} data-todo={`tool:${c.id}`} tabIndex={-1}>
       <h3 id={headId} className="b-step-title">
-        {toolPrompt(c)}
+        {title}
       </h3>
       <p className="b-hint tool-count">
         {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}

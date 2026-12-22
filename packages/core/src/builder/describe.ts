@@ -115,6 +115,8 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       const base = `+${fact.amount} to ${fact.count === 1 ? "one ability" : `${fact.count} different abilities`} of your choice`;
       return fact.excludes.length > 0 ? `${base} (not ${joinNames(fact.excludes, "or")})` : base;
     }
+    case "replacesParentAbilityIncreases":
+      return "These increases replace the main race's ability score increases.";
     case "skillProficiency":
       return `Skill: ${skillName(fact.skill)}`;
     case "skillChoice":

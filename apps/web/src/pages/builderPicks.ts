@@ -24,6 +24,17 @@ export function joinAnd(list: readonly string[]): string {
   return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 }
 
+/**
+ * A title for each of `list`, no two the same: the short one, the long one where short ones collide, and numbered "(1 of 2)" where even
+ * those are identical. Keyed by id.
+ */
+export function distinctTitles<T>(list: readonly T[], id: (t: T) => string, short: (t: T) => string, long: (t: T) => string): Map<string, string> {
+  const times = (all: readonly string[], x: string) => all.filter((y) => y === x).length;
+  const brief = list.map(short);
+  const full = list.map((t, i) => (times(brief, brief[i]!) > 1 ? long(t) : brief[i]!));
+  return new Map(list.map((t, i) => [id(t), times(full, full[i]!) > 1 ? `${full[i]} (${times(full.slice(0, i + 1), full[i]!)} of ${times(full, full[i]!)})` : full[i]!]));
+}
+
 /** Everything the Skills and languages step needs to know about the character so far. */
 export interface PickInput {
   choices: readonly BuilderChoice[];
@@ -67,6 +78,11 @@ export function choiceTitle(i: PickInput, c: BuilderChoice): string {
     default:
       return `${c.ownerName}: choose ${plural(c.count, "skill")}${c.expertise ? " (double proficiency)" : ""}`;
   }
+}
+
+/** `choiceTitle` for each of the step-5 choices, told apart by the feature each comes from where two would read the same. */
+export function choiceTitles(i: PickInput): Map<string, string> {
+  return distinctTitles(skillStepChoices(i.choices), (c) => c.id, (c) => choiceTitle(i, c), (c) => `${choiceTitle(i, c)} (${c.sourceName})`);
 }
 
 /** One thing a player can pick. */

@@ -66,6 +66,13 @@ describe("SpeciesFact", () => {
     expect(rf([fact]).success).toBe(true);
     expect(rf([fact, fact]).success).toBe(false);
   });
+  it("accepts replacesParentAbilityIncreases, at most once per species record", () => {
+    const fact = { kind: "replacesParentAbilityIncreases", source: src };
+    expect(SpeciesFact.safeParse(fact).success).toBe(true);
+    const rf = (facts: unknown[]) => RecordFacts.safeParse({ table: "species", recordId: "zz_folk", documentKey: "zz-doc", facts });
+    expect(rf([fact]).success).toBe(true);
+    expect(rf([fact, fact]).success).toBe(false);
+  });
   it.each([
     { kind: "abilityScoreIncrease", ability: "strength", amount: 3, source: src },
     { kind: "abilityScoreIncrease", ability: "strength", amount: 0, source: src },

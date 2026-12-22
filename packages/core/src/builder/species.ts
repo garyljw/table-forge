@@ -20,11 +20,27 @@ export interface SpeciesIncreases {
   choices: IncreaseChoice[];
 }
 
-/** The ability score increases of a race: the parent's facts plus the subrace's own, fixed ones summed per ability. */
+const replacesParent = (subraceFacts: readonly SpeciesFact[] | null | undefined): boolean => speciesRuleFacts(subraceFacts).some((f) => f.kind === "replacesParentAbilityIncreases");
+
+/**
+ * The increases of the race and the subrace apart, each with its record's name, for naming where a bonus came from. A race whose increases
+ * the subrace replaces is left out. The choices, read in order, are those of `speciesAbilityIncreases`, so their indexes line up.
+ */
+export function speciesIncreasesByOwner(
+  race: { name: string; facts: readonly SpeciesFact[] | null | undefined } | null,
+  subrace: { name: string; facts: readonly SpeciesFact[] | null | undefined } | null,
+): { name: string; inc: SpeciesIncreases }[] {
+  return [replacesParent(subrace?.facts) ? null : race, subrace].flatMap((r) => (r?.facts ? [{ name: r.name, inc: speciesAbilityIncreases(r.facts) }] : []));
+}
+
+/**
+ * The ability score increases of a race: the parent's facts plus the subrace's own, fixed ones summed per ability. A subrace with
+ * `replacesParentAbilityIncreases` counts alone.
+ */
 export function speciesAbilityIncreases(parentFacts: readonly SpeciesFact[] | undefined, subraceFacts?: readonly SpeciesFact[]): SpeciesIncreases {
   const fixed = new Map<AbilityKey, FixedIncrease>();
   const choices: IncreaseChoice[] = [];
-  for (const f of [...speciesRuleFacts(parentFacts), ...speciesRuleFacts(subraceFacts)]) {
+  for (const f of [...(replacesParent(subraceFacts) ? [] : speciesRuleFacts(parentFacts)), ...speciesRuleFacts(subraceFacts)]) {
     if (f.kind === "abilityScoreIncrease") {
       const e = fixed.get(f.ability) ?? { ability: f.ability, amount: 0, sources: [] };
       e.amount += f.amount;

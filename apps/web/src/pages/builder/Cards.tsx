@@ -1,14 +1,15 @@
-import { useId } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { TIER_LABEL, splitRecommended, type Card } from "../builderLogic.js";
 import { joinList } from "../../format.js";
 import { Why } from "./Why.js";
+import { reveal } from "./reveal.js";
 
-function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: Card; name: string; selected: boolean; onPick: () => void; onPreview?: (c: Card | null) => void; repick?: boolean }) {
+function CardItem({ card, name, selected, onPick, onPreview, onAgain, hidden }: { card: Card; name: string; selected: boolean; onPick: () => void; onPreview?: (c: Card | null) => void; onAgain?: () => void; hidden: boolean }) {
   const nameId = useId();
   const infoId = useId();
   const badge = card.fit ? TIER_LABEL[card.fit.tier] : null;
   return (
-    <div className="b-card-item">
+    <div className="b-card-item" hidden={hidden}>
       <div
         className={`b-card${selected ? " is-selected" : ""}`}
         onMouseEnter={onPreview && (() => onPreview(card))}
@@ -17,7 +18,7 @@ function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: C
         onBlur={onPreview && (() => onPreview(null))}
       >
         <label className="b-card-main">
-          <input type="radio" className="b-radio" name={name} checked={selected} onChange={onPick} onClick={selected && repick ? onPick : undefined} aria-labelledby={nameId} aria-describedby={infoId} />
+          <input type="radio" className="b-radio" name={name} checked={selected} onChange={onPick} onClick={selected ? onAgain : undefined} aria-labelledby={nameId} aria-describedby={infoId} />
           <span className="b-card-top">
             <span id={nameId} className="b-card-name">{card.name}</span>
             {selected && <span className="b-check" aria-hidden="true">✓ Picked</span>}
@@ -58,8 +59,25 @@ function CardItem({ card, name, selected, onPick, onPreview, repick }: { card: C
   );
 }
 
-/** A responsive grid of selectable cards (a radio group). Recommended cards come first under their own heading. */
-export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, repick, heading: H = "h3" }: {
+/** A titled group of the panel that the bar at the foot of the coach can lead to. */
+export function Choice({ todo, title, hint, children }: { todo: string; title: string; hint?: string; children: ReactNode }) {
+  const headId = useId();
+  return (
+    <div role="group" aria-labelledby={headId} data-todo={todo} tabIndex={-1}>
+      <h3 id={headId} className="b-step-title">
+        {title}
+      </h3>
+      {hint && <p className="b-hint">{hint}</p>}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A responsive grid of selectable cards (a radio group). Recommended cards come first under their own heading. With `fold` (there is
+ * another choice further down), a picked group shows only the picked card and a button to see them all again.
+ */
+export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, repick, fold, heading: H = "h3" }: {
   label: string;
   name: string;
   cards: Card[];
@@ -69,30 +87,130 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
   onPreview?: (c: Card | null) => void;
   /** Tapping the card that is already picked still calls `onPick` (the phone tray then says nothing changes). */
   repick?: boolean;
+  /** What the button calls the choice ("class"). Without it the group never folds. */
+  fold?: string;
   heading?: "h3" | "h4";
 }) {
   const { recommended, others } = splitRecommended(cards);
+  const picked = cards.find(isSelected)?.key ?? null;
+  const [unfolded, setUnfolded] = useState(false);
+  const folded = fold !== undefined && picked !== null && !unfolded;
+  const root = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  // True while the arrow keys are moving through the cards: each move is a pick, which must not fold the rest away.
+  const arrowing = useRef(false);
+  const lastPicked = useRef(picked);
+  // What to bring into view after the next render, only ever set by a press.
+  const toReveal = useRef<"pick" | "focus" | null>(null);
+  useLayoutEffect(() => {
+    if (lastPicked.current === picked) return;
+    lastPicked.current = picked;
+    if (arrowing.current) return;
+    setUnfolded(false);
+    if (picked !== null) toReveal.current = "pick";
+  }, [picked]);
+  useLayoutEffect(() => {
+    const what = toReveal.current;
+    const el = root.current;
+    if (!what || !el) return;
+    // Wait for the fold to happen.
+    if (what === "pick" && unfolded) return;
+    toReveal.current = null;
+    if (what === "focus") {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) reveal(active, active);
+      return;
+    }
+    const input = el.querySelector<HTMLInputElement>("input:checked");
+    const card = input?.closest<HTMLElement>(".b-card-item");
+    if (!input || !card || fold === undefined) return;
+    // On a phone the tray sent focus to the sheet; the picked card takes it back.
+    if (!el.contains(document.activeElement) && !document.activeElement?.closest(".coach-body")) input.focus({ preventScroll: true });
+    const following = [...(el.closest(".sheet-select")?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((n) => !n.contains(el) && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+    reveal(card, following?.querySelector<HTMLElement>("h3") ?? following ?? card);
+  });
+  // A click elsewhere must not move the page under the pointer, so it stops the keyboard rule rather than folding.
+  useEffect(() => {
+    const stop = () => (arrowing.current = false);
+    document.addEventListener("pointerdown", stop, true);
+    return () => document.removeEventListener("pointerdown", stop, true);
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const t = e.target as HTMLInputElement;
+    if (t.type !== "radio") return;
+    if (e.key.startsWith("Arrow")) {
+      arrowing.current = true;
+      setUnfolded(true);
+    } else if (e.key === " " || e.key === "Enter") {
+      arrowing.current = false;
+      if (e.key === "Enter" && t.checked) setUnfolded(false);
+    }
+  };
   const grid = (list: Card[], aria: string) => (
-    <div className="b-grid" role="radiogroup" aria-label={aria}>
+    <div className="b-grid" role="radiogroup" aria-label={aria} hidden={folded && !list.some(isSelected)}>
       {list.map((c) => (
-        <CardItem key={c.key} card={c} name={name} selected={isSelected(c)} onPick={() => onPick(c)} onPreview={onPreview} repick={repick} />
+        <CardItem
+          key={c.key}
+          card={c}
+          name={name}
+          selected={isSelected(c)}
+          hidden={folded && !isSelected(c)}
+          onPick={() => onPick(c)}
+          onPreview={onPreview}
+          onAgain={() => {
+            // Pressing the card already picked folds the others away again.
+            setUnfolded(false);
+            if (repick) onPick(c);
+          }}
+        />
       ))}
     </div>
   );
   if (cards.length === 0) return <p className="b-quiet">Nothing to choose from.</p>;
   return (
-    <div>
-      {recommended.length > 0 && (
-        <>
-          <H className="b-group-title">Recommended for you</H>
-          {grid(recommended, `${label}: recommended`)}
-        </>
-      )}
-      {others.length > 0 && (
-        <>
-          {recommended.length > 0 && <H className="b-group-title">Other options</H>}
-          {grid(others, recommended.length > 0 ? `${label}: other options` : label)}
-        </>
+    <div
+      ref={root}
+      onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (!arrowing.current || !to || e.currentTarget.contains(to) || !e.currentTarget.closest(".coach")?.contains(to)) return;
+        arrowing.current = false;
+        toReveal.current = "focus";
+        setUnfolded(false);
+      }}
+    >
+      <div id={listId}>
+        {recommended.length > 0 && (
+          <>
+            <H className="b-group-title" hidden={folded && !recommended.some(isSelected)}>Recommended for you</H>
+            {grid(recommended, `${label}: recommended`)}
+          </>
+        )}
+        {others.length > 0 && (
+          <>
+            {recommended.length > 0 && <H className="b-group-title" hidden={folded && !others.some(isSelected)}>Other options</H>}
+            {grid(others, recommended.length > 0 ? `${label}: other options` : label)}
+          </>
+        )}
+      </div>
+      {fold !== undefined && picked !== null && (
+        <button
+          type="button"
+          className="b-btn b-change"
+          aria-expanded={!folded}
+          aria-controls={listId}
+          onClick={() => {
+            arrowing.current = false;
+            if (folded) {
+              // The picked card is already showing, so it can take focus before the others come back.
+              root.current?.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+              toReveal.current = "focus";
+              setUnfolded(true);
+            } else setUnfolded(false);
+          }}
+        >
+          Change {fold}
+        </button>
       )}
     </div>
   );
