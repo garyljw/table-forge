@@ -236,6 +236,7 @@ thead th { background: var(--tag-bg); }
 .skill-pick .b-step-title { margin: 0; }
 .pick-tag { font-size: 0.95rem; font-weight: 700; padding: 2px 9px; }
 .pick-btn { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 3.4rem; padding: 8px 12px; text-align: left; font-size: 1rem; }
+.b-btn.pick-btn { justify-content: center; padding-block: 8px; }
 .pick-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .pick-sub { font-size: 0.8rem; font-weight: 400; opacity: 0.8; }
 .pick-total { font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -515,6 +516,8 @@ thead th { background: var(--tag-bg); }
 .eq-wear h3 { margin: 0; }
 .eq-wear .b-hint { margin: 0; }
 .eq-wear-ac { margin: 0; }
+.wear-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.wear-label { font-weight: 600; }
 
 /* Equipment step and sheet box */
 .eq-fixed { margin: 0 0 6px; }
@@ -524,7 +527,7 @@ thead th { background: var(--tag-bg); }
 /* A select is as wide as its longest option unless every box around it may shrink, so none of these may be wider than the panel. */
 .eq-wear, .eq-subs, .gold-shop, .table-roll { grid-template-columns: minmax(0, 1fr); }
 .eq-sub { min-width: 0; }
-.pick-name, .shop-name, .eq-fixed { min-width: 0; overflow-wrap: anywhere; }
+.pick-name, .pick-sub, .shop-name, .eq-fixed { min-width: 0; overflow-wrap: anywhere; }
 .pick-btn { min-width: 0; }
 .table-roll { display: grid; gap: 6px; }
 .roll-result { margin: 0; }

@@ -163,6 +163,14 @@ function renderRaw(path: string) {
   return loc;
 }
 
+/** The "wearing and holding" buttons: one group for each of the armour and the two hands. */
+const slotBtns = (panel: ReturnType<typeof within>, label: string) => within(panel.getByRole("group", { name: label })).getAllByRole("button") as HTMLButtonElement[];
+const optName = (b: HTMLElement) => b.querySelector(".pick-name")!.textContent!;
+const chosenIn = (panel: ReturnType<typeof within>, label: string) => slotBtns(panel, label).filter((b) => b.getAttribute("aria-pressed") === "true").map(optName).join("|");
+const optionsIn = (panel: ReturnType<typeof within>, label: string) => slotBtns(panel, label).map((b) => [optName(b), b.querySelector(".pick-sub")?.textContent].filter(Boolean).join(" — "));
+const slotBtn = (panel: ReturnType<typeof within>, label: string, name: string) => slotBtns(panel, label).find((b) => optName(b) === name)!;
+const chooseIn = (panel: ReturnType<typeof within>, label: string, name: string) => fireEvent.click(slotBtn(panel, label, name));
+const offLocked = (panel: ReturnType<typeof within>) => slotBtns(panel, "Off hand").every((b) => b.getAttribute("aria-disabled") === "true");
 const radio = (name: string) => screen.getByRole("radio", { name });
 const cards = (group: string) => within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio").map((r) => r.closest(".b-card-item")!.textContent ?? "");
 const sheet = () => within(screen.getByRole("region", { name: "Character sheet" }));
@@ -3046,6 +3054,7 @@ describe("equipment step", () => {
         if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
         if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
         if (u.startsWith("/api/rules/items")) return new Response(JSON.stringify(SHOP_ITEMS));
+        if (u.startsWith("/api/rules/roll-tables?")) return new Response(JSON.stringify(page([])));
         if (u.startsWith("/api/rules/roll-tables/zz_oddments")) return new Response(JSON.stringify(ODDMENTS));
         if (u.startsWith("/api/rules/item-sets/zz_focus")) return new Response(JSON.stringify(FOCUS));
         // A group that loads with fewer than two items stays a plain line.
@@ -3366,7 +3375,7 @@ describe("equipment step", () => {
 
   describe("a roll on a table", () => {
     const ROLL = "/builder?class=zz_knight&race=zz_skyfolk&background=zz_collector";
-    const tableCalls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).startsWith("/api/rules/roll-tables"));
+    const tableCalls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).startsWith("/api/rules/roll-tables/"));
     const chosen = () => eq({ "zz_collector#0": ["1"] });
     afterEach(() => vi.restoreAllMocks());
 
@@ -3437,6 +3446,7 @@ describe("equipment step", () => {
     it("says so when the table cannot be loaded, and keeps the number", async () => {
       vi.stubGlobal("fetch", vi.fn(async (url: string) => {
         const u = String(url);
+        if (u.startsWith("/api/rules/roll-tables?")) return new Response(JSON.stringify(page([])));
         if (u.startsWith("/api/rules/roll-tables")) return new Response("{}", { status: 500 });
         if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
         if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
@@ -3447,6 +3457,162 @@ describe("equipment step", () => {
       expect((await panel.findByText(/The list for Oddment could not be loaded/)).textContent).toContain("Reload the page");
       expect(lines("Equipment").join("|")).toContain("Oddment (rolled 12)");
       expect(decodeURIComponent(stored().eq ?? "")).toContain("0.0:12");
+    });
+  });
+
+  describe("the free trinket", () => {
+    const LIST = page([{ id: "zz_oddments", documentKey: "phb-2014", name: "Zorp oddments", category: "trinket", dice: "d100" }]);
+    const mockTables = (list: () => Response, one: () => Response = () => new Response(JSON.stringify(ODDMENTS))) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          const u = String(url);
+          if (u.startsWith("/api/rules/roll-tables?")) return list();
+          if (u.startsWith("/api/rules/roll-tables/")) return one();
+          if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
+          if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
+          if (u.startsWith("/api/rules/items")) return new Response(JSON.stringify(SHOP_ITEMS));
+          return new Response(JSON.stringify(EQ));
+        }),
+      );
+    const found = () => new Response(JSON.stringify(LIST));
+    beforeEach(() => mockTables(found));
+    const section = async () => within(await screen.findByRole("region", { name: "Free trinket (optional)" }));
+    const typeRoll = (s: Awaited<ReturnType<typeof section>>, value: string) => {
+      fireEvent.change(s.getByLabelText("Or type in your own roll (1 to 100)"), { target: { value } });
+      fireEvent.click(s.getByRole("button", { name: "Use this roll" }));
+    };
+
+    it("is offered with the equipment, goes on the sheet with its tag, and does not change the step's count", async () => {
+      renderAt(BASE);
+      await openEquipment();
+      const s = await section();
+      expect(s.getByText("Any character can have one trinket at no cost.")).toBeTruthy();
+      const before = summary("Equipment");
+      const pending = boxOf("Equipment").querySelector(".prof-pending")!.textContent;
+      expect(s.queryByRole("button", { name: "No trinket" })).toBeNull();
+      typeRoll(s, "37");
+      expect(stored().tk).toBe("37");
+      expect(lines("Equipment")).toContain("A zorp thimbleFree trinket");
+      expect(s.getByText(/You rolled 37/).closest("p")!.getAttribute("aria-live")).toBe("polite");
+      expect(summary("Equipment")).toBe(before);
+      expect(boxOf("Equipment").querySelector(".prof-pending")!.textContent).toBe(pending);
+      fireEvent.click(boxOf("Equipment").querySelector(".b-why-btn[aria-label^='Where']")!);
+      expect((await screen.findByRole("region", { name: "Where equipment comes from" })).textContent).toContain("A zorp thimble (Free trinket; rolled 37 on the Zorp oddments table)");
+      fireEvent.click(s.getByRole("button", { name: "Roll again" }));
+      expect(s.getByText("Throw away this result?")).toBeTruthy();
+    });
+
+    it("is offered with gold too, costs nothing, and stays when switching between the two", async () => {
+      renderAt(`${BASE}&gm=1&gr=t.11&gb=zz_zorp-axe:1`);
+      const panel = await openEquipment();
+      const s = await section();
+      await waitFor(() => expect(lines("Equipment").join("|")).toContain("Zorp axe"));
+      const before = summary("Equipment");
+      const money = lines("Equipment").filter((l) => l!.includes("gp"));
+      typeRoll(s, "88");
+      expect(lines("Equipment").join("|")).toContain("A zorp whistle");
+      expect(lines("Equipment").filter((l) => l!.includes("gp"))).toEqual(money);
+      expect(summary("Equipment")).toBe(before);
+      fireEvent.click(panel.getByRole("button", { name: "Take the equipment" }));
+      expect(lines("Equipment").join("|")).toContain("A zorp whistle");
+    });
+
+    it("'No trinket' removes the roll and moves focus to the roll button", async () => {
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      fireEvent.click(s.getByRole("button", { name: "No trinket" }));
+      expect(stored().tk).toBeUndefined();
+      expect(lines("Equipment").join("|")).not.toContain("thimble");
+      expect(s.queryByRole("button", { name: "No trinket" })).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(s.getByRole("button", { name: "Roll d100" })));
+    });
+
+    it("says calmly that a stored roll does not fit, and leaves it off the sheet", async () => {
+      renderAt(`${BASE}&tk=500`);
+      await openEquipment();
+      const s = await section();
+      expect(s.getByText(/Your saved roll of 500 does not fit d100/)).toBeTruthy();
+      expect(s.queryByRole("alert")).toBeNull();
+      expect(lines("Equipment").join("|")).not.toContain("500");
+      expect(stored().tk).toBe("500");
+    });
+
+    it("sits alongside the roll a background gives", async () => {
+      renderAt(`/builder?class=zz_knight&race=zz_skyfolk&background=zz_collector&tk=88${eq({ "zz_collector#0": ["1", "0.0:37"] })}`);
+      await openEquipment();
+      await section();
+      await waitFor(() => expect(lines("Equipment")).toEqual(expect.arrayContaining(["A zorp thimbleZorp-collector", "A zorp whistleFree trinket"])));
+    });
+
+    it("shows nothing, and ignores a stored roll, when there is no trinket table", async () => {
+      mockTables(() => new Response(JSON.stringify(page([]))));
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      await waitFor(() => expect(lines("Equipment").join("|")).not.toContain("rolled 37"));
+      expect(screen.queryByRole("region", { name: "Free trinket (optional)" })).toBeNull();
+      expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+    });
+
+    it("keeps the number when the table cannot be loaded, without glowing", async () => {
+      mockTables(found, () => new Response("{}", { status: 500 }));
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      expect(s.getByRole("alert").textContent).toContain("could not be loaded");
+      expect(lines("Equipment").join("|")).toContain("Trinket (rolled 37)");
+      expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+    });
+
+    it("calls a row with no words a trinket", async () => {
+      mockTables(found, () => new Response(JSON.stringify({ ...ODDMENTS, data: { ...ODDMENTS.data, rows: [{ min: 1, max: 100, cells: [" "] }] } })));
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      expect(s.getByText(/You rolled 37/).textContent).toBe("You rolled 37: Trinket");
+    });
+
+    it("shows nothing when the list cannot be loaded and no roll is stored", async () => {
+      mockTables(() => new Response("{}", { status: 500 }));
+      renderAt(BASE);
+      await openEquipment();
+      await waitFor(() => expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => String(c[0]).startsWith("/api/rules/roll-tables?"))).toBe(true));
+      await act(async () => {});
+      expect(screen.queryByRole("region", { name: "Free trinket (optional)" })).toBeNull();
+    });
+
+    it("keeps a stored roll removable when the list cannot be loaded", async () => {
+      mockTables(() => new Response("{}", { status: 500 }));
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      expect(s.getByRole("alert").textContent).toContain("could not be loaded");
+      fireEvent.click(s.getByRole("button", { name: "No trinket" }));
+      expect(stored().tk).toBeUndefined();
+      await waitFor(() => expect(document.activeElement).toBe(s.getByRole("alert")));
+    });
+
+    it("can still remove a stored trinket when the table cannot be loaded", async () => {
+      mockTables(found, () => new Response("{}", { status: 500 }));
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      fireEvent.click(s.getByRole("button", { name: "No trinket" }));
+      expect(stored().tk).toBeUndefined();
+      expect(lines("Equipment").join("|")).not.toContain("rolled 37");
+      expect(s.queryByRole("button", { name: "No trinket" })).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(s.getByRole("alert")));
+    });
+
+    it("does not glow when the table arrives, and 'Start again' clears the roll", async () => {
+      renderAt(`${BASE}&tk=37`);
+      await screen.findByLabelText("Character name");
+      await waitFor(() => expect(lines("Equipment").join("|")).toContain("A zorp thimble"));
+      expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+      expect(stored().tk).toBeUndefined();
     });
   });
 
@@ -3874,7 +4040,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     // Scores are all 8 (modifier -1): 12 - 1 = 11, and the armour is not reported as unusable.
     await waitFor(() => expect(acValue()).toContain("11"));
     expect(document.body.textContent).not.toContain("cannot be worn yet");
-    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_quilted");
+    expect(chosenIn(panel, "Armour")).toBe("Quilted armor");
   });
 
   it("the Class step is not done until a Fighting Style is picked, then it is, and the pick shows on the sheet", async () => {
@@ -3938,9 +4104,9 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     const panel = await openEquipment();
     // Scores are all 8 (modifier -1). Leather 11 - 1 + shield 2 + Defense 1 = 13; the heavy plate is untrained.
     await waitFor(() => expect(acValue()).toContain("13"));
-    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_zorp-leather");
-    expect((panel.getByLabelText("Off hand") as HTMLSelectElement).value).toBe("__shield");
-    expect(panel.queryByLabelText("Main hand")).toBeNull();
+    expect(chosenIn(panel, "Armour")).toBe("Zorp leather");
+    expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC");
+    expect(panel.queryByRole("group", { name: "Main hand" })).toBeNull();
     expect(panel.getByText(/Chosen for you/)).toBeTruthy();
     expect(boxOf("Armour Class").textContent).not.toContain("Not trained");
   });
@@ -3949,14 +4115,25 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     renderAt(`${BASE}&fs=zz_guardian:Zz%2520Guarding`);
     const panel = await openEquipment();
     await waitFor(() => expect(acValue()).toContain("13"));
-    fireEvent.change(panel.getByLabelText("Armour"), { target: { value: "none" } });
+    chooseIn(panel, "Armour", "None");
     expect(stored().wa).toBe("none");
     // No armour: 10 - 1 Dexterity + shield 2 (Defense needs armour).
     await waitFor(() => expect(acValue()).toContain("11"));
-    fireEvent.change(panel.getByLabelText("Off hand"), { target: { value: "none" } });
+    chooseIn(panel, "Off hand", "Empty");
     expect(stored().ws).toBeUndefined();
     expect(stored().ho).toBe("none");
     await waitFor(() => expect(acValue()).toContain("9"));
+  });
+
+  it("glows the Armour Class when only its warnings change", async () => {
+    renderAt(`${BASE}&wa=zz_zorp-plate&fs=zz_guardian:Zz%2520Guarding`);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(boxOf("Armour Class").querySelector(".ac-warn")).toBeTruthy());
+    expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+    fireEvent.click(stepBtn("Race"));
+    fireEvent.click(radio("Ironfolk"));
+    await waitFor(() => expect(boxOf("Armour Class").classList.contains("glow-a")).toBe(true));
+    expect(acValue()).toContain("21");
   });
 
   it("warns, never blocks, about armour the character is not trained in", async () => {
@@ -3969,7 +4146,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     expect([...boxOf("Armour Class").querySelectorAll(".ac-note")].map((l) => l.textContent)).toContain("Disadvantage on Stealth checks.");
     // The same warnings are on the panel in the Equipment step.
     expect(panel.getByText(/Not trained in heavy armour/)).toBeTruthy();
-    expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_zorp-plate");
+    expect(chosenIn(panel, "Armour")).toBe("Zorp plate");
     expect(panel.queryByText(/Chosen for you/)).toBeNull();
   });
 
@@ -4193,7 +4370,6 @@ describe("Weapons in hand", () => {
     if (stepBtn("Equipment").getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn("Equipment"));
     return within(await screen.findByRole("region", { name: "What you're wearing and holding" }));
   };
-  const select = (panel: ReturnType<typeof within>, name: string) => panel.getByLabelText(name) as HTMLSelectElement;
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
@@ -4206,11 +4382,81 @@ describe("Weapons in hand", () => {
     );
   });
 
+  const attackRow = (name: string) => [...boxOf("Attacks").querySelectorAll("li.sheet-attack")].find((li) => li.querySelector(".atk-name")!.textContent === name)!;
+  const glows = (el: Element) => el.classList.contains("glow-a") || el.classList.contains("glow-b");
+
+  it("previews a choice on hover and focus without storing it, but not the one already in effect", async () => {
+    renderAt(BASE);
+    const panel = await openPanel();
+    await waitFor(() => expect(acValue()).toContain("11"));
+    const empty = slotBtn(panel, "Off hand", "Empty");
+    for (const [on, off] of [[fireEvent.mouseEnter, fireEvent.mouseLeave], [fireEvent.focus, fireEvent.blur]] as const) {
+      on(empty);
+      await waitFor(() => expect(acValue()).toContain("9"));
+      expect(boxOf("Armour Class").classList.contains("is-preview")).toBe(true);
+      expect(boxOf("Armour Class").textContent).toContain("was 11");
+      expect(stored()).toEqual(expect.not.objectContaining({ ho: expect.anything() }));
+      off(empty);
+      await waitFor(() => expect(acValue()).toContain("11"));
+    }
+    fireEvent.mouseEnter(slotBtn(panel, "Off hand", "Zorp buckler — Shield · +2 AC"));
+    expect(document.querySelector(".is-preview")).toBeNull();
+  });
+
+  it("marks a line whose hand alone would change, with no 'was', and glows it once picked", async () => {
+    renderAt(BASE);
+    const panel = await openPanel();
+    await waitFor(() => expect(attackRow("Zorp shortblade")).toBeTruthy());
+    const dirk = slotBtn(panel, "Main hand", "Zorp dirk");
+    fireEvent.mouseEnter(dirk);
+    await waitFor(() => expect(attackRow("Zorp shortblade").classList.contains("is-preview")).toBe(true));
+    expect(attackRow("Zorp shortblade").querySelector(".was")).toBeNull();
+    fireEvent.click(dirk);
+    expect(stored().hm).toBe("zz_dirk");
+    await waitFor(() => expect(glows(attackRow("Zorp shortblade"))).toBe(true));
+    expect(document.querySelector(".is-preview")).toBeNull();
+  });
+
+  it("a locked off hand takes no click and gives no preview", async () => {
+    renderAt(`${BASE}&hm=zz_maul`);
+    const panel = await openPanel();
+    await waitFor(() => expect(offLocked(panel)).toBe(true));
+    const shield = slotBtn(panel, "Off hand", "Zorp buckler — Shield · +2 AC");
+    fireEvent.mouseEnter(shield);
+    fireEvent.focus(shield);
+    expect(document.querySelector(".is-preview")).toBeNull();
+    fireEvent.click(shield);
+    expect(stored().ws).toBeUndefined();
+  });
+
+  it("does not preview on a phone", async () => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+    renderAt(BASE);
+    await screen.findByText(/Step \d of 6/);
+    fireEvent.click(phoneStepBtn("Equipment"));
+    const panel = within(await screen.findByRole("region", { name: "What you're wearing and holding" }));
+    await waitFor(() => expect(panel.getByRole("group", { name: "Main hand" })).toBeTruthy());
+    const empty = slotBtn(panel, "Off hand", "Empty");
+    fireEvent.mouseEnter(empty);
+    fireEvent.focus(empty);
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(document.querySelector(".is-preview")).toBeNull();
+    expect(acValue()).toContain("11");
+  });
+
+  it("does not glow when the weapons fail to load", async () => {
+    failWeapons();
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rows()).toContain("-: Zorp maul"));
+    expect(document.querySelector(".glow-a, .glow-b")).toBeNull();
+  });
+
   it("lists a weapon's properties where it is chosen, but not on the sheet's Equipment box", async () => {
     renderAt(BASE);
     const panel = await openPanel();
-    await waitFor(() => expect(select(panel, "Main hand").textContent).toContain("Zorp shortblade — Martial melee · 1d6 slashing · light"));
-    expect(select(panel, "Off hand").textContent).toContain("1d4 slashing · light");
+    await waitFor(() => expect(optionsIn(panel, "Main hand")).toContain("Zorp shortblade — Martial melee · 1d6 slashing · light"));
+    expect(optionsIn(panel, "Off hand").join("|")).toContain("1d4 slashing · light");
     const choose = within(screen.getByRole("region", { name: "Choose equipment" }));
     expect(choose.getByText(/^You get:/).textContent).toContain("Zorp maul — Martial melee · 2d6 slashing · two-handed");
     expect(boxOf("Equipment").textContent).toContain("2d6 slashing");
@@ -4220,18 +4466,18 @@ describe("Weapons in hand", () => {
   it("fills in a weapon and shield, and lets the player put a second weapon in the off hand", async () => {
     renderAt(BASE);
     const panel = await openPanel();
-    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
-    expect(select(panel, "Main hand").value).toBe("zz_short");
-    expect(select(panel, "Off hand").value).toBe("__shield");
-    expect([...select(panel, "Off hand").options].map((o) => o.textContent)).toEqual(["Empty", "Zorp dirk — Martial melee · 1d4 slashing · light", "Zorp buckler — Shield · +2 AC"]);
+    await waitFor(() => expect(panel.getByRole("group", { name: "Main hand" })).toBeTruthy());
+    expect(chosenIn(panel, "Main hand")).toBe("Zorp shortblade");
+    expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC");
+    expect(optionsIn(panel, "Off hand")).toEqual(["Empty", "Zorp dirk — Martial melee · 1d4 slashing · light", "Zorp buckler — Shield · +2 AC"]);
     expect(panel.getByText(/Chosen for you/)).toBeTruthy();
-    fireEvent.change(select(panel, "Off hand"), { target: { value: "zz_dirk" } });
+    chooseIn(panel, "Off hand", "Zorp dirk");
     expect(stored().ho).toBe("zz_dirk");
     expect(stored().ws).toBeUndefined();
     await waitFor(() => expect(acValue()).toContain("9"));
     expect(rows()).toEqual(["Main hand: Zorp shortblade", "Off hand: Zorp dirk", "-: Unarmed strike", "Carried: Zorp maul"]);
     expect(panel.queryByText(/Chosen for you/)).toBeNull();
-    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    chooseIn(panel, "Off hand", "Zorp buckler — Shield · +2 AC");
     expect(stored().ws).toBe("1");
     expect(stored().ho).toBeUndefined();
     await waitFor(() => expect(acValue()).toContain("11"));
@@ -4240,17 +4486,17 @@ describe("Weapons in hand", () => {
   it("a two-handed main hand takes both hands and the shield off the Armour Class, and changing back restores them", async () => {
     renderAt(`${BASE}&ws=1`);
     const panel = await openPanel();
-    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
+    await waitFor(() => expect(panel.getByRole("group", { name: "Main hand" })).toBeTruthy());
     expect(acValue()).toContain("11");
-    fireEvent.change(select(panel, "Main hand"), { target: { value: "zz_maul" } });
+    chooseIn(panel, "Main hand", "Zorp maul");
     expect(stored()).toMatchObject({ hm: "zz_maul", ws: "1" });
     await waitFor(() => expect(acValue()).toContain("9"));
-    expect(select(panel, "Off hand").disabled).toBe(true);
+    expect(offLocked(panel)).toBe(true);
     expect(panel.getByText("Both hands are on the Zorp maul.")).toBeTruthy();
     expect(rows()[0]).toBe("Main hand: Zorp maul");
-    fireEvent.change(select(panel, "Main hand"), { target: { value: "zz_short" } });
+    chooseIn(panel, "Main hand", "Zorp shortblade");
     await waitFor(() => expect(acValue()).toContain("11"));
-    expect(select(panel, "Off hand").value).toBe("__shield");
+    expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC");
   });
 
   it("'Start again' clears the hand picks", async () => {
@@ -4276,8 +4522,8 @@ describe("Weapons in hand", () => {
     renderAt(`${BASE}&ho=zz_dirk&ws=0`);
     const panel = await openPanel();
     await waitFor(() => expect(panel.getByText(/could not be loaded/)).toBeTruthy());
-    expect(select(panel, "Off hand").value).toBe("none");
-    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    expect(chosenIn(panel, "Off hand")).toBe("Empty");
+    chooseIn(panel, "Off hand", "Zorp buckler — Shield · +2 AC");
     expect(stored().ws).toBe("1");
     expect(stored().ho).toBeUndefined();
   });
@@ -4288,8 +4534,8 @@ describe("Weapons in hand", () => {
     const panel = await openPanel();
     await waitFor(() => expect(panel.getByText(/could not be loaded/)).toBeTruthy());
     // The stored weapon can't be checked, so the shield is still filled in until the player says otherwise.
-    await waitFor(() => expect(select(panel, "Off hand").value).toBe("__shield"));
-    fireEvent.change(select(panel, "Off hand"), { target: { value: "none" } });
+    await waitFor(() => expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC"));
+    chooseIn(panel, "Off hand", "Empty");
     expect(stored()).toMatchObject({ ws: "0", ho: "zz_dirk" });
   });
 
@@ -4301,16 +4547,30 @@ describe("Weapons in hand", () => {
     expect(boxOf("Attacks").querySelectorAll(".atk-hand")).toHaveLength(0);
   });
 
+  it("clicking the choice already in effect changes nothing", async () => {
+    renderAt("/builder?class=zz_hauler&race=zz_skyfolk&background=zz_hermit");
+    const panel = await openPanel();
+    await waitFor(() => expect(chosenIn(panel, "Main hand")).toBe("Zorp maul"));
+    const before = localStorage.getItem(DRAFT_KEY);
+    const hint = () => screen.getByRole("region", { name: "What you're wearing and holding" }).querySelector(".b-hint")!.textContent;
+    const shown = hint();
+    expect(chosenIn(panel, "Off hand")).toBe("Empty");
+    chooseIn(panel, "Off hand", "Empty");
+    chooseIn(panel, "Main hand", "Zorp maul");
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(before);
+    expect(hint()).toBe(shown);
+  });
+
   it("does not lock the off hand for a two-handed weapon that was only filled in", async () => {
     renderAt("/builder?class=zz_hauler&race=zz_skyfolk&background=zz_hermit");
     const panel = await openPanel();
-    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
-    expect(select(panel, "Main hand").value).toBe("zz_maul");
-    expect(select(panel, "Off hand").disabled).toBe(false);
+    await waitFor(() => expect(panel.getByRole("group", { name: "Main hand" })).toBeTruthy());
+    expect(chosenIn(panel, "Main hand")).toBe("Zorp maul");
+    expect(offLocked(panel)).toBe(false);
     expect(panel.getByText("Both hands are on the Zorp maul. Choose something here to put it away.")).toBeTruthy();
     expect(panel.getByText(/shield left off because your weapons need both hands/)).toBeTruthy();
-    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    chooseIn(panel, "Off hand", "Zorp buckler — Shield · +2 AC");
     await waitFor(() => expect(acValue()).toContain("11"));
-    expect(select(panel, "Main hand").value).toBe("none");
+    expect(chosenIn(panel, "Main hand")).toBe("Empty");
   });
 });

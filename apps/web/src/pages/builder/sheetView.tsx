@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { diffSheets, NONE, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
+import { diffEntry, diffSheets, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
 import { Popup, usePopup } from "./Popup.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { hintForKey } from "./skillHints.js";
@@ -21,13 +21,16 @@ export function useEntryView(e: SheetEntry | undefined) {
   const v = useContext(SheetViewContext);
   if (!e) return { className: "", was: null as string | null, isNewTag: () => false };
   const before = v.committed?.[e.key];
-  const changed = v.previewing && v.committed !== null && (before?.text ?? NONE) !== e.text;
+  const diff = v.previewing && v.committed !== null ? diffEntry(before, e) : null;
+  // A change in warnings, notes or hand marks the entry too; "was" only shows when the value itself differs.
+  const textChanged = diff !== null && diff.from !== diff.to;
+  const changed = diff !== null && (textChanged || diff.parts.length > 0);
   const glow = v.glow.get(e.key);
   const className = [changed ? "is-preview" : "", glow ? `glow-${glow}` : ""].filter(Boolean).join(" ");
   const had = new Set((before?.tags ?? []).map((t) => `${t.step}:${t.text}`));
   return {
     className,
-    was: changed ? (before?.text ?? NONE) : null,
+    was: textChanged ? diff!.from : null,
     isNewTag: (t: SourceTag) => v.previewing && v.committed !== null && !had.has(`${t.step}:${t.text}`),
   };
 }

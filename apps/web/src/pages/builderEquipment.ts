@@ -1,4 +1,4 @@
-import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type RollTableData, type ShopItem, type StartingEquipment } from "@table-forge/core";
+import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type TrinketTable, type RollTableData, type ShopItem, type StartingEquipment } from "@table-forge/core";
 import type { EquipmentItemEntry } from "@table-forge/shared";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
@@ -15,6 +15,8 @@ export interface EquipmentEnv {
   failed: { weapons: boolean; groups: ReadonlySet<string>; rollTables?: ReadonlySet<string> };
   /** The roll tables loaded so far, by id (only those the background's equipment names). */
   rollTables?: ReadonlyMap<string, RollTableData>;
+  /** The table for the free trinket; not there counts as still loading. */
+  trinket?: TrinketTable;
   /** The item list for the shop ("gold instead"): null until loaded (it is fetched only once gold is taken), and whether loading failed. */
   shop: { items: readonly ShopItem[] | null; failed: boolean };
 }
@@ -64,7 +66,7 @@ export function problemTexts(c: CheckedGroup): string[] {
   });
 }
 
-const ROLE_STEP = { class: "class", background: "background", gold: "equipment" } as const;
+const ROLE_STEP = { class: "class", background: "background", gold: "equipment", free: "equipment" } as const;
 
 /**
  * The sheet's Equipment box and its "still to choose" note. `has` says whether a class and a background are picked, for the empty wording.
@@ -87,7 +89,7 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     const rolled = i.rolled
       ? `; rolled ${i.rolled.number}${i.rolled.table ? ` on the ${i.rolled.table} table` : i.rolled.failed ? "; the table could not be loaded" : "; the table is still loading"}`
       : "";
-    from.push(`${text} (${i.origin.role === "gold" ? i.origin.feature : `${i.origin.owner}, ${i.origin.feature}`}${rolled}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
+    from.push(`${text} (${i.origin.role === "gold" || i.origin.role === "free" ? i.origin.feature : `${i.origin.owner}, ${i.origin.feature}`}${rolled}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
   }
   for (const g of eq.gold) {
     const text = formatCopper(g.cp);

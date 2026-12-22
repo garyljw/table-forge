@@ -33,6 +33,7 @@ export * from "./training.js";
 export * from "./factKinds.js";
 export * from "./equipment.js";
 export * from "./tableRoll.js";
+export * from "./freeTrinket.js";
 export * from "./equipmentStats.js";
 export * from "./gold.js";
 export * from "./fightingStyle.js";

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { describeEntry, itemDetailLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type Slot, type StartingEquipment } from "@table-forge/core";
+import { describeEntry, itemDetailLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, type RollTableData, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
 import type { BackgroundEquipmentEntry } from "@table-forge/shared";
 import { groupTitle, problemTexts } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
@@ -146,7 +146,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
 function SubPicks({ s, onSet }: { s: CheckedSlot; onSet: (n: number, value: string) => void }) {
   const id = useId();
   const slot = s.slot;
-  if (slot.type === "roll") return <TableRoll slot={slot} picked={s.picks[0]} onSet={(value) => onSet(0, value)} />;
+  if (slot.type === "roll") return <TableRoll table={slot.table} failed={slot.failed} label={slot.label} value={s.picks[0]?.value ?? null} valid={s.picks[0]?.valid ?? false} onSet={(value) => onSet(0, value)} />;
   if (slot.type === "pick") {
     if (slot.options === null && slot.failed) {
       return (
@@ -204,8 +204,32 @@ function SubPicks({ s, onSet }: { s: CheckedSlot; onSet: (n: number, value: stri
   return null;
 }
 
-/** A roll on a table: roll it here or type in a real roll. The number is what is kept; the words come from the table. */
-function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll" }>; picked: CheckedSlot["picks"][number] | undefined; onSet: (value: string) => void }) {
+/**
+ * A roll on a table: roll it here or type in a real roll. The number is what is kept (`value`, null for none yet; `valid` when the table's die
+ * can give it); the words come from the table. With `onClear`, a button (`clearLabel`) takes the roll away again.
+ */
+export function TableRoll({
+  table,
+  failed,
+  label,
+  emptyRow = label,
+  value,
+  valid,
+  onSet,
+  onClear,
+  clearLabel,
+}: {
+  table: RollTableData | null;
+  failed: boolean;
+  label: string;
+  /** What a row with no words is called. */
+  emptyRow?: string;
+  value: string | null;
+  valid: boolean;
+  onSet: (value: string) => void;
+  onClear?: () => void;
+  clearLabel?: string;
+}) {
   const typedId = useId();
   const errId = useId();
   const [text, setText] = useState("");
@@ -214,6 +238,15 @@ function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll"
   const yesRef = useRef<HTMLButtonElement>(null);
   const againRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
+  const rollRef = useRef<HTMLButtonElement>(null);
+  const failedRef = useRef<HTMLParagraphElement>(null);
+  const cleared = useRef(false);
+  // The clear button goes away with the roll, so focus moves to the button that rolls (or, when the table failed to load, to that message).
+  useEffect(() => {
+    if (!cleared.current || value !== null) return;
+    cleared.current = false;
+    (rollRef.current ?? failedRef.current)?.focus();
+  }, [value]);
   useEffect(() => {
     if (confirming) yesRef.current?.focus();
     else if (refocus.current) {
@@ -221,14 +254,30 @@ function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll"
       againRef.current?.focus();
     }
   }, [confirming]);
-  const { table } = slot;
+  const clearButton = onClear && value !== null && (
+    <button
+      type="button"
+      className="b-btn"
+      onClick={() => {
+        cleared.current = true;
+        setConfirming(false);
+        setError(null);
+        onClear();
+      }}
+    >
+      {clearLabel}
+    </button>
+  );
   if (table === null) {
-    return slot.failed ? (
-      <p className="b-quiet" role="alert">
-        The list for {slot.label} could not be loaded. Reload the page to try again.
-      </p>
+    return failed ? (
+      <div className="table-roll">
+        <p ref={failedRef} tabIndex={-1} className="b-quiet" role="alert">
+          The list for {label} could not be loaded. Reload the page to try again.
+        </p>
+        {clearButton && <div className="ab-toolbar">{clearButton}</div>}
+      </div>
     ) : (
-      <p className="b-quiet">Loading the list of {slot.label}{"\u2026"}</p>
+      <p className="b-quiet">Loading the list of {label}{"\u2026"}</p>
     );
   }
   const { min, max } = dieRange(table.dice);
@@ -256,12 +305,12 @@ function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll"
     onSet(String(n));
   };
   // A row with no text still counts: it shows under the entry's own label.
-  const got = picked?.valid ? (rowText(table, Number(picked.value)) ?? slot.label) : null;
+  const got = value !== null && valid ? (rowText(table, Number(value)) ?? emptyRow) : null;
   return (
     <div className="table-roll">
       <div className="ab-toolbar">
-        {!picked ? (
-          <button type="button" className="b-btn ab-action" onClick={roll}>
+        {value === null ? (
+          <button type="button" ref={rollRef} className="b-btn ab-action" onClick={roll}>
             Roll {die}
           </button>
         ) : confirming ? (
@@ -297,6 +346,7 @@ function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll"
             Use this roll
           </button>
         </form>
+        {clearButton}
       </div>
       {error && (
         <p id={errId} className="ab-error" role="alert">
@@ -305,9 +355,9 @@ function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll"
       )}
       {/* Always there, so that the first result is announced. */}
       <p className="roll-result" aria-live="polite">
-        {got !== null && picked && (
+        {got !== null && (
           <>
-            You rolled {picked.value}: <strong>{got}</strong>
+            You rolled {value}: <strong>{got}</strong>
           </>
         )}
       </p>

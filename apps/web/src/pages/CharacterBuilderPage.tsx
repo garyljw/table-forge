@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -19,8 +19,9 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { useArmorCategories, useItemGroups, useRollTables, useShopItems, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { useArmorCategories, useItemGroups, useRollTables, useShopItems, useTrinketTable, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
+import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
@@ -31,8 +32,8 @@ import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`). */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`); `tk` is the number rolled for the free trinket. */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -115,7 +116,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // The shop sells the item list and the equipment packs.
   const packItems = useMemo(() => packShopItems(options.packs.filter((p) => (BUILDER_DOCUMENTS as readonly string[]).includes(p.summary.documentKey))), [options.packs]);
   const shop = useMemo(() => ({ items: shopState.items && [...packItems, ...shopState.items], failed: shopState.failed }), [shopState, packItems]);
-  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
+  // The trinket table is needed for the Equipment step (class and background picked) or for a roll already stored.
+  const trinket = useTrinketTable((cls !== null && background !== null) || sel.trinketRoll !== null);
+  const equipmentEnv: EquipmentEnv = useMemo(() => ({ trinket, weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [trinket, weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
   const equipment = equipmentOf(sel, equipmentEnv);
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
@@ -166,8 +169,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // The weapons and the rest of the equipment data arrive after the sheet is first shown, so their arrival never makes the sheet glow.
   const committedModel = buildSheetModel(sel, weaponCategories, equipmentEnv);
   const wearing = wearingOf(sel, equipmentEnv, committedModel, equipment);
-  // Rules data arriving moves the glow baseline without glowing. A load failing changes no value on the sheet, so it does not count.
-  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups, rollTables, shopState]);
+  // Rules data arriving, or failing to load, moves the glow baseline without glowing. (A failed item group or background roll table
+  // changes nothing that is compared, so they are left out: their sets also change when the player changes background.)
+  const arrived = useMemo(() => ({}), [weapons, weaponsFailed, armors, packs, itemGroups, rollTables, shopState, trinket]);
   const glow = useGlow(committedModel, arrived);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
@@ -239,10 +243,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     });
   const clearBasket = () => commit({ gb: undefined });
   /** What is worn and held, as chosen by the player or (until then) filled in. A pick changes only what it names. */
-  const setWearing = (patch: Partial<WearingChoice>) =>
-    commit((cur) => {
-      return encodeWearing({ ...parseWearing(cur.wa, cur.ws, cur.hm, cur.ho), ...patch });
-    });
+  const wearingPatch = (current: WearingChoice, patch: Partial<WearingChoice>): ParamPatch => encodeWearing({ ...current, ...patch });
+  const setWearing = (patch: Partial<WearingChoice>) => commit((cur) => wearingPatch(parseWearing(cur.wa, cur.ws, cur.hm, cur.ho), patch));
+  const previewWearing = (patch: Partial<WearingChoice> | null) => setPreview(patch ? wearingPatch(sel.wearing, patch) : null);
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={(id, next) => setToolPick(step, id, next)} />;
@@ -601,7 +604,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
-              {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} />}
+              {cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null)} onSet={(value) => commit({ tk: value })} />}
+              {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
               {narrow && (
                 <div className="b-foot">
                   <button

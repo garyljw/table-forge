@@ -18,12 +18,12 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
 **Next session (owner, 2026-12-21): fill in the step 5 and step 6 gaps before starting step 7.** Step 6 is merged (#42), deployed, and its private facts are in staging and production (checked in both databases 2026-12-22). All gap work is on branch `builder-gaps` (not pushed), one small piece at a time, each shown working before the next. Owner's choices (2026-12-22), in this order:
 - [x] **Gap 1: Monk Martial Arts (2026-12-22, seen and approved by the owner).** See "Gap 1" under step 6 below. **Import `phb_monk` facts to staging and production only AFTER the new Worker is live** (an older Worker rejects the whole Monk facts row).
 - [x] **Gap 2: weapons in hand (2026-12-22, seen and approved by the owner).** See "Gap 2" under step 6 below.
-- [x] **Gap 3: packs, trinkets, gold, weapon lines (2026-12-22, not yet seen by the owner).** See "Gap 3" under step 6 below. **Import the Sailor's facts to staging and production only AFTER the new Worker is live** (as for the Monk; the pack prices are harmless to an older Worker). Open question to the owner: offer every character the optional free starting trinket?
-- [ ] **Gap 4: polish.** Hover preview on the armour and shield choices; a changed warning or note glows even when the total does not change; so does a weapon moving between Main hand and Carried with the same numbers (`diffSheets` compares only text and tags).
+- [x] **Gap 3: packs, trinkets, gold, weapon lines (2026-12-22, seen and approved by the owner).** See "Gap 3" under step 6 below. **Import the Sailor's facts to staging and production only AFTER the new Worker is live** (as for the Monk; the pack prices are harmless to an older Worker). The owner also asked for the optional free trinket for every character: done with gap 4.
+- [x] **Gap 4: free trinket and polish (2026-12-22, not yet seen by the owner).** See "Gap 4" under step 6 below. No private facts to import. After the owner approves: whole-branch `/security-review`, then push and PR only when told; then step 7.
 
 Background to the gaps:
 - Step 5: all covered by gap 3.
-- Step 6 (see the piece 2 and piece 3 known limits below): no hover preview on the wearing select and shield checkbox; a warning changing without the total changing doesn't glow. Magic weapon bonuses and spell attacks stay out (spell attacks are step 8). Extra Attack belongs with levelling up.
+- Step 6 (see the piece 2 and piece 3 known limits below): the preview and glow limits are covered by gap 4. Magic weapon bonuses and spell attacks stay out (spell attacks are step 8). Extra Attack belongs with levelling up.
 
 - [x] Step 0: remove the old character code.
 - [x] Piece 1: facts and analysis (public + private).
@@ -128,8 +128,14 @@ Background to the gaps:
     - Gold: a real roll is typed as the gold amount (in range and a multiple of the class's multiplier). The draft still stores the dice total (`t.<total>`), so older drafts work.
     - Weapon lines in the Equipment step add properties, versatile die and range (`equipmentStats.ts`); the sheet's Equipment box keeps the short line. The step's selects no longer run past the edge on a phone.
     - Loaded builder data is kept once it has arrived, so switching away from something never counts as data arriving (the glow baseline).
-    - Known limits: a roll is dropped when switching to an option that needs its own pick in the same position (no recorded data does this); a closed select cuts off a long weapon line on a phone.
+    - Known limits: a roll is dropped when switching to an option that needs its own pick in the same position (no recorded data does this); the closed "choose a weapon" select cuts off a long weapon line on a phone (the wearing panel uses buttons since gap 4).
     - How to try it: `/builder`, any class, Sailor background; Equipment: choose "Roll for a trinket", then roll or type a number. Take gold instead, type an amount, open a pack in the shop and buy it.
+  - [x] **Gap 4: free trinket and polish (branch `builder-gaps`, 2026-12-22).**
+    - Free trinket: optional, for every character, with equipment or gold. The table is found by its structured `category: "trinket"` in `BUILDER_DOCUMENTS`, never by name; a viewer with no such table sees no section. Draft key `tk` (the number rolled). Core `freeTrinket.ts` (`withFreeTrinket`), applied in the web's `equipmentOf`; it never affects the step being done or the gold. Separate from a background's own roll, so a Sailor can have both.
+    - Wearing panel: armour, main hand and off hand are buttons (native selects can't report hovering), with a preview on hover or focus on a laptop. Clicking the option already lit does nothing, so a filled-in choice is not pinned by accident.
+    - `diffEntry` (`builderSheet.ts`) is the one comparison behind the glow, the previews and the phone tray. It also compares warnings and notes, and an attack line's hand and notes. Weapons or the trinket table arriving or failing to load does not glow.
+    - Known limits: no hover preview on the selects that remain (choosing a weapon, instrument or focus inside an equipment option) or on the gold choice buttons. If the shop's item list fails to load, switching gold off does not glow (it predates gap 4).
+    - How to try it: laptop: `/builder`, Fighter, any race, any background; Equipment: roll the free trinket, then "No trinket". Under "What you're wearing and holding", hover the armour and hand buttons and watch the sheet, then click one and watch the line glow. Phone: the same buttons, no preview.
 - [ ] 7. Features and traits.
 - [ ] 8. Spellcasting.
 - [ ] 9. Feats.

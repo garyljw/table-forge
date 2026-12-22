@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { normaliseWeaponProperties, type ArmorStats, type EquipmentWeapon, type RollTableData, type ShopItem } from "@table-forge/core";
-import { getItemSet, getRollTable, listArmor, listItems, listWeapons } from "../../api/rules.js";
+import { normaliseWeaponProperties, type ArmorStats, type EquipmentWeapon, type RollTableData, type ShopItem, type TrinketTable } from "@table-forge/core";
+import { getItemSet, getRollTable, listArmor, listItems, listRollTables, listWeapons } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { BUILDER_DOCUMENTS } from "../builderLogic.js";
 import type { WeaponCategories } from "../builderSheet.js";
@@ -165,4 +165,42 @@ export function useShopItems(enabled: boolean): { items: readonly ShopItem[] | n
   if (items === null && state.status === "ok" && state.data !== null) setItems(state.data);
   const failed = enabled && items === null && state.status === "error";
   return useMemo(() => (items !== null ? { items, failed: false } : failed ? { items: null, failed: true } : NO_SHOP), [items, failed]);
+}
+
+/**
+ * The trinket table of the builder's documents (the first by id when there are several): null when the viewer can see none, "failed" when
+ * there is one but it cannot be loaded. A failing list request throws: whether there is a table is then not known.
+ */
+async function loadTrinketTable(signal: AbortSignal): Promise<RollTableData | "failed" | null> {
+  const ids: string[] = [];
+  for (const document of BUILDER_DOCUMENTS) {
+    for (let page = 1; ; page++) {
+      const r = await listRollTables({ category: "trinket", document, page, pageSize: PAGE_SIZE }, signal);
+      ids.push(...r.items.map((t) => t.id));
+      if (page >= r.totalPages) break;
+    }
+  }
+  const id = ids.sort()[0];
+  if (id === undefined) return null;
+  try {
+    const r = await getRollTable(id, signal);
+    return { name: r.data.name, dice: r.data.dice, rows: r.data.rows };
+  } catch {
+    if (signal.aborted) throw new Error("aborted");
+    return "failed";
+  }
+}
+
+const TRINKET_LOADING: TrinketTable = { status: "loading" };
+const TRINKET_NONE: TrinketTable = { status: "none" };
+const TRINKET_FAILED: TrinketTable = { status: "failed" };
+const TRINKET_LIST_FAILED: TrinketTable = { status: "failed", list: true };
+
+/** The table for the free trinket: fetched only when `enabled`. The answer (a failure too) is kept, so that it never looks like data arriving again. */
+export function useTrinketTable(enabled: boolean): TrinketTable {
+  const state = useApi((s) => (enabled ? loadTrinketTable(s) : Promise.resolve(undefined)), `builder-trinket-${enabled}`);
+  const [kept, setKept] = useState<TrinketTable | null>(null);
+  if (kept === null && state.status === "ok" && state.data !== undefined) setKept(state.data === null ? TRINKET_NONE : state.data === "failed" ? TRINKET_FAILED : { status: "loaded", table: state.data });
+  if (kept === null && state.status === "error") setKept(TRINKET_LIST_FAILED);
+  return kept ?? TRINKET_LOADING;
 }

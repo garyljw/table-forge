@@ -20,7 +20,7 @@ export type EquipmentRole = "class" | "background";
 /** Where an item or a gold amount came from: the class or background, its name, and the fact's own source name. */
 export interface EquipmentOrigin {
   /** "gold" is for what the player buys with starting gold (see `gold.ts`). */
-  role: EquipmentRole | "gold";
+  role: EquipmentRole | "gold" | "free";
   owner: string;
   feature: string;
 }

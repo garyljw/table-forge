@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { encodePicks } from "@table-forge/core";
-import { NONE, buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch } from "./builderSheet.js";
+import { NONE, buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch, type SheetEntry } from "./builderSheet.js";
 
 // Invented records only (no book text).
 const src = (name: string) => ({ featureId: null, name });
@@ -450,5 +450,33 @@ describe("martial arts on the sheet model", () => {
     const on = buildSheetModel({ ...owned, wearing: { armorId: "zz_mail", shield: null } }, undefined, env)["attack.unarmed"]!;
     expect(on.text).toBe("+1 · 0 bludgeoning");
     expect(on.explain).toContain("Zorp Fists is off: you're wearing armour.");
+  });
+});
+
+describe("changes that are not in the value or the tags", () => {
+  const entry = (extra: Partial<SheetEntry>): SheetEntry => ({ key: "zz", label: "Zorp blade", kind: "text", text: "+1", tags: [], explain: "", ...extra });
+  const lines = (before: Partial<SheetEntry>, after: Partial<SheetEntry>) => diffSheets({ zz: entry(before) }, { zz: entry(after) }).map(describeChange);
+  const warn = (text: string, code = "a") => ({ kind: "warning" as const, code, text });
+  const attack = (hand: "main" | "off" | "carried" | null, notes: string[] = []) => ({ bonus: "+1", damage: "1", notes, hand, state: "ok" as const });
+
+  it("reports a warning or note added, removed or reworded", () => {
+    expect(lines({ messages: [] }, { messages: [warn("Too zorpy.")] })).toEqual(["Zorp blade: new warning: Too zorpy"]);
+    expect(lines({ messages: [warn("Too zorpy.")] }, { messages: [] })).toEqual(["Zorp blade: warning gone: Too zorpy"]);
+    expect(lines({ messages: [warn("Old words.")] }, { messages: [warn("New words.")] })).toEqual(["Zorp blade: warning now reads: New words"]);
+    expect(lines({ messages: [] }, { messages: [{ kind: "note", code: "b", text: "Quiet." }] })).toEqual(["Zorp blade: new note: Quiet"]);
+    expect(lines({ messages: [warn("Same.")] }, { messages: [warn("Same.")] })).toEqual([]);
+  });
+
+  it("reports an attack line's hand and notes, but not a hand that is only now known", () => {
+    expect(lines({ attack: attack("carried") }, { attack: attack("main") })).toEqual(["Zorp blade: now in your main hand"]);
+    expect(lines({ attack: attack("main") }, { attack: attack("carried") })).toEqual(["Zorp blade: now carried"]);
+    expect(lines({ attack: attack("main", ["reach"]) }, { attack: attack("off", ["heavy"]) })).toEqual(["Zorp blade: now in your off hand; new note: heavy; note gone: reach"]);
+    expect(lines({ attack: attack(null) }, { attack: attack("main") })).toEqual([]);
+  });
+
+  it("adds them after the value when that changed too, and never ends on 'now also from' with nothing", () => {
+    expect(lines({ messages: [] }, { text: "+2", messages: [warn("Too zorpy.")] })).toEqual(["Zorp blade: +1 → +2; new warning: Too zorpy"]);
+    expect(lines({}, { text: "+2" })).toEqual(["Zorp blade: +1 → +2"]);
+    expect(lines({ messages: [] }, { messages: [warn("Too zorpy.")], tags: [{ text: "Zorp", step: "class" }] })).toEqual(["Zorp blade: new warning: Too zorpy; now also from Zorp"]);
   });
 });

@@ -32,6 +32,7 @@ import {
   type EquipmentData,
   type EquipmentPicks,
   type StartingEquipment,
+  withFreeTrinket,
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
@@ -113,6 +114,8 @@ export interface Selection {
    * being bought. All three are kept while `on` is false (the equipment picks are kept too), so switching back and forth loses nothing.
    */
   gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
+  /** The number rolled for the free trinket, as stored (checked against the table where it is used); null for none. */
+  trinketRoll: string | null;
   /** The Fighting Style the player picked, by name: only a style the class offers now, otherwise null. */
   fightingStyle: string | null;
   /** What the player picked to wear and hold (draft keys `wa`, `ws`, `hm`, `ho`). Not checked against what is owned here: `wearingOf` does that. */
@@ -160,6 +163,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
+    trinketRoll: get("tk"),
     // A stored style that the class does not offer (the class changed, or the draft was edited) is ignored.
     fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), parseFightingStylePick(get("fs"), cls?.summary.id))?.name ?? null,
     wearing: parseWearing(get("wa"), get("ws"), get("hm"), get("ho")),
@@ -214,9 +218,9 @@ export interface SheetEntry {
   itemDim?: boolean[];
   /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
   itemStats?: (string | null)[];
-  /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
+  /** Armour Class only: the warnings and notes about what is worn. */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
-  /** Attack lines only: the pieces the Attacks box shows. Display only (the entry's `text` is what is compared). */
+  /** Attack lines only: the pieces the Attacks box shows. Its notes and hand are compared too (see `diffEntry`). */
   attack?: { bonus: string | null; damage: string | null; notes: string[]; hand?: "main" | "off" | "carried" | null; state: "ok" | "scores" | "unrecorded" };
 }
 export type SheetModel = Record<string, SheetEntry>;
@@ -415,9 +419,14 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
 
 /**
  * The character's starting equipment: the choice groups, the picks checked against them, the items and the pouch gold.
- * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left.
+ * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left,
+ * and with either the free trinket.
  */
 export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment {
+  return withFreeTrinket(packageOrGoldOf(s, env), s.trinketRoll, env.trinket ?? { status: "loading" });
+}
+
+function packageOrGoldOf(s: Selection, env: EquipmentEnv): StartingEquipment {
   const sources = choiceSources(s);
   // Gold instead replaces the whole result (class and background items and pouch gold). A class with no recorded wealth cannot take gold, so it stays on equipment.
   if (s.gold.on) {
@@ -760,25 +769,62 @@ export interface Change {
   to: string;
   /** Tags the new sheet has that the old one does not. */
   newTags: SourceTag[];
+  /** What changed besides the value and tags (warnings, notes, which hand), each in words. */
+  parts: string[];
 }
 
 const tagKey = (t: SourceTag) => `${t.step}:${t.text}`;
 
-/** The entries whose value differs, or that gained a source tag. Generic: it only compares each entry's text and tags. */
+const HAND_NOW = { main: "now in your main hand", off: "now in your off hand", carried: "now carried" } as const;
+
+/** Changes in warnings and notes. A message with the same kind and code on both sides but other words is one rewording. */
+function messageChanges(before: NonNullable<SheetEntry["messages"]>, after: NonNullable<SheetEntry["messages"]>): string[] {
+  type Message = (typeof after)[number];
+  const same = (a: Message, b: Message) => a.kind === b.kind && a.code === b.code;
+  const added = after.filter((m) => !before.some((o) => same(o, m) && o.text === m.text));
+  const gone = before.filter((m) => !after.some((o) => same(o, m) && o.text === m.text));
+  const out = added.map((m) => {
+    const i = gone.findIndex((o) => same(o, m));
+    if (i < 0) return `new ${m.kind}: ${m.text}`;
+    gone.splice(i, 1);
+    return `${m.kind} now reads: ${m.text}`;
+  });
+  return [...out, ...gone.map((m) => `${m.kind} gone: ${m.text}`)];
+}
+
+/** Changes in an attack line's hand and notes. A line that is in no known hand (the unarmed strike, or nothing resolved yet) has no hand change. */
+function attackChanges(before: NonNullable<SheetEntry["attack"]>, after: NonNullable<SheetEntry["attack"]>): string[] {
+  const out: string[] = [];
+  if (before.hand && after.hand && before.hand !== after.hand) out.push(HAND_NOW[after.hand]);
+  for (const n of after.notes) if (!before.notes.includes(n)) out.push(`new note: ${n}`);
+  for (const n of before.notes) if (!after.notes.includes(n)) out.push(`note gone: ${n}`);
+  return out;
+}
+
+/** How one entry differs from what it was (undefined: it was not on the sheet). The one comparison used for the glow, the previews and the phone tray. */
+export function diffEntry(was: SheetEntry | undefined, e: SheetEntry): Change {
+  const from = was?.text ?? NONE;
+  const had = new Set((was?.tags ?? []).map(tagKey));
+  const newTags = e.tags.filter((t) => !had.has(tagKey(t)));
+  const parts = was ? [...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
+  return { key: e.key, label: e.label, kind: e.kind, from, to: e.text, newTags, parts };
+}
+
+/** The entries whose value, warnings, notes or hand differ, or that gained a source tag. */
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
   for (const e of Object.values(after)) {
-    const was = before[e.key];
-    const fromText = was?.text ?? NONE;
-    const had = new Set((was?.tags ?? []).map(tagKey));
-    const newTags = e.tags.filter((t) => !had.has(tagKey(t)));
-    if (fromText !== e.text || newTags.length > 0) out.push({ key: e.key, label: e.label, kind: e.kind, from: fromText, to: e.text, newTags });
+    const change = diffEntry(before[e.key], e);
+    if (change.from !== change.to || change.newTags.length > 0 || change.parts.length > 0) out.push(change);
   }
   return out;
 }
 
 /** One line for the phone tray: "Constitution 8 → 10", "Saving throws: — → Strength, Constitution". */
 export function describeChange(c: Change): string {
-  if (c.from === c.to) return `${c.label}: now also from ${joinAnd(c.newTags.map((t) => t.text))}`;
-  return c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`;
+  // Warnings end in a full stop, which would read as ".;" once joined.
+  const parts = c.parts.map((p) => p.replace(/\.$/, ""));
+  if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
+  const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
+  return `${c.label}: ${[...parts, ...also].join("; ")}`;
 }
