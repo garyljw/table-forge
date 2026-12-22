@@ -1350,6 +1350,24 @@ describe("background", () => {
   });
 });
 
+describe("the foot of each step on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+  });
+
+  it("leads from each step to the next, and ends with Done", async () => {
+    renderAt("/builder");
+    await screen.findByText(/Step \d of 6/);
+    for (const [from, to] of [[1, "Race"], [2, "Ability scores"], [3, "Background"], [4, "Skills and languages"], [5, "Equipment"]] as const) {
+      expect(screen.getByText(new RegExp(`^Step ${from} of 6`))).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: `Next: ${to} \u2192` }));
+    }
+    expect(screen.getByText("Step 6 of 6: Equipment")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+    expect(screen.getByRole("button", { name: "Done \u2014 back to the sheet" })).toBeTruthy();
+  });
+});
+
 describe("the coach's step row on a wide screen", () => {
   const wrap = (label: string) => stepBtn(label).parentElement!;
   const summary = (label: string) => stepBtn(label).querySelector(".step-sum")!.textContent!;
@@ -1423,13 +1441,21 @@ describe("the coach's step row on a wide screen", () => {
     expect(summary("Ability scores")).toBe("Scores set");
   });
 
+  it("has no Next button on the last step once everything else is done", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Equipment"));
+    expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+  });
+
   it("opens the first unfinished step on load", async () => {
     renderAt("/builder?class=zz_mystic");
     await screen.findByLabelText("Character name");
     expect(isOpen("Race")).toBe(true);
   });
 
-  it("the Next button at the foot of a panel opens the following step, and the last step has none", async () => {
+  it("the Next button at the foot of a panel opens the following step, and the last one leads back", async () => {
     renderAt("/builder");
     fireEvent.click(await screen.findByRole("button", { name: "Next: Race \u2192" }));
     expect(isOpen("Race")).toBe(true);
@@ -1440,10 +1466,13 @@ describe("the coach's step row on a wide screen", () => {
     expect(area.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
     expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBe(sheet().getByRole("region", { name: "Ability scores" }).id);
     fireEvent.click(area.getByRole("button", { name: "Next: Background \u2192" }));
-    // Background's Next leads to Skills and languages, which is the last step and has none.
     fireEvent.click(screen.getByRole("button", { name: "Next: Skills and languages \u2192" }));
     expect(isOpen("Skills and languages")).toBe(true);
-    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next: Equipment \u2192" }));
+    expect(isOpen("Equipment")).toBe(true);
+    // The last step leads back to the first thing still unfinished.
+    fireEvent.click(screen.getByRole("button", { name: "Next: Class \u2192" }));
+    expect(isOpen("Class")).toBe(true);
     expect(sheet().queryByRole("button", { name: "Increase Strength" })).toBeNull();
     expect(sheet().queryByRole("button", { name: "Point buy" })).toBeNull();
   });
@@ -2407,13 +2436,13 @@ describe("skills and languages step", () => {
         vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
       );
     });
-    it("ends with a Done button that closes the panel and shows the sheet", async () => {
+    it("ends with a Next button on to Equipment", async () => {
       renderAt(BASE);
       await screen.findByText(/Step \d of 6/);
       fireEvent.click(stepBtn("Skills and languages"));
-      fireEvent.click(await screen.findByRole("button", { name: "Done \u2014 back to the sheet" }));
-      expect(screen.queryByRole("region", { name: "Choose skills and languages" })).toBeNull();
-      expect(screen.getByLabelText("Character name")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Done \u2014 back to the sheet" })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "Next: Equipment \u2192" }));
+      expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
     });
     it("is the fifth step of the bar, and a pick commits straight away without the tray", async () => {
       renderAt(BASE);

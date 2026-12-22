@@ -343,9 +343,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setOpenId(id);
     if (!stillOpen && narrow) setPhoneView("sheet");
   };
-  const goNext = (id: StepId) => {
-    const n = stepAfter(id);
-    if (n === null) return;
+  /** Opens another step from the foot of a panel, moving focus into it. */
+  const goTo = (n: StepId) => {
     focusPanel.current = true;
     setOpenId(n);
   };
@@ -371,14 +370,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (narrow) setPhoneView("sheet");
     else btn.current?.focus();
   };
+  const nextTo = (n: StepId) => (
+    <button type="button" className="b-btn b-next" onClick={() => goTo(n)}>
+      Next: {STEPS.find((s) => s.id === n)!.label} {"\u2192"}
+    </button>
+  );
   const nextButton = (id: StepId) => {
     const n = stepAfter(id);
-    if (n === null) return null;
-    return (
-      <button type="button" className="b-btn b-next" onClick={() => goNext(id)}>
-        Next: {STEPS.find((s) => s.id === n)!.label} {"\u2192"}
-      </button>
-    );
+    return n === null ? null : nextTo(n);
   };
 
   // The three names in the sentence, as picked and as a preview would leave them.
@@ -399,6 +398,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const steps = <StepBar open={openId} done={done} summaries={summaries} next={next} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
   const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: next === id });
   const nextUnfinished = nextStep(done, null);
+  // Equipment is the last step: its foot leads back to anything still unfinished.
+  const leftOver = nextStep(done, "equipment");
   const display = previewModel ?? committedModel;
 
   return (
@@ -596,20 +597,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <p className="b-hint">Skills and languages you already have are marked as taken.</p>
               )}
               <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
-              {narrow && (
-                <div className="b-foot">
-                  <button
-                    type="button"
-                    className="b-btn b-next"
-                    onClick={() => {
-                      setOpenId(null);
-                      setPhoneView("sheet");
-                    }}
-                  >
-                    Done {"\u2014"} back to the sheet
-                  </button>
-                </div>
-              )}
+              <div className="b-foot">{nextButton("skills")}</div>
             </section>
           )}
           {openId === "equipment" && (
@@ -632,7 +620,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               )}
               {cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null)} onSet={(value) => commit({ tk: value })} />}
               {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
-              {narrow && (
+              {narrow ? (
                 <div className="b-foot">
                   <button
                     type="button"
@@ -645,6 +633,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     Done {"\u2014"} back to the sheet
                   </button>
                 </div>
+              ) : (
+                leftOver && <div className="b-foot">{nextTo(leftOver)}</div>
               )}
             </section>
           )}
