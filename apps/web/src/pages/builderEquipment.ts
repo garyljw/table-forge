@@ -74,6 +74,28 @@ export function groupTitles(groups: readonly CheckedGroup[], data: EquipmentData
   return distinctTitles(groups, (c) => c.group.id, short, long);
 }
 
+/** The entries of the option in force (the only one, for a group with no other). */
+const entriesOf = (c: CheckedGroup) => c.group.options[c.option ?? 0]!.entries;
+
+/** The words naming the option in force. */
+export const optionText = (c: CheckedGroup, data: EquipmentData): string => joinAnd(entriesOf(c).map((e) => entryWords(e, data)));
+
+/** What the option in force still asks for, named for the number left: "a martial weapon" once one of two is picked. */
+export function slotsLeft(c: CheckedGroup, data: EquipmentData): { label: string; count: number } {
+  const names: string[] = [];
+  let count = 0;
+  entriesOf(c).forEach((e, index) => {
+    const s = slotOf(e, data);
+    if (s.type !== "pick" && s.type !== "roll") return;
+    const n = (s.type === "pick" ? s.count : 1) - (c.slots.find((x) => x.index === index)?.picks.filter((p) => p.valid).length ?? 0);
+    if (n <= 0) return;
+    count += n;
+    if (e.kind === "anyOf") names.push(describeEntry({ ...e, quantity: n }, data));
+    else names.push(s.type === "roll" ? entryWords(e, data) : toPick([e], data)!.replace(/^pick /, ""));
+  });
+  return { label: joinAnd(names), count };
+}
+
 /** "3 × Zorp rope", or just the name for one. */
 export const itemText = (i: Pick<EquipmentItem, "name" | "quantity">): string => (i.quantity > 1 ? `${i.quantity} × ${i.name}` : i.name);
 

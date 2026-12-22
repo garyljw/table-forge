@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { SpeciesIncreases } from "@table-forge/core";
+import { startingEquipment, type EquipmentData, type EquipmentPicks, type SpeciesIncreases } from "@table-forge/core";
 import { parseAbilityState } from "./abilityScoreState.js";
-import { STEPS, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
+import { MESSAGE_FITS, STEPS, equipmentLeft, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
 
 const state = (qs: string) => {
   const p = new URLSearchParams(qs);
@@ -212,16 +212,31 @@ describe("what is left in a step", () => {
     const tool = { target: "tool:a", label: "a gaming set" };
     const i = { ...picked, subclassPending: true, stylePending: true, toolsDone: { class: false, race: true, background: true }, left: { class: [tool] } };
     expect(targets("class", i)).toEqual(["subclass", "style", "tool:a"]);
-    expect(todoMessage(outstanding("class", i))).toBe("3 more to choose: a subclass, a Fighting Style and 1 more");
+    expect(todoMessage(outstanding("class", i))).toBe("3 more to choose: a subclass and 2 more");
   });
 
-  it("words one thing, two, and many, naming fewer when the names are long", () => {
+  it("words one thing, two, and many", () => {
     const t = (label: string) => ({ target: label, label });
     expect(todoMessage([t("a tool or instrument")])).toBe("1 more to choose: a tool or instrument");
     expect(todoMessage([{ ...t("a subclass"), say: "Choose a subclass" }])).toBe("Choose a subclass");
     expect(todoMessage([t("Fighting Style"), t("a tool")])).toBe("2 more to choose: Fighting Style, a tool");
     expect(todoMessage([t("a"), t("b"), t("c"), t("d"), t("e")])).toBe("5 more to choose: a, b and 3 more");
-    expect(todoMessage([t("z".repeat(50)), t("y".repeat(50))])).toBe(`2 more to choose: ${"z".repeat(50)} and 1 more`);
+  });
+
+  it("drops names rather than letting a message be cut off", () => {
+    const t = (label: string, more: object = {}) => ({ target: label, label, ...more });
+    const long = "z".repeat(50);
+    expect(long.length).toBeGreaterThan(MESSAGE_FITS);
+    expect(todoMessage([t("Zorp plate or Zorp cloak"), t(long), t("c")])).toBe("3 more things to choose");
+    expect(todoMessage([t("Zorp axes"), t(long)])).toBe("2 more to choose: Zorp axes and 1 more");
+    expect(todoMessage([t(long), t("b"), t("c"), t("d"), t("e"), t("f")])).toBe("6 more things to choose");
+    expect(todoMessage([t(long)])).toBe("1 more thing to choose");
+    expect(todoMessage([t(long, { count: 2 })])).toBe("2 more things to choose");
+    expect(todoMessage([t(long, { short: "a tool or instrument" })])).toBe("Choose one more: a tool or instrument");
+    expect(todoMessage([t(long, { fix: true })])).toBe("1 thing to fix");
+    expect(todoMessage([t(long, { fix: true }), t(long, { fix: true })])).toBe("2 things to fix");
+    const lots = [t(long), t(long), t("x", { fix: true })];
+    expect(todoMessage(lots)).toBe("2 more things to choose · 1 to fix");
   });
 
   it("says what the ability scores still need", () => {
@@ -229,7 +244,7 @@ describe("what is left in a step", () => {
     expect(say("abp=15,14,13,8,8,8")).toBe("6 points left to spend");
     expect(say("abm=array&abs=15,14,13,_,_,_")).toBe("3 scores still to set");
     expect(say(SPENT, choice(1))).toBe("Pick your race's ability bonus");
-    expect(say("", choice(1))).toBe("27 points left to spend · Pick your race's ability bonus");
+    expect(say("", choice(1))).toBe("27 points left · race bonus");
     const over = { ...state(""), pointBuy: [15, 15, 15, 15, 15, 15] };
     expect(todoMessage(outstanding("abilities", { ...none, abilities: over }))).toBe("Fix your point buy scores");
   });
@@ -247,15 +262,27 @@ describe("what is left in a step", () => {
     expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language pick"]);
   });
 
-  it("counts only the tool picks still to make, and calls a full but invalid choice a fix", () => {
+  it("never asks for more tool picks than there is room for, and reports what is wrong as a fix", () => {
     const choices = [mk("a", "class", "tool", 3, ["musicalInstrument"]), mk("b", "class", "tool", 1, ["gamingSet"])];
     const bad = { picks: ["y"], problems: [{ value: "y", reason: "notAnOption" as const }], valid: [], complete: false };
     const left = toolsLeft(choices, { a: { picks: ["x"], problems: [], valid: ["x"], complete: false }, b: bad }, "class");
     expect(left).toMatchObject([{ label: "2 musical instruments", count: 2 }, { label: "a tool pick", fix: true }]);
-    expect(todoMessage(left)).toBe("2 more to choose: 2 musical instruments · 1 to fix");
+    expect(todoMessage(left)).toBe("2 more to choose: 2 tools · 1 to fix");
     // Over-full: every pick made, and one more besides.
     const over = { picks: ["x", "y"], problems: [{ value: "y", reason: "pickedTwice" as const }], valid: ["x"], complete: false };
     expect(todoMessage(toolsLeft([choices[1]!], { b: over }, "class"))).toBe("Fix a tool pick");
+  });
+
+  it("counts a choice of two holding one bad pick as one to choose and one to fix", () => {
+    const one = { picks: ["x"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: [], complete: false };
+    const left = skillsLeft([mk("c", "skills", "skill", 2)], { c: one });
+    expect(todoMessage(left)).toBe("1 more to choose: a skill · 1 to fix");
+    expect(outstanding("skills", { ...picked, skills: { picked: 0, total: 2, complete: false }, left: { skills: left } })).toHaveLength(2);
+  });
+
+  it("shortens a tool choice from several categories to fit", () => {
+    const left = toolsLeft([mk("a", "class", "tool", 1, ["artisansTools", "musicalInstrument"])], {}, "class");
+    expect(todoMessage(left)).toBe("Choose one more: a tool or instrument");
   });
 
   it("leads with the total picks left and never says a number twice", () => {
@@ -265,9 +292,47 @@ describe("what is left in a step", () => {
     expect(todoMessage([skills])).toBe("Choose 2 skills");
     expect(todoMessage([{ target: "group:a", label: "Zorp axes", count: 2 }])).toBe("2 more to choose: Zorp axes");
     expect(todoMessage([skills, languages])).toBe("4 more to choose: 2 skills, 2 languages");
-    expect(todoMessage([skills, languages, skills])).toBe("6 more to choose: 2 skills, 2 languages and 2 more");
+    expect(todoMessage([skills, languages, skills])).toBe("6 more to choose: 2 skills and 4 more");
     expect(todoMessage([fix])).toBe("Fix a skill pick");
     expect(todoMessage([fix, { ...fix, label: "a language pick" }])).toBe("2 to fix: a skill pick, a language pick");
     expect(todoMessage([skills, fix])).toBe("2 more to choose: 2 skills · 1 to fix");
+  });
+});
+
+describe("what is left in the equipment step", () => {
+  const src = { featureId: null, name: "Equipment" };
+  const weapon = (quantity: number) => ({ kind: "anyOf" as const, of: "martialWeapon" as const, quantity });
+  const cls = (options: unknown[]) => ({ id: "zz", name: "Zorp-knight", facts: [{ kind: "startingEquipment", options, level: 1, source: src }] }) as never;
+  const data: EquipmentData = {
+    weapons: ["axe", "pike"].map((n) => ({ id: n, name: `Zorp ${n}`, category: "martial", kind: "melee" })) as never,
+    weaponTraining: { categories: [{ category: "martial" }], specific: [] } as never,
+    armorTraining: [],
+    packs: new Map(),
+    groups: new Map(),
+    backgroundTools: [] as never,
+  };
+  const left = (options: unknown[], picks: (id: string) => EquipmentPicks = () => ({})) => {
+    const sources = { cls: cls(options), background: null };
+    const id = startingEquipment(sources, data, {}, 1).groups[0]!.group.id;
+    return equipmentLeft(startingEquipment(sources, data, picks(id), 1), data, null);
+  };
+  const two = [{ entries: [weapon(2)] }, { entries: [weapon(1)] }];
+
+  it("names the number left once an option is chosen, or when there is only one", () => {
+    expect(todoMessage(left([{ entries: [weapon(2)] }]))).toBe("Choose 2 martial weapons");
+    const one = left(two, (id) => ({ [id]: { option: 0, subs: [{ slot: 0, value: "axe", at: 0 }] } }));
+    expect(todoMessage(one)).toBe("1 more to choose: a martial weapon");
+  });
+
+  it("counts the picks missing as well as the fix", () => {
+    const bad = left(two, (id) => ({ [id]: { option: 0, subs: [{ slot: 0, value: "gone", at: 0 }] } }));
+    expect(bad.map((t) => [t.count, t.fix])).toEqual([[2, undefined], [undefined, true]]);
+    expect(todoMessage(bad)).toContain("· 1 to fix");
+  });
+
+  it("treats a stale saved option as a pick to make, not a fix", () => {
+    const stale = left(two, (id) => ({ [id]: { option: 7, subs: [] } }));
+    expect(stale).toHaveLength(1);
+    expect(stale[0]!.fix).toBeUndefined();
   });
 });

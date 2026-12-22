@@ -1,6 +1,6 @@
 import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
-import { groupTitles } from "./builderEquipment.js";
+import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
 
 /** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
 export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
@@ -47,6 +47,8 @@ export interface Todo {
   target: string;
   /** Its name in a list: "a subclass", "2 skills". */
   label: string;
+  /** A shorter name, for where the full one does not fit the bar. */
+  short?: string;
   /** How many picks it still takes (1 when not given). */
   count?: number;
   /** Something stored to put right, not a pick still to make. */
@@ -128,10 +130,10 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
             : pointBuy
               ? `${n} point${n === 1 ? "" : "s"} left to spend`
               : `${n} score${n === 1 ? "" : "s"} still to set`;
-        out.push({ target: "scores", label: say, say });
+        out.push({ target: "scores", label: say, say, short: say.replace(/ (to spend|still to set)$/, "").replace("Fix your point buy scores", "fix point buy") });
       }
       if (i.increases && !choicesComplete(i.increases, i.picks)) {
-        out.push({ target: bonusTarget(i.increases, i.picks), label: "your race's ability bonus", say: "Pick your race's ability bonus" });
+        out.push({ target: bonusTarget(i.increases, i.picks), label: "your race's ability bonus", say: "Pick your race's ability bonus", short: "race bonus" });
       }
       return out;
     }
@@ -156,66 +158,101 @@ export function stepsDone(i: StepInputs): Record<StepId, boolean> {
   return Object.fromEntries(STEPS.map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
 }
 
-/** The most characters two names may take together in the bar before only the first is named. */
-const NAMES_FIT = 60;
+/** The longest message the bar takes without being cut off, on a phone too. */
+export const MESSAGE_FITS = 46;
 
 const picksOf = (items: readonly Todo[]) => items.reduce((n, t) => n + (t.count ?? 1), 0);
 
-/** The first one or two names, and how much the others come to. */
-function namesOf(items: readonly Todo[]): string {
-  let named = items.slice(0, 2);
-  if (named.map((t) => t.label).join(", ").length > NAMES_FIT) named = named.slice(0, 1);
-  const rest = picksOf(items) - picksOf(named);
-  return `${named.map((t) => t.label).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
+
+/** "<lead>: a, b and 3 more<tail>" with as many names (two at most, full before short) as fit, or null when none does. */
+function withNames(lead: string, items: readonly Todo[], tail: string): string | null {
+  for (const take of [2, 1]) {
+    for (const short of [false, true]) {
+      const named = items.slice(0, take);
+      const rest = picksOf(items) - picksOf(named);
+      const text = `${lead}: ${named.map((t) => (short ? (t.short ?? t.label) : t.label)).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}${tail}`;
+      if (text.length <= MESSAGE_FITS) return text;
+    }
+  }
+  return null;
 }
 
-/** The words for what is left, short enough for two lines. The leading number counts picks, never fixes. */
+/** The words for the only thing left. */
+function oneMessage(t: Todo): string {
+  const n = t.count ?? 1;
+  // "Choose 2 skills" where the name already says the number; never "1 more to choose: 2 …".
+  const numbered = /^\d/.test(t.label) && (n === 1 || t.label.startsWith(`${n} `));
+  const full = t.say ?? (t.fix ? `Fix ${t.label}` : numbered ? `Choose ${t.label}` : `${n} more to choose: ${t.label}`);
+  if (full.length <= MESSAGE_FITS) return full;
+  if (t.fix) return "1 thing to fix";
+  const short = t.short && (n === 1 ? `Choose one more: ${t.short}` : `${n} more to choose: ${t.short}`);
+  return short && short.length <= MESSAGE_FITS ? short : `${n} more ${n === 1 ? "thing" : "things"} to choose`;
+}
+
+/**
+ * The words for what is left. They are never cut off: names are dropped until the message fits. The leading number counts picks,
+ * never fixes.
+ */
 export function todoMessage(items: readonly Todo[]): string {
   const [first] = items;
   if (!first) return "";
-  if (items.length === 1) {
-    if (first.say) return first.say;
-    if (first.fix) return `Fix ${first.label}`;
-    const n = first.count ?? 1;
-    // "Choose 2 skills" where the name already says the number.
-    return n > 1 && first.label.startsWith(`${n} `) ? `Choose ${first.label}` : `${n} more to choose: ${first.label}`;
-  }
+  if (items.length === 1) return oneMessage(first);
   // Ability scores: each item is a sentence of its own.
-  if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) return items.map((t) => t.say ?? t.label).join(" · ");
+  if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) {
+    const joined = [items.map((t) => t.say ?? t.label), items.map((t) => t.short ?? t.label)].map((x) => x.join(" · "));
+    return joined.find((x) => x.length <= MESSAGE_FITS) ?? `${things(items.length)} to choose`;
+  }
   const picks = items.filter((t) => !t.fix);
   const fixes = items.filter((t) => t.fix);
-  if (picks.length === 0) return `${fixes.length} to fix: ${namesOf(fixes.map((t) => ({ ...t, count: 1 })))}`;
-  return `${picksOf(picks)} more to choose: ${namesOf(picks)}${fixes.length > 0 ? ` · ${fixes.length} to fix` : ""}`;
+  if (picks.length === 0) return withNames(`${fixes.length} to fix`, fixes.map((t) => ({ ...t, count: 1 })), "") ?? `${things(fixes.length)} to fix`;
+  const n = picksOf(picks);
+  const tail = fixes.length > 0 ? ` · ${fixes.length} to fix` : "";
+  return withNames(`${n} more to choose`, picks, tail) ?? `${n} more ${n === 1 ? "thing" : "things"} to choose${tail}`;
 }
 
 const many = (n: number, one: string) => (n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${one}s`);
 
-/** How many picks a choice still takes; 0 when there is no room to add one, so what is stored has to be put right. */
-const toMake = (c: BuilderChoice, checked: CheckedChoice | undefined) => ((checked?.picks.length ?? 0) >= c.count ? 0 : c.count - (checked?.valid.length ?? 0));
+/**
+ * What an unfinished choice needs: the picks there is still room for (every stored one takes a place, valid or not), and a fix
+ * when something stored is wrong.
+ */
+function choiceLeft(c: BuilderChoice, checked: CheckedChoice | undefined, names: (n: number) => { label: string; short?: string }, fix: string): Todo[] {
+  const target = `${c.kind === "tool" ? "tool" : "pick"}:${c.id}`;
+  const n = Math.max(0, c.count - (checked?.picks.length ?? 0));
+  return [
+    ...(n > 0 ? [{ target, ...names(n), count: n }] : []),
+    ...(n === 0 || (checked?.problems.length ?? 0) > 0 ? [{ target, label: fix, fix: true }] : []),
+  ];
+}
 
 /** The unfinished tool choices of one step. */
 export function toolsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>, step: BuilderChoice["step"]): Todo[] {
   return choices
     .filter((c) => c.kind === "tool" && c.step === step && checked[c.id]?.complete !== true)
-    .map((c) => {
-      const target = `tool:${c.id}`;
-      const n = toMake(c, checked[c.id]);
-      if (n === 0) return { target, label: "a tool pick", fix: true };
-      const phrase = c.categories ? toolChoicePhrase(n, c.categories) : null;
-      const label = phrase === null ? many(n, "tool") : n === 1 ? phrase.replace(/^1 (?=type of|[^aeiou])/i, "a ").replace(/^1 /, "an ") : phrase;
-      return { target, label, count: n };
-    });
+    .flatMap((c) =>
+      choiceLeft(
+        c,
+        checked[c.id],
+        (n) => {
+          if (!c.categories) return { label: many(n, "tool") };
+          const phrase = toolChoicePhrase(n, c.categories);
+          const label = n === 1 ? phrase.replace(/^1 (?=type of|[^aeiou])/i, "a ").replace(/^1 /, "an ") : phrase;
+          const instrument = c.categories.includes("musicalInstrument") && c.categories.length > 1;
+          return { label, short: instrument ? (n === 1 ? "a tool or instrument" : `${n} tools or instruments`) : many(n, "tool") };
+        },
+        "a tool pick",
+      ),
+    );
 }
 
 /** The unfinished skill, expertise and language choices, counting the picks still to make. */
 export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>): Todo[] {
   return choices
     .filter((c) => c.step === "skills" && checked[c.id]?.complete !== true)
-    .map((c) => {
-      const target = `pick:${c.id}`;
+    .flatMap((c) => {
       const noun = c.kind === "language" ? "language" : c.kind === "expertise" ? "expertise pick" : "skill";
-      const n = toMake(c, checked[c.id]);
-      return n === 0 ? { target, label: many(1, c.kind === "skill" ? "skill pick" : c.kind === "language" ? "language pick" : noun), fix: true } : { target, label: many(n, noun), count: n };
+      return choiceLeft(c, checked[c.id], (n) => ({ label: many(n, noun) }), many(1, c.kind === "expertise" ? noun : `${noun} pick`));
     });
 }
 
@@ -232,14 +269,20 @@ export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData,
   const titles = groupTitles(equipment.groups, data);
   return equipment.groups
     .filter((c) => !c.complete)
-    .map((c) => {
-      const title = titles.get(c.group.id)!;
-      const owner = `${c.group.ownerName}: `;
-      const name = (title.startsWith(owner) ? title.slice(owner.length) : title).replace(/^pick /, "");
+    .flatMap((c): Todo[] => {
       const target = `group:${c.group.id}`;
-      return c.problems.length > 0 ? { target, label: name, fix: true } : { target, label: name, count: c.option === null ? 1 : Math.max(c.missing, 1) };
+      const owner = `${c.group.ownerName}: `;
+      const title = titles.get(c.group.id)!;
+      // With several options and none in force, the pick to make is the option itself (a stale saved one included).
+      if (c.option === null && c.group.options.length > 1) return [{ target, label: title.startsWith(owner) ? title.slice(owner.length) : title, count: 1 }];
+      const left = slotsLeft(c, data);
+      return [
+        ...(left.count > 0 ? [{ target, label: left.label, count: left.count }] : []),
+        ...(c.option !== null && c.problems.length > 0 ? [{ target, label: optionText(c, data), fix: true }] : []),
+      ];
     });
 }
+
 
 /** The first step that is not done and is not the one currently open (null when there is none). */
 export function nextStep(done: Record<StepId, boolean>, open: StepId | null): StepId | null {
