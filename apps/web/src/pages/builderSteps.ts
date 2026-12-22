@@ -1,5 +1,6 @@
-import { pointBuyLeft, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
+import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
 
 /** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
 export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
@@ -36,6 +37,33 @@ export interface StepInputs {
   skills: { picked: number; total: number; complete: boolean };
   /** How many of the starting-equipment choice groups are complete, and whether every one is (the groups come from the class and the background). */
   equipment: { picked: number; total: number; complete: boolean };
+  /** The unfinished tool, skill and equipment choices by name. A step its flag calls unfinished still lists something without them. */
+  left?: Partial<Record<"class" | "race" | "background" | "skills" | "equipment", readonly Todo[]>>;
+}
+
+/** One thing still to choose in a step. */
+export interface Todo {
+  /** The `data-todo` of the element in the step's panel that holds it. */
+  target: string;
+  /** Its name in a list: "a subclass", "2 skills". */
+  label: string;
+  /** A shorter name, for where the full one does not fit the bar. */
+  short?: string;
+  /** How many picks it still takes (1 when not given). */
+  count?: number;
+  /** Something stored to put right, not a pick still to make. */
+  fix?: boolean;
+  /** Items of one kind are added up in the message, named by `plural`. */
+  kind?: string;
+  plural?: (n: number) => string;
+  /** Its name says nothing useful beside the others, so only the count is given. */
+  unnamed?: boolean;
+  /** Something did not load: there is nothing to pick until the page is reloaded. */
+  reload?: boolean;
+  /** What to say when it is the only one, in place of "1 more to choose: …". */
+  say?: string;
+  /** The step that has to be dealt with before this one can be. */
+  blockedBy?: StepId;
 }
 
 export type ToolsDone = Record<"class" | "race" | "background", boolean>;
@@ -65,16 +93,236 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, a Fighting Style when it offers one, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. Equipment: class and background are picked and every starting-equipment group has a valid option with all its picks made. */
-export function stepsDone(i: StepInputs): Record<StepId, boolean> {
-  return {
-    class: i.className !== null && !i.subclassPending && !i.stylePending && i.toolsDone.class,
-    race: i.raceName !== null && !i.subracePending && i.toolsDone.race,
-    abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
-    background: i.backgroundName !== null && i.toolsDone.background,
-    skills: i.className !== null && i.raceName !== null && i.backgroundName !== null && !i.subclassPending && !i.subracePending && i.skills.complete,
-    equipment: i.className !== null && i.backgroundName !== null && i.equipment.complete,
+const blocked = (step: StepId, what: string): Todo[] => [{ target: "", label: what, say: `Choose your ${what} first`, blockedBy: step }];
+
+/** The first free-choice race bonus still short of picks. */
+function bonusTarget(increases: SpeciesIncreases, picks: ChoicePicks): string {
+  const valid = validateChoicePicks(increases.choices, picks);
+  return `bonus:${increases.choices.findIndex((c, n) => (valid[n]?.length ?? 0) < c.count)}`;
+}
+
+/**
+ * What a step still needs, in the order its panel shows it; a step is done exactly when this is empty. Class: a pick, a subclass when
+ * the class chooses one at level 1, a Fighting Style when it offers one, and its tool picks. Race: a pick, a subrace (or "just the
+ * race") when it has subraces, and its tool picks. Background: a pick and its tool picks. Skills and languages: class, race and
+ * background picked, with any subclass or subrace they need (so every pick that applies is known), and every one of its picks
+ * complete. Equipment: class and background picked, and every starting-equipment group (or the gold shop) in order.
+ */
+export function outstanding(id: StepId, i: StepInputs): Todo[] {
+  const listed = (key: keyof NonNullable<StepInputs["left"]>, complete: boolean, fallback: Todo): Todo[] => {
+    if (complete) return [];
+    const list = i.left?.[key];
+    return list && list.length > 0 ? [...list] : [fallback];
   };
+  const tools = (step: "class" | "race" | "background") => listed(step, i.toolsDone[step], { target: "cards", label: "a tool" });
+  switch (id) {
+    case "class":
+      if (i.className === null) return [{ target: "cards", label: "a class", say: "Choose a class" }];
+      return [
+        ...(i.subclassPending ? [{ target: "subclass", label: "a subclass", say: "Choose a subclass" }] : []),
+        ...(i.stylePending ? [{ target: "style", label: "a Fighting Style" }] : []),
+        ...tools("class"),
+      ];
+    case "race":
+      if (i.raceName === null) return [{ target: "cards", label: "a race", say: "Choose a race" }];
+      return [...(i.subracePending ? [{ target: "subrace", label: "a subrace", say: "Choose a subrace" }] : []), ...tools("race")];
+    case "abilities": {
+      const out: Todo[] = [];
+      if (!methodComplete(i.abilities)) {
+        const pointBuy = i.abilities.method === "pointBuy";
+        const n = methodRemaining(i.abilities);
+        const say =
+          pointBuy && pointBuyLeft(i.abilities.pointBuy) === null
+            ? "Fix your point buy scores"
+            : pointBuy
+              ? `${n} point${n === 1 ? "" : "s"} left to spend`
+              : `${n} score${n === 1 ? "" : "s"} still to set`;
+        out.push({ target: "scores", label: say, say, short: say.replace(/ (to spend|still to set)$/, "").replace("Fix your point buy scores", "Fix point buy") });
+      }
+      if (i.increases && !choicesComplete(i.increases, i.picks)) {
+        out.push({ target: bonusTarget(i.increases, i.picks), label: "your race's ability bonus", say: "Pick your race's ability bonus", short: "race bonus" });
+      }
+      return out;
+    }
+    case "background":
+      if (i.backgroundName === null) return [{ target: "cards", label: "a background", say: "Choose a background" }];
+      return tools("background");
+    case "skills":
+      if (i.className === null) return blocked("class", "class");
+      if (i.subclassPending) return blocked("class", "subclass");
+      if (i.raceName === null) return blocked("race", "race");
+      if (i.subracePending) return blocked("race", "subrace");
+      if (i.backgroundName === null) return blocked("background", "background");
+      return listed("skills", i.skills.complete, { target: "", label: "a skill or language" });
+    case "equipment":
+      if (i.className === null) return blocked("class", "class");
+      if (i.backgroundName === null) return blocked("background", "background");
+      return listed("equipment", i.equipment.complete, { target: "", label: "equipment" });
+  }
+}
+
+export function stepsDone(i: StepInputs): Record<StepId, boolean> {
+  return Object.fromEntries(STEPS.map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
+}
+
+/** Keeps the bar's message short, about two lines on a phone: names are dropped to stay within it (nothing is truncated). */
+export const MESSAGE_FITS = 46;
+
+const picksOf = (items: readonly Todo[]) => items.reduce((n, t) => n + (t.count ?? 1), 0);
+
+const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
+
+/** Adds up the items of one kind: "a skill" twice is "2 skills". */
+function addUp(items: readonly Todo[]): Todo[] {
+  const out: Todo[] = [];
+  for (const t of items) {
+    const n = out.findIndex((x) => t.plural !== undefined && x.kind === t.kind && x.fix === t.fix);
+    if (n < 0) out.push(t);
+    else {
+      const count = (out[n]!.count ?? 1) + (t.count ?? 1);
+      out[n] = { ...out[n]!, count, label: t.plural!(count), short: undefined };
+    }
+  }
+  return out;
+}
+
+/** "<lead>: a, b and 3 more<tail>" with as many names (two at most, full before short) as fit, or null when none does or two read alike. */
+function withNames(lead: string, items: readonly Todo[], tail: string): string | null {
+  if (items.some((t) => t.unnamed) || new Set(items.map((t) => t.label)).size < items.length) return null;
+  for (const take of [2, 1]) {
+    for (const short of [false, true]) {
+      const named = items.slice(0, take);
+      const rest = picksOf(items) - picksOf(named);
+      const text = `${lead}: ${named.map((t) => (short ? (t.short ?? t.label) : t.label)).join(", ")}${rest > 0 ? ` and ${rest} more` : ""}${tail}`;
+      if (text.length <= MESSAGE_FITS) return text;
+    }
+  }
+  return null;
+}
+
+/** The words for the only thing left. */
+function oneMessage(t: Todo): string {
+  const n = t.count ?? 1;
+  if (t.unnamed) return `${n} more ${n === 1 ? "thing" : "things"} to choose`;
+  // "Choose 2 skills" where the name already says the number; never "1 more to choose: 2 …".
+  const numbered = /^\d/.test(t.label) && (n === 1 || t.label.startsWith(`${n} `));
+  const full = t.say ?? (t.fix ? `Fix ${t.label}` : numbered ? `Choose ${t.label}` : `${n} more to choose: ${t.label}`);
+  if (full.length <= MESSAGE_FITS) return full;
+  if (t.fix) return "1 thing to fix";
+  const short = t.short && (n === 1 ? `Choose one more: ${t.short}` : `${n} more to choose: ${t.short}`);
+  return short && short.length <= MESSAGE_FITS ? short : `${n} more ${n === 1 ? "thing" : "things"} to choose`;
+}
+
+/**
+ * The words for what is left. They are never cut off: names are dropped until the message fits. The leading number counts picks,
+ * never fixes. When something did not load, that is all the bar says.
+ */
+export function todoMessage(all: readonly Todo[]): string {
+  const failed = all.find((t) => t.reload);
+  if (failed) return failed.say ?? failed.label;
+  const items = addUp(all);
+  const [first] = items;
+  if (!first) return "";
+  if (items.length === 1) return oneMessage(first);
+  // Ability scores: each item is a sentence of its own.
+  if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) {
+    const joined = [items.map((t) => t.say ?? t.label), items.map((t) => t.short ?? t.label)].map((x) => x.join(" · "));
+    return joined.find((x) => x.length <= MESSAGE_FITS) ?? `${things(items.length)} to choose`;
+  }
+  const picks = items.filter((t) => !t.fix);
+  const fixes = items.filter((t) => t.fix);
+  if (picks.length === 0) return withNames(`${fixes.length} to fix`, fixes.map((t) => ({ ...t, count: 1 })), "") ?? `${things(fixes.length)} to fix`;
+  const n = picksOf(picks);
+  const tail = fixes.length > 0 ? ` · ${fixes.length} to fix` : "";
+  return withNames(`${n} more to choose`, picks, tail) ?? `${n} more ${n === 1 ? "thing" : "things"} to choose${tail}`;
+}
+
+const many = (n: number, one: string) => (n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${one}s`);
+
+/**
+ * What an unfinished choice needs: the picks there is still room for (every stored one takes a place, valid or not), and a fix
+ * when something stored is wrong.
+ */
+function choiceLeft(c: BuilderChoice, checked: CheckedChoice | undefined, names: (n: number) => { label: string; short?: string; kind: string; plural: (n: number) => string }, fix: string): Todo[] {
+  const target = `${c.kind === "tool" ? "tool" : "pick"}:${c.id}`;
+  const n = Math.max(0, c.count - (checked?.picks.length ?? 0));
+  return [
+    ...(n > 0 ? [{ target, ...names(n), count: n }] : []),
+    ...(n === 0 || (checked?.problems.length ?? 0) > 0 ? [{ target, label: fix, fix: true }] : []),
+  ];
+}
+
+/** The unfinished tool choices of one step. */
+export function toolsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>, step: BuilderChoice["step"]): Todo[] {
+  return choices
+    .filter((c) => c.kind === "tool" && c.step === step && checked[c.id]?.complete !== true)
+    .flatMap((c) =>
+      choiceLeft(
+        c,
+        checked[c.id],
+        (n) => {
+          const name = (k: number) => {
+            if (!c.categories) return many(k, "tool");
+            const phrase = toolChoicePhrase(k, c.categories);
+            return k === 1 ? phrase.replace(/^1 (?=type of|[^aeiou])/i, "a ").replace(/^1 /, "an ") : phrase;
+          };
+          const both = c.categories !== undefined && c.categories.length > 1 && c.categories.includes("musicalInstrument");
+          const short = both ? (n === 1 ? "a tool or instrument" : `${n} tools or instruments`) : c.categories && many(n, "tool");
+          return { label: name(n), ...(short ? { short } : {}), kind: `tool:${c.categories?.join("+") ?? ""}`, plural: name };
+        },
+        "a tool pick",
+      ),
+    );
+}
+
+/** The unfinished skill, expertise and language choices, counting the picks still to make. */
+export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>): Todo[] {
+  return choices
+    .filter((c) => c.step === "skills" && checked[c.id]?.complete !== true)
+    .flatMap((c) => {
+      const noun = c.kind === "language" ? "language" : c.kind === "expertise" ? "expertise pick" : "skill";
+      const name = (n: number) => many(n, noun);
+      return choiceLeft(c, checked[c.id], (n) => ({ label: name(n), kind: noun, plural: name }), many(1, c.kind === "expertise" ? noun : `${noun} pick`));
+    });
+}
+
+/** The unfinished equipment groups, or in gold mode what is wrong with the gold and the basket. */
+export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData, roll: GoldRoll | null, itemsFailed = false): Todo[] {
+  if (equipment.complete) return [];
+  if (equipment.mode === "gold") {
+    if (itemsFailed) {
+      const say = "Reload: the item list did not load";
+      return [{ target: "gold", label: say, say, reload: true }];
+    }
+    const gold = (say: string, fix = true): Todo[] => [{ target: "gold", label: say, say, fix }];
+    if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold", false);
+    if (equipment.shop?.over) return gold("Over your gold: take something out");
+    if (equipment.shop && equipment.shop.gone.length > 0) return gold("Take out what is no longer sold");
+    // Nothing can be bought or checked until the list is there.
+    if (!equipment.shop) return gold("No item list yet", false);
+    return gold("Check what you are buying");
+  }
+  const titles = groupTitles(equipment.groups, data);
+  return equipment.groups
+    .filter((c) => !c.complete)
+    .flatMap((c): Todo[] => {
+      const target = `group:${c.group.id}`;
+      // With no option in force, the pick to make is the option itself (a stale saved one included).
+      if (c.option === null) {
+        const title = titles.get(c.group.id)!;
+        const owner = `${c.group.ownerName}: `;
+        return [{ target, label: title.startsWith(owner) ? title.slice(owner.length) : title, count: 1 }];
+      }
+      const out: Todo[] = [];
+      // An option that may not be used can only be swapped: nothing picked inside it would help.
+      if (!c.problems.some((p) => p.reason === "notAllowed")) {
+        const { failed, ...left } = slotsLeft(c, data);
+        if (left.count > 0) out.push({ target, ...left });
+        if (failed) out.push({ target, label: "a list that did not load", say: "Reload: a list did not load", reload: true });
+      }
+      if (c.problems.length > 0) out.push({ target, label: optionText(c, data), fix: true });
+      return out;
+    });
 }
 
 /** The first step that is not done and is not the one currently open (null when there is none). */

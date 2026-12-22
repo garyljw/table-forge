@@ -73,7 +73,11 @@ function AbilityNotes({ display, race, increases, subracePending, picks, onOpenS
       )}
       {skills && (skills.items?.length ?? 0) > 0 && <PendingChoices entry={skills} label="skills to choose" onOpenStep={onOpenStep} />}
       {!race && <p className="b-quiet">Pick a race to add its bonuses.</p>}
-      {subracePending && <p className="b-quiet">Subrace bonuses not included yet.</p>}
+      {subracePending && race && (
+        <button type="button" className="todo" onClick={() => onOpenStep?.("race")}>
+          Choose a subrace, or just {race.summary.name}
+        </button>
+      )}
       {race && !increases && <p className="b-quiet">Race bonuses are not recorded yet for this race.</p>}
       <DotLegend display={display} />
     </div>

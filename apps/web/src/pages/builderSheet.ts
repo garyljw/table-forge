@@ -51,7 +51,7 @@ import {
   SKILL_ABILITY,
   skillName,
   skillTotals,
-  speciesAbilityIncreases,
+  speciesIncreasesByOwner,
   speciesTraits,
   weaponTraining,
   type BuilderChoice,
@@ -85,7 +85,7 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
-import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
+import { choiceTitles, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
@@ -265,7 +265,7 @@ export function abilityEntries(i: {
   picks: ChoicePicks;
 }): SheetEntry[] {
   const totals = abilityTotals(baseScores(i.abilities), i.increases, i.picks);
-  const own = [i.race, i.subrace].flatMap((r) => (r && r.facts ? [{ name: r.summary.name, inc: speciesAbilityIncreases(r.facts) }] : []));
+  const own = speciesIncreasesByOwner(i.race && { name: i.race.summary.name, facts: i.race.facts }, i.subrace && { name: i.subrace.summary.name, facts: i.subrace.facts });
   const fixed = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount })));
   const choiceOwners = own.flatMap((o) => o.inc.choices.map(() => o.name));
   const chosen = i.increases ? choiceBonuses(i.increases.choices, i.picks) : [];
@@ -792,10 +792,10 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
   }
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
-  const input = pickInput(s, mods);
+  const titles = choiceTitles(pickInput(s, mods));
   const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
   const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
-    const items = list.map((c) => choiceTitle(input, c));
+    const items = list.map((c) => titles.get(c.id)!);
     return {
       key,
       label,

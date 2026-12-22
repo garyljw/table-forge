@@ -1,6 +1,6 @@
 import type { AbilityKey, ClassFact, SpeciesFact } from "@table-forge/shared";
 import { describe, expect, it } from "vitest";
-import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, validateChoicePicks, choiceBonuses, parseChoicePicks, encodeChoicePicks, type IncreaseChoice, subclassChoiceLevel, taglineOf, classRuleFacts, speciesRuleFacts } from "./index.js";
+import { analyseClassAbilities, analyseHowClassFights, SPELLCASTING_FORMULA, SPELLCASTING_FORMULAS, describeClassFact, describeSpeciesFact, rankClassesForRace, rankRacesForClass, raceFitForClass, speciesAbilityIncreases, speciesIncreasesByOwner, validateChoicePicks, choiceBonuses, parseChoicePicks, encodeChoicePicks, type IncreaseChoice, subclassChoiceLevel, taglineOf, classRuleFacts, speciesRuleFacts } from "./index.js";
 
 const src = (name = "Thing") => ({ featureId: null, name });
 type Distribute<T> = T extends unknown ? Omit<T, "level" | "source"> & { level?: number } : never;
@@ -285,7 +285,21 @@ describe("species", () => {
     expect(r.choices).toHaveLength(1);
     expect(speciesAbilityIncreases(undefined)).toEqual({ fixed: [], choices: [] });
   });
+  it("lets a subrace replace the parent's increases, fixed and chosen", () => {
+    const replaces: SpeciesFact = { kind: "replacesParentAbilityIncreases", source: src() };
+    const parent = [inc("constitution", 2), choice];
+    const own = [inc("wisdom", 1, "Sub"), { ...choice, count: 1 }, replaces];
+    const r = speciesAbilityIncreases(parent, own);
+    expect(r.fixed.map((f) => [f.ability, f.amount])).toEqual([["wisdom", 1]]);
+    expect(r.choices.map((c) => c.count)).toEqual([1]);
+    expect(speciesIncreasesByOwner({ name: "Zorpfolk", facts: parent }, { name: "Zorpkin", facts: own })).toEqual([{ name: "Zorpkin", inc: r }]);
+    // Without the fact the two add up, in the same order.
+    const both = speciesIncreasesByOwner({ name: "Zorpfolk", facts: parent }, { name: "Zorpkin", facts: own.slice(0, 2) });
+    expect(both.map((o) => o.name)).toEqual(["Zorpfolk", "Zorpkin"]);
+    expect(both.flatMap((o) => o.inc.choices)).toEqual(speciesAbilityIncreases(parent, own.slice(0, 2)).choices);
+  });
   it("describes facts", () => {
+    expect(describeSpeciesFact({ kind: "replacesParentAbilityIncreases", source: src() })).toBe("These increases replace the main race's ability score increases.");
     expect(describeSpeciesFact(inc("strength", 2))).toBe("+2 Strength");
     expect(describeSpeciesFact(choice)).toBe("+1 to 2 different abilities of your choice (not Charisma)");
     expect(describeClassFact(cf({ kind: "subclassChoice", level: 3 }))).toBe("Subclass chosen at level 3");

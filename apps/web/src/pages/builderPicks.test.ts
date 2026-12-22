@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderChoice, CheckedChoice, Modifiers } from "@table-forge/core";
-import { pickOptions, type PickInput } from "./builderPicks.js";
+import { choiceTitles, pickOptions, type PickInput } from "./builderPicks.js";
 
 const mods: Modifiers = { strength: 3, dexterity: 3, constitution: 0, intelligence: 0, wisdom: 1, charisma: 0 };
 
@@ -70,5 +70,24 @@ describe("pickOptions ordering", () => {
   it("keeps languages in their list order", () => {
     const c = choice({ id: "l", kind: "language", options: ["Elvish", "Common", "Dwarvish"] });
     expect(values(input([c]), c)).toEqual(["Elvish", "Common", "Dwarvish"]);
+  });
+});
+
+describe("choiceTitles", () => {
+  it("tells apart choices that would read the same", () => {
+    const list = [
+      choice({ id: "a", options: [], sourceName: "Zorp Lore" }),
+      choice({ id: "b", options: [], sourceName: "Zorp Tricks" }),
+      choice({ id: "c", options: [], ownerName: "Zorper" }),
+      choice({ id: "d", options: [], kind: "language", count: 1, sourceName: "Zorp Tongues" }),
+      choice({ id: "e", options: [], kind: "language", count: 1, sourceName: "Zorp Tongues" }),
+    ];
+    expect([...choiceTitles(input(list)).values()]).toEqual([
+      "Fighter: choose 2 skills (Zorp Lore)",
+      "Fighter: choose 2 skills (Zorp Tricks)",
+      "Zorper: choose 2 skills",
+      "Fighter: choose 1 language (Zorp Tongues) (1 of 2)",
+      "Fighter: choose 1 language (Zorp Tongues) (2 of 2)",
+    ]);
   });
 });

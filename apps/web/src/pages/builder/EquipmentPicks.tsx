@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { describeEntry, itemDetailLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, type RollTableData, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
 import type { BackgroundEquipmentEntry } from "@table-forge/shared";
-import { groupTitle, problemTexts } from "../builderEquipment.js";
+import { groupTitles, problemTexts } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { rollDie } from "./AbilityInputs.js";
@@ -44,10 +44,11 @@ export function EquipmentPicks({
   onChange: (groupId: string, pick: EquipmentPick) => void;
   onPreview?: (groupId: string, pick: EquipmentPick | null) => void;
 }) {
+  const titles = groupTitles(equipment.groups, data);
   return (
     <>
       {equipment.groups.map((c) => (
-        <Group key={c.group.id} c={c} data={data} onChange={(p) => onChange(c.group.id, p)} onPreview={onPreview ? (p) => onPreview(c.group.id, p) : undefined} />
+        <Group key={c.group.id} title={titles.get(c.group.id)!} c={c} data={data} onChange={(p) => onChange(c.group.id, p)} onPreview={onPreview ? (p) => onPreview(c.group.id, p) : undefined} />
       ))}
       {equipment.gold.length > 0 && (
         <p className="eq-gold">
@@ -58,7 +59,7 @@ export function EquipmentPicks({
   );
 }
 
-function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: EquipmentData; onChange: (p: EquipmentPick) => void; onPreview?: (p: EquipmentPick | null) => void }) {
+function Group({ title, c, data, onChange, onPreview }: { title: string; c: CheckedGroup; data: EquipmentData; onChange: (p: EquipmentPick) => void; onPreview?: (p: EquipmentPick | null) => void }) {
   const headId = useId();
   const { group } = c;
   const single = group.options.length === 1;
@@ -82,10 +83,10 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
       </div>
     ) : null;
   return (
-    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[group.role]]}`} role="group" aria-labelledby={headId}>
+    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[group.role]]}`} role="group" aria-labelledby={headId} data-todo={`group:${group.id}`} tabIndex={-1}>
       <div className="pick-head">
         <h3 id={headId} className="b-step-title">
-          <span className="tag pick-tag">{groupTitle(c)}</span>
+          <span className="tag pick-tag">{title}</span>
         </h3>
         <span className="pick-count">{c.complete ? "Chosen ✓" : single ? "Needs your picks" : "Not chosen yet"}</span>
       </div>

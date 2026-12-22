@@ -87,7 +87,7 @@ export function GoldShop({
 }) {
   const checked = checkGoldRoll(wealth, roll);
   return (
-    <div className="skill-pick st-equipment gold-shop">
+    <div className="skill-pick st-equipment gold-shop" role="group" aria-label="Starting gold and shop" data-todo="gold" tabIndex={-1}>
       <GoldRollPanel wealth={wealth} roll={roll} gp={checked.ok ? checked.gp : null} onRoll={onRoll} />
       {equipment.problems.length > 0 && checked.ok && equipment.shop !== null && (
         <ul className="tool-problems" role="alert">

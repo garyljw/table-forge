@@ -174,6 +174,8 @@ const slotBtn = (panel: ReturnType<typeof within>, label: string, name: string) 
 const chooseIn = (panel: ReturnType<typeof within>, label: string, name: string) => fireEvent.click(slotBtn(panel, label, name));
 const offLocked = (panel: ReturnType<typeof within>) => slotBtns(panel, "Off hand").every((b) => b.getAttribute("aria-disabled") === "true");
 const radio = (name: string) => screen.getByRole("radio", { name });
+/** Unfolds a card group that shows only its pick. */
+const change = async (what: string) => fireEvent.click(await screen.findByRole("button", { name: `Change ${what}` }));
 const cards = (group: string) => within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio").map((r) => r.closest(".b-card-item")!.textContent ?? "");
 /** The whole builder: the sheet and the coach beside it. */
 const sheet = () => within(document.querySelector(".cb") as HTMLElement);
@@ -414,6 +416,7 @@ describe("character builder", () => {
     await screen.findByLabelText("Character name");
     expect(draftUrl()).toContain("subclass=zz_flameheart");
     await openPick("Class");
+    await change("class");
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     await waitFor(() => expect(draftUrl()).not.toContain("subclass="));
     expect(draftUrl()).toContain("class=zz_mystic");
@@ -498,18 +501,20 @@ describe("ability scores on the sheet", () => {
     expect(box("STR").querySelector(".ab-note")).toBeNull();
   });
 
-  it("says subrace bonuses are not included until a subrace or 'none' is chosen", async () => {
+  it("asks for a subrace, or just the race, until one is chosen", async () => {
+    const ask = () => sheet().queryByRole("button", { name: "Choose a subrace, or just Rockfolk" });
     renderAt("/builder?race=zz_rockfolk");
     await openAbilities();
-    expect(sheet().getByText("Subrace bonuses not included yet.")).toBeTruthy();
+    fireEvent.click(ask()!);
+    expect(screen.getByRole("region", { name: "Choose a race" })).toBeTruthy();
     cleanup();
     renderAt("/builder?race=zz_rockfolk&subrace=none");
     await openAbilities();
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(ask()).toBeNull();
     cleanup();
     renderAt("/builder?race=zz_skyfolk");
     await openAbilities();
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(sheet().queryByRole("button", { name: /^Choose a subrace/ })).toBeNull();
   });
 
   it("adds race and subrace increases together", async () => {
@@ -520,7 +525,20 @@ describe("ability scores on the sheet", () => {
     expect(mod("STR")).toBe("\u22121");
     expect(tagsOf("STR")).toEqual(["Base 8", "+1 Hillfolk"]);
     expect(tagsOf("CON")).toEqual(["Base 8", "+2 Rockfolk"]);
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(sheet().queryByRole("button", { name: /^Choose a subrace/ })).toBeNull();
+  });
+
+  it("counts only the subrace's increases when they replace the race's", async () => {
+    const facts = [{ kind: "abilityScoreIncrease", ability: "strength", amount: 1, source: src("Own Increase") }, { kind: "replacesParentAbilityIncreases", source: src("Own Increase") }];
+    const species = [...OPTIONS.species, { summary: sp("zz_apartfolk", "Apartfolk", "zz_rockfolk"), facts }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, species }))));
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_apartfolk");
+    await openAbilities();
+    expect(score("CON")).toBe("8");
+    expect(score("STR")).toBe("9");
+    expect(tagsOf("STR")).toEqual(["Base 8", "+1 Apartfolk"]);
+    expect(tagsOf("CON")).toEqual(["Base 8"]);
+    expect(partsOf("strength")).toEqual(["8 point buy", "+1 Apartfolk"]);
   });
 
   describe("free-choice increases", () => {
@@ -702,7 +720,7 @@ describe("main nav", () => {
       await openPick("Class");
       await screen.findByRole("radio", { name: "Flameheart" });
       expect(screen.getByText("A zz skin of embers.")).toBeTruthy();
-      await screen.findByRole("radio", { name: "Brawler" });
+      await change("class");
       expect(cards("Class: recommended").concat(cards("Class: other options")).find((t) => t.includes("Brawler"))).toContain("A zz bruiser who hits first.");
       expect(cards("Class: recommended").concat(cards("Class: other options")).find((t) => t.includes("Mystic"))).not.toContain("zz");
       expect(document.querySelectorAll(".b-card-item .b-tagline").length).toBeGreaterThan(0);
@@ -711,6 +729,7 @@ describe("main nav", () => {
       renderAt("/builder?name=Ada&class=zz_brawler&race=zz_rockfolk");
       await openPick("Race");
       await screen.findByRole("radio", { name: "Hillfolk" });
+      await change("race");
       expect(cards("Subrace: recommended").concat(cards("Subrace: other options")).find((t) => t.includes("Hillfolk"))).toContain("A zz hill dweller.");
       expect(cards("Subrace: recommended").concat(cards("Subrace: other options")).find((t) => t.includes("Just Rockfolk"))).toContain("A zz hardy mountain people.");
       await screen.findByRole("radio", { name: "Skyfolk" });
@@ -1348,6 +1367,25 @@ describe("background", () => {
   });
 });
 
+describe("the foot of each step on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+  });
+
+  it("offers a way on from each unfinished step, and back to the sheet from the last", async () => {
+    renderAt("/builder");
+    await screen.findByText(/Step \d of 6/);
+    for (const [from, to] of [[1, "Race"], [2, "Ability scores"], [3, "Background"], [4, "Skills and languages"], [5, "Equipment"]] as const) {
+      expect(screen.getByText(new RegExp(`^Step ${from} of 6`))).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: `Skip to ${to} \u2192` }));
+    }
+    expect(screen.getByText("Step 6 of 6: Equipment")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^(Next:|Skip to) / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the sheet" }));
+    expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
+  });
+});
+
 describe("the coach's step row on a wide screen", () => {
   const wrap = (label: string) => stepBtn(label).parentElement!;
   const summary = (label: string) => stepBtn(label).querySelector(".step-sum")!.textContent!;
@@ -1421,27 +1459,39 @@ describe("the coach's step row on a wide screen", () => {
     expect(summary("Ability scores")).toBe("Scores set");
   });
 
+  it("has no Next button on the last step once everything else is done", async () => {
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Equipment"));
+    expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+    expect(screen.getByText("Everything is chosen", { selector: ".nextbar-note" })).toBeTruthy();
+  });
+
   it("opens the first unfinished step on load", async () => {
     renderAt("/builder?class=zz_mystic");
     await screen.findByLabelText("Character name");
     expect(isOpen("Race")).toBe(true);
   });
 
-  it("the Next button at the foot of a panel opens the following step, and the last step has none", async () => {
+  it("the button at the foot of the coach opens the following step, and the last one leads back", async () => {
     renderAt("/builder");
-    fireEvent.click(await screen.findByRole("button", { name: "Next: Race \u2192" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Race \u2192" }));
     expect(isOpen("Race")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Next: Ability scores \u2192" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip to Ability scores \u2192" }));
     // The ability controls show only while the step is open, inside the step's panel.
     const area = within(sheet().getByRole("region", { name: "Ability scores" }));
     expect(area.getByRole("button", { name: "Point buy" })).toBeTruthy();
     expect(area.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
     expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBe(sheet().getByRole("region", { name: "Ability scores" }).id);
-    fireEvent.click(area.getByRole("button", { name: "Next: Background \u2192" }));
-    // Background's Next leads to Skills and languages, which is the last step and has none.
-    fireEvent.click(screen.getByRole("button", { name: "Next: Skills and languages \u2192" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip to Background \u2192" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip to Skills and languages \u2192" }));
     expect(isOpen("Skills and languages")).toBe(true);
-    expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skip to Equipment \u2192" }));
+    expect(isOpen("Equipment")).toBe(true);
+    // The last step leads back to the first thing still unfinished.
+    fireEvent.click(screen.getByRole("button", { name: "Choose your class first \u2192" }));
+    expect(isOpen("Class")).toBe(true);
     expect(sheet().queryByRole("button", { name: "Increase Strength" })).toBeNull();
     expect(sheet().queryByRole("button", { name: "Point buy" })).toBeNull();
   });
@@ -1873,6 +1923,20 @@ describe("re-choosing what is already picked", () => {
   });
 });
 
+describe("phone: re-choosing the picked subrace", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+  });
+  it("keeps the ability picks", async () => {
+    renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk&abc=strength");
+    await screen.findByText(/Step \d of 6/);
+    fireEvent.click(stepBtn("Race"));
+    fireEvent.click(await screen.findByRole("radio", { name: "Hillfolk" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose Hillfolk" }));
+    expect(draftUrl()).toContain("abc=strength");
+  });
+});
+
 describe("phone: re-choosing the picked class", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -2110,6 +2174,7 @@ describe("tool picks inside their step", () => {
     await screen.findByLabelText("Character name");
     expect(stored().pk).toContain("Dice");
     await openPick("Background");
+    await change("background");
     fireEvent.click(await screen.findByRole("radio", { name: "Hermit" }));
     await waitFor(() => expect(stored().pk).toBeUndefined());
   });
@@ -2332,6 +2397,7 @@ describe("skills and languages step", () => {
     renderAt(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_wayfarer&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
     await screen.findByLabelText("Character name");
     await openPick("Background");
+    await change("background").catch(() => {});
     fireEvent.click(await screen.findByRole("radio", { name: "Drillhand" }));
     const panel = within(await openSkills());
     const group = panel.getByRole("group", { name: "Brawler: choose 2 skills" });
@@ -2405,13 +2471,13 @@ describe("skills and languages step", () => {
         vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
       );
     });
-    it("ends with a Done button that closes the panel and shows the sheet", async () => {
+    it("offers the way on to Equipment", async () => {
       renderAt(BASE);
       await screen.findByText(/Step \d of 6/);
       fireEvent.click(stepBtn("Skills and languages"));
-      fireEvent.click(await screen.findByRole("button", { name: "Done \u2014 back to the sheet" }));
-      expect(screen.queryByRole("region", { name: "Choose skills and languages" })).toBeNull();
-      expect(screen.getByLabelText("Character name")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Done \u2014 back to the sheet" })).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "Skip to Equipment \u2192" }));
+      expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
     });
     it("is the fifth step of the bar, and a pick commits straight away without the tray", async () => {
       renderAt(BASE);
@@ -2993,7 +3059,7 @@ describe("equipment step", () => {
     expect(stepBtn("Equipment").querySelector(".step-num")!.textContent).toBe("6");
     expect(stepBtn("Equipment").parentElement!.classList.contains("st-equipment")).toBe(true);
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
-    expect(panel.getAllByRole("group").map((g) => g.querySelector("h3")!.textContent)).toEqual(["Zorp-knight: choose one", "Zorp-knight: choose one", "Zorp-knight: choose one", "Zorp-knight: make your picks", "Zorp-gambler: make your picks"]);
+    expect(panel.getAllByRole("group").map((g) => g.querySelector("h3")!.textContent)).toEqual(["Zorp-knight: Zorp axe or a simple weapon", "Zorp-knight: Zorp plate or Zorp cloak", "Zorp-knight: Zorp pack or Bare pack", "Zorp-knight: pick a zorp focus", "Zorp-gambler: your items"]);
     expect(panel.getAllByRole("group")[0]!.classList.contains("st-class")).toBe(true);
     expect(panel.getAllByRole("group")[4]!.classList.contains("st-bg")).toBe(true);
     // The background group has nothing to choose, so it starts complete.
@@ -3014,7 +3080,7 @@ describe("equipment step", () => {
   it("an option fills the Equipment box, the pick is stored, and choosing again swaps it", async () => {
     renderAt(BASE);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 1);
+    const g = group(panel, "Zorp-knight: Zorp plate or Zorp cloak");
     fireEvent.click(optBtn(g, "Zorp cloak"));
     expect(optBtn(g, "Zorp cloak").getAttribute("aria-pressed")).toBe("true");
     expect(stored().eq).toContain("zz_knight%233=1");
@@ -3026,13 +3092,13 @@ describe("equipment step", () => {
   it("an ifProficient option is unavailable without the training, with the reason, and aria-disabled", async () => {
     renderAt(BASE);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     // The class has simple weapons but not martial ones; the axe needs martial (once the weapons have loaded).
     await waitFor(() => expect(optBtn(g, "Zorp axe").getAttribute("aria-disabled")).toBe("true"));
     expect(optBtn(g, "Zorp axe").textContent).toContain("Needs training in martial weapons");
     fireEvent.click(optBtn(g, "Zorp axe"));
     expect(stored().eq).toBeUndefined();
-    const armor = group(panel, "Zorp-knight: choose one", 1);
+    const armor = group(panel, "Zorp-knight: Zorp plate or Zorp cloak");
     await waitFor(() => expect(optBtn(armor, "Zorp plate").getAttribute("aria-disabled")).toBe("true"));
     expect(optBtn(armor, "Zorp plate").textContent).toContain("heavy armour");
   });
@@ -3042,7 +3108,7 @@ describe("equipment step", () => {
     const panel = await openEquipment();
     expect(summary("Equipment")).toBe("4 of 5 chosen");
     // The single-option group with a focus: pick one of the group's items (loaded from its item set).
-    const focus = group(panel, "Zorp-knight: make your picks");
+    const focus = group(panel, "Zorp-knight: pick a zorp focus");
     const select = await within(focus).findByLabelText("Zorp focus: choose one");
     await waitFor(() => expect(within(select as HTMLElement).getByRole("option", { name: "Zorp wand" })).toBeTruthy());
     expect(stepBtn("Equipment").classList.contains("is-done")).toBe(false);
@@ -3058,7 +3124,7 @@ describe("equipment step", () => {
   it("picking a weapon with the first option's sub-pick lists only the weapons of that kind", async () => {
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     const select = (await within(g).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
     fireEvent.change(select, { target: { value: "zz_brine-staff" } });
@@ -3080,7 +3146,7 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or 2 simple weapons");
     const second = (await within(g).findByLabelText("2 simple weapons: 2 of 2")) as HTMLSelectElement;
     fireEvent.change(second, { target: { value: "zz_brine-staff" } });
     await waitFor(() => expect(stored().eq).toContain("1,0.1%3Azz_brine-staff"));
@@ -3103,10 +3169,15 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     await waitFor(() => expect(within(g).getByRole("alert").textContent).toContain("The weapons list could not be loaded. Reload the page to try again."));
     expect(within(g).queryByText(/Loading the list/)).toBeNull();
     expect(summary("Equipment")).not.toBe("All chosen");
+    // Other groups are still to choose, but the bar says only to reload, and leads to the group that failed.
+    const main = document.querySelector(".nextbar-main") as HTMLButtonElement;
+    expect(main.textContent).toBe("Reload: a list did not load");
+    fireEvent.click(main);
+    expect(document.activeElement).toBe(g);
   });
 
   it("says so when an item-set group cannot be loaded, and does not turn it into a plain line", async () => {
@@ -3122,7 +3193,7 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1", "0:zz_brine-staff"], "zz_knight#3": ["1"], "zz_knight#4": ["0"] })}`);
     const panel = await openEquipment();
-    const focus = group(panel, "Zorp-knight: make your picks");
+    const focus = group(panel, "Zorp-knight: pick a zorp focus");
     await waitFor(() => expect(within(focus).getByRole("alert").textContent).toContain("could not be loaded. Reload the page to try again."));
     expect(summary("Equipment")).toBe("4 of 5 chosen");
     expect(stepBtn("Equipment").classList.contains("is-done")).toBe(false);
@@ -3184,7 +3255,7 @@ describe("equipment step", () => {
     expect(texts.join("|")).toContain("Needs training in martial weapons");
     expect(texts.join("|")).toContain("not one of the options any more");
     expect(lines("Equipment").join("|")).not.toContain("Zorp axe");
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     expect(optBtn(g, "Zorp axe").getAttribute("aria-pressed")).toBe("true");
     // Still stored, never dropped.
     expect(stored().eq).toContain("zz_knight%232=0");
@@ -3204,7 +3275,7 @@ describe("equipment step", () => {
     fireEvent.click(stepBtn("Equipment"));
     fireEvent.click(stepBtn("Equipment"));
     expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
-    await waitFor(() => expect(boxOf("Equipment").querySelector(".prof-pending")?.textContent).toContain("Zorp-knight: choose one"));
+    await waitFor(() => expect(boxOf("Equipment").querySelector(".prof-pending")?.textContent).toContain("Zorp-knight: Zorp axe or a simple weapon"));
     const pending = boxOf("Equipment").querySelector(".prof-pending")!;
     fireEvent.click(within(pending as HTMLElement).getAllByRole("button")[0]!);
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
@@ -3265,7 +3336,7 @@ describe("equipment step", () => {
     it("shows the stats on an option button", async () => {
       renderAt(URL_);
       const panel = await openEquipment();
-      const g = group(panel, "Stat-knight: choose one", 0);
+      const g = group(panel, "Stat-knight: Zorp axe or Zorp cloak");
       await waitFor(() => expect(optBtn(g, "Zorp axe").textContent).toContain("Zorp axe — Martial melee · 1d8 slashing"));
       expect(optBtn(g, "Zorp cloak").textContent).not.toContain("—");
     });
@@ -3273,7 +3344,7 @@ describe("equipment step", () => {
     it("shows the damage in a weapon dropdown without changing the stored pick", async () => {
       renderAt(`${URL_}${eq({ "zz_stat-knight#2": ["0"] })}`);
       const panel = await openEquipment();
-      const select = (await within(group(panel, "Stat-knight: choose one", 1)).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
+      const select = (await within(group(panel, "Stat-knight: a simple weapon or Zorp cloak")).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
       expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
       fireEvent.change(select, { target: { value: "zz_brine-staff" } });
       expect(lines("Equipment").join("|")).toContain("Brine staff — Simple melee · 1d8 slashing");
@@ -3562,6 +3633,25 @@ describe("equipment step", () => {
       await waitFor(() => expect(itemCalls().length).toBeGreaterThan(0));
     });
 
+    it("says in the bar that the gold is not set", async () => {
+      renderAt(`${BASE}${GOLD}`);
+      await openEquipment();
+      expect(document.querySelector(".nextbar-main")!.textContent).toBe("Set your starting gold");
+    });
+
+    it("says in the bar that the basket is over the gold", async () => {
+      renderAt(`${BASE}${GOLD}&gr=t.11`);
+      const panel = await openEquipment();
+      await panel.findByRole("region", { name: "Equipment packs" });
+      const name = panel.getAllByRole("button", { name: /^Buy one more / })[0]!.getAttribute("aria-label")!.replace("Buy one more ", "");
+      // Keep buying while the gold lasts, so the basket is worth more than the least that can be rolled.
+      for (let n = 0; n < 20; n++) buy(panel, name);
+      // Less gold than what is already in the basket.
+      fireEvent.change(panel.getByRole("textbox", { name: /Or type in your own roll as gold/ }), { target: { value: "40" } });
+      fireEvent.click(panel.getByRole("button", { name: "Use this gold" }));
+      await waitFor(() => expect(document.querySelector(".nextbar-main")!.textContent).toBe("Over your gold: take something out"));
+    });
+
     it("cannot be taken by a class with no recorded wealth", async () => {
       renderAt("/builder?class=zz_plain-class&race=zz_skyfolk&background=zz_gambler");
       const panel = await openEquipment();
@@ -3577,7 +3667,7 @@ describe("equipment step", () => {
       await waitFor(() => expect(lines("Equipment").join("|")).toContain("Zorp cloak"));
       expect(lines("Equipment").join("|")).toContain("15 gp");
       fireEvent.click(modeBtn(panel, /Take gold instead/));
-      expect(panel.queryAllByRole("group", { name: /choose one|make your picks/ })).toHaveLength(0);
+      expect(panel.queryAllByRole("group", { name: /^Zorp-knight: / })).toHaveLength(0);
       await waitFor(() => expect(boxOf("Equipment").textContent).toContain("None yet."));
       expect(boxOf("Equipment").textContent).toContain("Roll or type in your starting gold.");
       expect(boxOf("Equipment").textContent).not.toContain("Zorp shovel");
@@ -3860,17 +3950,17 @@ describe("equipment step", () => {
         vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })),
       );
     });
-    it("is the sixth step of the bar, a pick commits without the tray, and Done returns to the sheet", async () => {
+    it("is the sixth step of the bar, a pick commits without the tray, and the bar returns to the sheet", async () => {
       renderAt(BASE);
       await screen.findByText(/Step \d of 6/);
       fireEvent.click(stepBtn("Equipment"));
       expect(screen.getByText("Step 6 of 6: Equipment")).toBeTruthy();
-      const g = (await screen.findAllByRole("group", { name: "Zorp-knight: choose one" }))[1]!;
+      const g = await screen.findByRole("group", { name: "Zorp-knight: Zorp plate or Zorp cloak" });
       fireEvent.click(optBtn(g, "Zorp cloak"));
       expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
       expect(optBtn(g, "Zorp cloak").getAttribute("aria-pressed")).toBe("true");
       expect(stored().eq).toContain("zz_knight%233=1");
-      fireEvent.click(screen.getByRole("button", { name: "Done — back to the sheet" }));
+      fireEvent.click(screen.getByRole("button", { name: "Back to the sheet" }));
       expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
       expect(screen.getByLabelText("Character name")).toBeTruthy();
     });
@@ -4507,6 +4597,17 @@ describe("Weapons in hand", () => {
     await waitFor(() => expect(acValue()).toContain("11"));
     expect(chosenIn(panel, "Main hand")).toBe("Empty");
   });
+
+  it("fills in the shield once the main hand is emptied, though every weapon is two-handed", async () => {
+    renderAt("/builder?class=zz_hauler&race=zz_skyfolk&background=zz_hermit");
+    const panel = await openPanel();
+    await waitFor(() => expect(chosenIn(panel, "Main hand")).toBe("Zorp maul"));
+    chooseIn(panel, "Main hand", "Empty");
+    expect(stored().ws).toBeUndefined();
+    await waitFor(() => expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC"));
+    expect(acValue()).toContain("11");
+    expect(panel.queryByText(/shield left off/)).toBeNull();
+  });
 });
 
 describe("the redesigned sheet", () => {
@@ -4540,6 +4641,9 @@ describe("the redesigned sheet", () => {
     renderAt(FINISHED);
     await screen.findByLabelText("Character name");
     await openPick("Race");
+    await change("race").catch(() => {});
+    // Unfolding focuses the picked card, which previews it.
+    fireEvent.blur((document.activeElement as HTMLElement).closest(".b-card")!);
     await screen.findByRole("radio", { name: "Skyfolk" });
     fireEvent.mouseEnter(slot("race"));
     expect(dimmed(box("CON"))).toBe(false);
@@ -4711,4 +4815,133 @@ describe("the redesigned sheet", () => {
     expect(proficient(rowOf("Saves", "Charisma"))).toBe(false);
   });
 
+});
+
+describe("the bar at the foot of the coach, and the cards that fold", () => {
+  const narrow = () => vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+  const bar = () => within(document.querySelector(".nextbar") as HTMLElement);
+  const barText = () => bar().getByRole("status").textContent;
+  const main = () => document.querySelector(".nextbar-main") as HTMLButtonElement;
+  const shownRadios = (group: RegExp) => screen.queryAllByRole("radiogroup", { name: group }).flatMap((g) => within(g).queryAllByRole("radio"));
+
+  it("says to choose when nothing is picked, with a quieter way on", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(main().textContent).toBe("Choose a class");
+    expect(barText()).toBe("Choose a class");
+    fireEvent.click(main());
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Classes" }));
+    fireEvent.click(bar().getByRole("button", { name: "Skip to Race \u2192" }));
+    expect(main().textContent).toBe("Choose a race");
+  });
+
+  it("names the outstanding choice, leads to it, and offers Next once it is made", async () => {
+    renderAt("/builder?class=zz_zealot");
+    await screen.findByLabelText("Character name");
+    await openPick("Class");
+    expect(main().textContent).toBe("Choose a subclass");
+    fireEvent.click(main());
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Flameheart" }));
+    await waitFor(() => expect(main().textContent).toBe("Next: Race \u2192"));
+    fireEvent.click(main());
+    expect(screen.getByRole("region", { name: "Choose a race" })).toBeTruthy();
+  });
+
+  it("the Ability scores step counts the points left", async () => {
+    renderAt("/builder?abp=15,15,14,9,8,8");
+    await openAbilities();
+    expect(main().textContent).toBe("1 point left to spend");
+    fireEvent.click(main());
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Scores" }));
+  });
+
+  it("a blocked step says so and leads to the step needed first", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Skills and languages"));
+    expect(main().textContent).toBe("Choose your class first \u2192");
+    fireEvent.click(main());
+    expect(screen.getByRole("region", { name: "Choose a class" })).toBeTruthy();
+  });
+
+  it("does not change while a card is only pointed at", async () => {
+    renderAt("/builder");
+    fireEvent.mouseEnter((await screen.findByRole("radio", { name: "Brawler" })).closest(".b-card")!);
+    expect(main().textContent).toBe("Choose a class");
+  });
+
+  it("folds the cards to the pick when another choice follows, and unfolds them on request", async () => {
+    renderAt("/builder");
+    fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
+    expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
+    const button = screen.getByRole("button", { name: "Change class" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(radio("Zealot"));
+    expect(shownRadios(/^Class/).length).toBeGreaterThan(1);
+    // Pressing the card already picked folds again.
+    fireEvent.click(radio("Zealot"));
+    expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
+  });
+
+  it("opens a step already picked folded", async () => {
+    renderAt("/builder?class=zz_zealot");
+    await screen.findByLabelText("Character name");
+    await openPick("Class");
+    expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
+  });
+
+  it("does not fold when nothing follows", async () => {
+    renderAt("/builder?class=zz_mystic");
+    await screen.findByLabelText("Character name");
+    await openPick("Class");
+    expect(screen.queryByRole("button", { name: "Change class" })).toBeNull();
+    expect(shownRadios(/^Class/).length).toBeGreaterThan(1);
+  });
+
+  it("Escape from the bar closes the step", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    main().focus();
+    fireEvent.keyDown(main(), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Choose a class" })).toBeNull();
+    expect(document.activeElement).toBe(stepBtn("Class"));
+  });
+
+  it("stays unfolded while the arrow keys move through the cards, and folds when focus leaves", async () => {
+    renderAt("/builder");
+    const first = await screen.findByRole("radio", { name: "Brawler" });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    fireEvent.click(radio("Zealot"));
+    radio("Zealot").focus();
+    expect(screen.getByRole("button", { name: "Change class" }).getAttribute("aria-expanded")).toBe("true");
+    expect(shownRadios(/^Class/).length).toBeGreaterThan(1);
+    act(() => screen.getByRole("radio", { name: "Flameheart" }).focus());
+    expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
+  });
+
+  describe("on a phone", () => {
+    beforeEach(narrow);
+
+    it("folds once the tray's choice is made, keeping focus on the picked card", async () => {
+      renderAt("/builder");
+      fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
+      expect(main().textContent).toBe("Choose a class");
+      fireEvent.click(screen.getByRole("button", { name: "Choose Zealot" }));
+      expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
+      expect(document.activeElement).toBe(radio("Zealot"));
+      expect(main().textContent).toBe("Choose a subclass");
+    });
+
+    it("offers Done once equipment is chosen", async () => {
+      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit`);
+      await screen.findByText(/Step \d of 6/);
+      fireEvent.click(stepBtn("Equipment"));
+      fireEvent.click(screen.getByRole("button", { name: "Done \u2014 back to the sheet" }));
+      expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
+    });
+  });
 });

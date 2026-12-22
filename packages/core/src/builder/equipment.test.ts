@@ -234,6 +234,13 @@ describe("sub-picks", () => {
     expect(r.groups[0]!.option).toBeNull();
     expect(r.groups[0]!.complete).toBe(false);
   });
+  it("treats a group with one option as that option, dropping picks saved under another number", () => {
+    const s = { cls: cls([clsFact([{ entries: [any("martialWeapon")] }])]) };
+    const at = (option: number | null) => startingEquipment(s, data(), { "zz_knight#0": { option, subs: [{ slot: 0, value: "zz_zorp-axe" }] } }, 1);
+    const stale = at(7);
+    expect([stale.groups[0]!.option, stale.groups[0]!.problems, stale.groups[0]!.missing, stale.items]).toEqual([0, [], 1, []]);
+    for (const good of [at(0), at(null)]) expect(good.items.map((i) => i.name)).toEqual(["Zorp axe"]);
+  });
   it("ignores sub-picks beyond what an entry asks for", () => {
     const s = { cls: cls([clsFact([{ entries: [any("martialWeapon")] }])]) };
     const picks: EquipmentPicks = { "zz_knight#0": { option: 0, subs: [{ slot: 0, value: "zz_zorp-axe" }, { slot: 0, value: "zz_zorp-bow" }] } };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { equipmentGroups, startingEquipment, type EquipmentData } from "@table-forge/core";
-import { equipmentEntries, groupTitle, itemSetGroupIds, itemText, problemTexts } from "./builderEquipment.js";
+import { equipmentEntries, groupTitles, itemSetGroupIds, itemText, problemTexts } from "./builderEquipment.js";
 
 const src = { featureId: null, name: "Equipment" };
 const item = (name: string, quantity = 1, ref: "items" | "item_sets" | "weapons" = "items", itemId: string | null = null) => ({ kind: "item" as const, ref, itemId, name, quantity });
@@ -20,13 +20,34 @@ describe("builder equipment helpers", () => {
     expect(itemSetGroupIds(groups, DATA.packs)).toEqual(["zz_focus"]);
   });
 
-  it("words quantities and group titles", () => {
+  it("words quantities", () => {
     expect(itemText({ name: "Zorp rope", quantity: 1 })).toBe("Zorp rope");
     expect(itemText({ name: "Zorp rope", quantity: 3 })).toBe("3 × Zorp rope");
-    const one = startingEquipment({ cls: cls([{ entries: [item("A")] }]) }, DATA, {}, 1).groups[0]!;
-    const two = startingEquipment({ cls: cls([{ entries: [item("A")] }, { entries: [item("B")] }]) }, DATA, {}, 1).groups[0]!;
-    expect(groupTitle(one)).toBe("Zorp-knight: make your picks");
-    expect(groupTitle(two)).toBe("Zorp-knight: choose one");
+  });
+
+  const titlesOf = (...groups: object[][]) => {
+    const eq = startingEquipment({ cls: { id: "zz_knight", name: "Zorp-knight", facts: groups.map((options) => ({ kind: "startingEquipment" as const, options: options as never, level: 1, source: src })) } }, DATA, {}, 1);
+    return [...groupTitles(eq.groups, DATA).values()];
+  };
+  const opt = (...entries: object[]) => ({ entries });
+  const anyOf = (of: string, quantity = 1) => ({ kind: "anyOf", of, quantity });
+
+  it("names a choice group by the first entry of each option", () => {
+    expect(titlesOf([opt(item("Zorp axe"), item("Zorp rope")), opt(anyOf("simpleWeapon"))])).toEqual(["Zorp-knight: Zorp axe or a simple weapon"]);
+    expect(titlesOf([opt(item("A")), opt(item("B", 2)), opt(item("C"))])).toEqual(["Zorp-knight: A, 2 × B or C"]);
+  });
+
+  it("names every entry where the short names collide, and numbers groups that are the same", () => {
+    expect(titlesOf([opt(item("A"), item("C")), opt(item("B"))], [opt(item("A"), item("D")), opt(item("B"))])).toEqual(["Zorp-knight: A and C or B", "Zorp-knight: A and D or B"]);
+    expect(titlesOf([opt(item("A")), opt(item("B"))], [opt(item("A")), opt(item("B"))])).toEqual(["Zorp-knight: A or B (1 of 2)", "Zorp-knight: A or B (2 of 2)"]);
+    expect(titlesOf([opt(item("A"), item("C")), opt(item("A"), item("D"))])).toEqual(["Zorp-knight: A and C or A and D"]);
+  });
+
+  it("names a group with one option by what is to be picked", () => {
+    expect(titlesOf([opt(anyOf("musicalInstrument"))])).toEqual(["Zorp-knight: pick a musical instrument"]);
+    expect(titlesOf([opt(anyOf("martialWeapon", 2), item("Orb focus", 1, "item_sets", "zz_focus"), item("Rope"))])).toEqual(["Zorp-knight: pick 2 martial weapons and an orb focus"]);
+    expect(titlesOf([opt({ kind: "rollOnTable", tableId: "zz_t", name: "Oddment", quantity: 1 })])).toEqual(["Zorp-knight: roll for an oddment"]);
+    expect(titlesOf([opt(item("A"))])).toEqual(["Zorp-knight: your items"]);
   });
 
   it("words each kind of problem, naming a flagged pick", () => {
@@ -48,12 +69,12 @@ describe("builder equipment helpers", () => {
       cls: cls([{ entries: [item("Zorp pack", 1, "item_sets", "zz_zorp-pack")] }, { entries: [item("A")] }, { entries: [item("B")] }]),
       background: { id: "zz_hermit", name: "Zorp-hermit", facts: [{ kind: "pouchGold" as const, gp: 15, source: src }] },
     };
-    const [main, pending] = equipmentEntries(startingEquipment(sources, DATA, { "zz_knight#0": { option: 0, subs: [] } }, 1), { cls: true, background: true });
+    const [main, pending] = equipmentEntries(startingEquipment(sources, DATA, { "zz_knight#0": { option: 0, subs: [] } }, 1), { cls: true, background: true }, DATA);
     expect(main!.items).toEqual(["Zorp pack", "15 gp"]);
     expect(main!.itemContents).toEqual([["10 × Glowing pebble"], null]);
     expect(main!.itemTags).toEqual([[{ text: "Zorp-knight", step: "class" }], [{ text: "Zorp-hermit", step: "background" }]]);
     expect(pending!.items).toEqual([]);
-    const [none] = equipmentEntries(startingEquipment({}, DATA, {}, 1), { cls: false, background: false });
+    const [none] = equipmentEntries(startingEquipment({}, DATA, {}, 1), { cls: false, background: false }, DATA);
     expect(none!.text).toBe("—");
     expect(none!.explain).toContain("Pick them to see it");
   });
