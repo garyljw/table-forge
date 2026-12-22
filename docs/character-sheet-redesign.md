@@ -1,0 +1,33 @@
+# Character sheet redesign (the "living sheet")
+
+**Approved by the owner 2026-12-22** from a clickable mockup: [`mockups/character-sheet-2026.html`](mockups/character-sheet-2026.html) (open it in a browser; its backgrounds are made up and its gear is simplified). This replaces the look and layout in the "Guided layout" section of [`character-sheet-plan.md`](character-sheet-plan.md). The rules maths, facts, draft storage and "no extrapolation" principles there still stand.
+
+## What the owner asked for
+- "Redesign the character sheet for the 2026 web world": slick and minimal, laptop first, still useful on a phone. Builder page only; other pages stay as they are.
+- **The builder is the sheet.** Never a storyboard or wizard that hides the sheet and then overwhelms the player with it. Players spend over 90% of their time on this page.
+- It coaches people who don't know the game, as they build and afterwards.
+- Nothing important hidden. Explanations arrive when wanted, animated, and **boxes grow or move to make room**. No pop-ups that cover what they explain.
+- Third-party libraries are fine, and the app's own licence may change if a better tool needs it.
+
+## The design
+- **One page, two planes.** The white sheet, and a deep red coach panel beside it (laptop) or below it (phone). The coach can be hidden, which leaves a clean sheet to play from.
+- **The whole sheet is in view on a laptop** (about 1440 × 860) at every step, blank from the start and filling in as choices land.
+- **Order on the sheet:** name; a sentence that holds the choices ("Level 1 Human Fighter who used to be a Soldier", each part a button); vitals row (Armour Class, hit points, initiative, speed, proficiency, passive Perception); six ability columns; then attacks, equipment, training and languages, and about.
+- **Skills and saves sit under the ability they use** (owner agreed). The large ability number is the modifier, the small one the score.
+- **Press any number** and it opens in place: the parts of the sum, then when to roll it. Vitals widen sideways; rows unfold downwards.
+- **Source highlighting:** pointing at a part of the sentence keeps what came from it bright and fades the rest. It replaces the coloured tags and the "Why?" / "Where from?" links.
+- **Preview and change:** pointing at an option previews it on the sheet in the accent colour with "was X"; a choice lights up what it changed, and the coach says what that means.
+- **Scores and skills are set on the sheet itself,** where the numbers live.
+- **At the end,** "Show me how a turn works" walks through a turn using the character's own numbers.
+- Type: Grenze for the name, headings and large numbers; Hanken Grotesk for the rest. Both self-hosted (OFL). Lining, tabular numerals. One accent colour. Works in light and dark.
+- Everything the builder can do today stays: subclasses, Fighting Style, tools, languages, all four score methods, gold shop, packs, trinket, hands and armour, warnings and notes.
+
+## Pieces (each shown working and approved before the next)
+- [ ] **1. The sheet.** New layout, look and in-place explanations. The current step panels move into the coach panel mostly as they are. Phone keeps its Choose / Sheet switch.
+- [ ] **2. The coach.** Questions in plain English, options as light rows, "what that changed", Next, hide and show.
+- [ ] **3. Scores and skills on the sheet.**
+- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
+- [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
+
+## Not in the redesign yet
+Features, spells, feats and personality (steps 7 to 10) get their place on the sheet as they are built.

@@ -15,11 +15,13 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
 - 2026-12-06: builder UX rework (branch `builder-ux`): one page of collapsible sections (Name, Class, Race), choices as cards with chips from facts and friendly match badges, a simple sheet, and all detail (weights, reasons, sources) behind "Why?" buttons. Builder limited to PHB records for now (`BUILDER_DOCUMENTS` in `apps/web/src/pages/builderLogic.ts`).
 
 ## Next
+**Now (owner, 2026-12-22): redesign the builder before step 7.** Design, reasons and pieces: [`character-sheet-redesign.md`](character-sheet-redesign.md). Branch `builder-redesign`, on top of `builder-gaps` (neither pushed). The owner is happy with the mechanics of gaps 1 to 4.
+
 **Next session (owner, 2026-12-21): fill in the step 5 and step 6 gaps before starting step 7.** Step 6 is merged (#42), deployed, and its private facts are in staging and production (checked in both databases 2026-12-22). All gap work is on branch `builder-gaps` (not pushed), one small piece at a time, each shown working before the next. Owner's choices (2026-12-22), in this order:
 - [x] **Gap 1: Monk Martial Arts (2026-12-22, seen and approved by the owner).** See "Gap 1" under step 6 below. **Import `phb_monk` facts to staging and production only AFTER the new Worker is live** (an older Worker rejects the whole Monk facts row).
 - [x] **Gap 2: weapons in hand (2026-12-22, seen and approved by the owner).** See "Gap 2" under step 6 below.
 - [x] **Gap 3: packs, trinkets, gold, weapon lines (2026-12-22, seen and approved by the owner).** See "Gap 3" under step 6 below. **Import the Sailor's facts to staging and production only AFTER the new Worker is live** (as for the Monk; the pack prices are harmless to an older Worker). The owner also asked for the optional free trinket for every character: done with gap 4.
-- [x] **Gap 4: free trinket and polish (2026-12-22, not yet seen by the owner).** See "Gap 4" under step 6 below. No private facts to import. After the owner approves: whole-branch `/security-review`, then push and PR only when told; then step 7.
+- [x] **Gap 4: free trinket and polish (2026-12-22, seen and approved by the owner).** See "Gap 4" under step 6 below. No private facts to import. After the owner approves: whole-branch `/security-review`, then push and PR only when told; then step 7.
 
 Background to the gaps:
 - Step 5: all covered by gap 3.
