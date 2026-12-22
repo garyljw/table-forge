@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armorStatLine, itemStatLine, weaponStatLine } from "./equipmentStats.js";
+import { armorStatLine, itemDetailLine, itemStatLine, weaponDetailLine, weaponPropertiesText, weaponStatLine } from "./equipmentStats.js";
 
 describe("weaponStatLine", () => {
   it("joins the dice and the type", () => expect(weaponStatLine({ damageDice: "1d8", damageType: "slashing" })).toBe("1d8 slashing"));
@@ -43,5 +43,26 @@ describe("itemStatLine", () => {
     expect(itemStatLine("weapons", "zz_nope", data)).toBeNull();
     expect(itemStatLine("armor", "zz_nope", data)).toBeNull();
     expect(itemStatLine("weapons", "zz_zorp-axe", { weapons: null })).toBeNull();
+  });
+});
+
+describe("weaponDetailLine", () => {
+  const base = { category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing" };
+  const range = { normalFeet: 20, longFeet: 60 };
+  it("adds each shape of properties, in a stable order", () => {
+    expect(weaponDetailLine({ ...base, properties: ["versatile"], versatileDice: "1d10" })).toBe("Martial melee · 1d8 slashing · versatile 1d10");
+    expect(weaponDetailLine({ ...base, properties: ["thrown", "light", "finesse"], range })).toBe("Martial melee · 1d8 slashing · finesse, light, thrown 20/60 ft");
+    expect(weaponDetailLine({ ...base, kind: "ranged", properties: ["two-handed", "range", "loading", "ammunition"], range: { normalFeet: 80, longFeet: 320 } })).toBe("Martial ranged · 1d8 slashing · ammunition, loading, two-handed, range 80/320 ft");
+  });
+  it("says versatile with no die, and nothing when properties are unknown or empty", () => {
+    expect(weaponPropertiesText({ properties: ["versatile"], versatileDice: null })).toBe("versatile");
+    expect(weaponPropertiesText({ properties: ["thrown"] })).toBe("thrown");
+    expect(weaponDetailLine({ ...base, properties: null, range })).toBe("Martial melee · 1d8 slashing");
+    expect(weaponDetailLine({ ...base, properties: [] })).toBe("Martial melee · 1d8 slashing");
+  });
+  it("is used by the detail line of an item, while the short line stays short", () => {
+    const data = { weapons: [{ id: "zz_axe", name: "Zorp axe", category: "martial" as const, kind: "melee" as const, damageDice: "1d8", damageType: "slashing", properties: ["heavy"] }] };
+    expect(itemDetailLine("weapons", "zz_axe", data)).toBe("Martial melee · 1d8 slashing · heavy");
+    expect(itemStatLine("weapons", "zz_axe", data)).toBe("Martial melee · 1d8 slashing");
   });
 });

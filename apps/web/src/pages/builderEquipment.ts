@@ -1,4 +1,4 @@
-import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type ShopItem, type StartingEquipment } from "@table-forge/core";
+import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type RollTableData, type ShopItem, type StartingEquipment } from "@table-forge/core";
 import type { EquipmentItemEntry } from "@table-forge/shared";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
@@ -12,7 +12,9 @@ export interface EquipmentEnv {
   /** The items of the item-set groups loaded so far, by group id. */
   groups: ReadonlyMap<string, readonly { id: string; name: string }[]>;
   /** What could not be loaded: the weapons, and the item-set groups by id. A failed group is never in `groups`. */
-  failed: { weapons: boolean; groups: ReadonlySet<string> };
+  failed: { weapons: boolean; groups: ReadonlySet<string>; rollTables?: ReadonlySet<string> };
+  /** The roll tables loaded so far, by id (only those the background's equipment names). */
+  rollTables?: ReadonlyMap<string, RollTableData>;
   /** The item list for the shop ("gold instead"): null until loaded (it is fetched only once gold is taken), and whether loading failed. */
   shop: { items: readonly ShopItem[] | null; failed: boolean };
 }
@@ -23,6 +25,13 @@ export const NO_EQUIPMENT_ENV: EquipmentEnv = { weapons: null, armors: new Map()
 export function itemSetGroupIds(groups: readonly EquipmentGroup[], packs: ReadonlyMap<string, unknown>): string[] {
   const ids = new Set<string>();
   for (const g of groups) for (const o of g.options) for (const e of o.entries) if (e.kind === "item" && e.ref === "item_sets" && e.itemId !== null && !packs.has(e.itemId)) ids.add(e.itemId);
+  return [...ids].sort();
+}
+
+/** The ids of the roll tables the background's equipment groups name. */
+export function rollTableIds(groups: readonly EquipmentGroup[]): string[] {
+  const ids = new Set<string>();
+  for (const g of groups) if (g.role === "background") for (const o of g.options) for (const e of o.entries) if (e.kind === "rollOnTable") ids.add(e.tableId);
   return [...ids].sort();
 }
 
@@ -45,6 +54,8 @@ export function problemTexts(c: CheckedGroup): string[] {
         return "The saved choice is not one of the options any more — choose again.";
       case "notAllowed":
         return `${unavailableText({ available: false, missing: p.missing })}, so this option cannot be used — choose another.`;
+      case "badRoll":
+        return p.dice ? `Your saved roll of ${p.value} does not fit ${p.dice}. Roll or type it in again.` : "Your saved roll could not be read. Roll or type it in again.";
       case "notAnOption": {
         const label = c.slots.find((s) => s.index === p.slot)?.picks.find((x) => x.value === p.value)?.label ?? p.value;
         return `${label} is not one of the choices any more — pick another.`;
@@ -73,7 +84,10 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemDim.push(i.pending);
     itemContents.push(i.pack && i.contents ? i.contents.map(contentText) : null);
     itemStats.push(data ? itemStatLine(i.ref, i.itemId, data) : null);
-    from.push(`${text} (${i.origin.role === "gold" ? i.origin.feature : `${i.origin.owner}, ${i.origin.feature}`}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
+    const rolled = i.rolled
+      ? `; rolled ${i.rolled.number}${i.rolled.table ? ` on the ${i.rolled.table} table` : i.rolled.failed ? "; the table could not be loaded" : "; the table is still loading"}`
+      : "";
+    from.push(`${text} (${i.origin.role === "gold" ? i.origin.feature : `${i.origin.owner}, ${i.origin.feature}`}${rolled}${i.followsBackground ? "; the tool from your Background pick" : ""}${i.pending ? "; not picked yet" : ""})`);
   }
   for (const g of eq.gold) {
     const text = formatCopper(g.cp);

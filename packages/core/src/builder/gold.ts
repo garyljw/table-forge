@@ -1,4 +1,4 @@
-import type { ClassFact, EquipmentTable } from "@table-forge/shared";
+import type { ClassFact, EquipmentItemEntry, EquipmentTable } from "@table-forge/shared";
 import type { DieRoller } from "./abilityScores.js";
 import type { EquipmentItem, EquipmentOrigin, EquipmentSources, PouchGold, StartingEquipment } from "./equipment.js";
 import type { ChoiceSource } from "./choices.js";
@@ -61,6 +61,25 @@ export function parseTypedTotal(w: Pick<Wealth, "dice" | "sides">, text: string)
   return isValidTypedTotal(w, n) ? n : null;
 }
 
+/** Reads an amount of gold the player typed: a whole number of gp the dice can make. Gives the dice total it stands for, or null. */
+export function parseTypedGp(w: Pick<Wealth, "dice" | "sides" | "multiplier">, text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,9}$/.test(t)) return null;
+  const gp = Number(t);
+  if (gp % w.multiplier !== 0) return null;
+  const total = gp / w.multiplier;
+  return isValidTypedTotal(w, total) ? total : null;
+}
+
+const STEP_WORDS: Record<number, string> = { 2: "in twos", 5: "in fives", 10: "in tens", 100: "in hundreds", 1000: "in thousands" };
+
+/** What to say when a typed amount cannot be made by the dice. */
+export function typedGpHelp(w: Pick<Wealth, "dice" | "sides" | "multiplier">): string {
+  const { minGp, maxGp } = wealthRange(w);
+  if (w.multiplier === 1) return `Type a whole number from ${minGp} to ${maxGp} gp.`;
+  return `Type an amount from ${minGp} to ${maxGp} gp, ${STEP_WORDS[w.multiplier] ?? `in steps of ${w.multiplier}`}.`;
+}
+
 /** The roll checked against the wealth now in force (the class may have changed since it was made). */
 export type CheckedRoll =
   | { ok: true; total: number; gp: number; cp: number }
@@ -75,9 +94,9 @@ export function checkGoldRoll(w: Pick<Wealth, "dice" | "sides" | "multiplier">, 
   return { ok: true, total, gp, cp: gp * 100 };
 }
 
-/** "rolled 4d4 × 10 = 110 gp" or "typed in" (with the total). */
+/** "rolled 4d4 × 10 = 110 gp", or "typed in: 110 gp". */
 export function rollText(w: Pick<Wealth, "dice" | "sides" | "multiplier">, roll: GoldRoll, gp: number): string {
-  return roll.kind === "rolled" ? `rolled ${wealthDice(w)} = ${gp} gp` : `typed in: ${wealthDice(w)} = ${gp} gp`;
+  return roll.kind === "rolled" ? `rolled ${wealthDice(w)} = ${gp} gp` : `typed in: ${gp} gp`;
 }
 
 const MAX_DICE = 10;
@@ -119,7 +138,7 @@ export function parseBasket(raw: string | null | undefined): BasketLine[] {
   if (typeof raw !== "string" || raw === "") return [];
   const out: BasketLine[] = [];
   for (const part of raw.split(",").slice(0, MAX_BASKET_LINES)) {
-    const m = /^([a-z0-9][a-z0-9_-]{0,199}):(\d{1,3})$/.exec(part);
+    const m = /^((?:pack\.)?[a-z0-9][a-z0-9_-]{0,199}):(\d{1,3})$/.exec(part);
     if (!m) continue;
     const quantity = Math.min(Number(m[2]), MAX_QUANTITY);
     if (quantity < 1) continue;
@@ -151,7 +170,31 @@ export interface ShopItem {
   weaponId: string | null;
   /** The armour or shield record this item is, from the item's own link (its id can differ from the item's). Null when it is not armour. */
   armorId: string | null;
+  /** Set for an equipment pack: the item set's id and what is inside. Its `id` is then `packBasketId(itemSetId)`. */
+  pack?: { itemSetId: string; contents: readonly EquipmentItemEntry[] };
 }
+
+/**
+ * A pack's id in the shop and the basket. Item sets and items are separate tables, so their ids could be the same; a record id cannot
+ * hold a ".", so this prefix can never be mistaken for an item.
+ */
+const PACK_PREFIX = "pack.";
+export const packBasketId = (itemSetId: string): string => `${PACK_PREFIX}${itemSetId}`;
+
+/** The shop's rows for the packs that have contents recorded (from `BuilderOptionsResponse.packs`). One with no price gets 0, so it is not sold. */
+export function packShopItems(
+  sets: readonly { summary: { id: string; name: string }; facts: readonly { kind: string; costGp?: number; entries?: readonly EquipmentItemEntry[] }[] | null }[],
+): ShopItem[] {
+  const out: ShopItem[] = [];
+  for (const s of sets) {
+    const f = s.facts?.find((x) => x.kind === "packContents");
+    if (f?.entries) out.push({ id: packBasketId(s.summary.id), name: s.summary.name, category: "equipment-pack", costGp: f.costGp ?? 0, weaponId: null, armorId: null, pack: { itemSetId: s.summary.id, contents: f.entries } });
+  }
+  return out;
+}
+
+/** What to call a basket line whose item is not in the list any more. */
+export const basketName = (itemId: string): string => (itemId.startsWith(PACK_PREFIX) ? itemId.slice(PACK_PREFIX.length) : itemId);
 
 /** Whole copper pieces from a gp price (0.1 gp is 10 cp). */
 export const gpToCopper = (gp: number): number => Math.round(gp * 100);
@@ -185,10 +228,11 @@ export function shopTable(category: string): EquipmentTable {
   return "items";
 }
 
-export type ShopGroup = "weapons" | "armour" | "gear" | "tools" | "other";
+export type ShopGroup = "packs" | "weapons" | "armour" | "gear" | "tools" | "other";
 
 /** Shop groups in display order, with their words. */
 export const SHOP_GROUPS: readonly { id: ShopGroup; label: string }[] = [
+  { id: "packs", label: "Equipment packs" },
   { id: "weapons", label: "Weapons" },
   { id: "armour", label: "Armour and shields" },
   { id: "gear", label: "Adventuring gear" },
@@ -198,6 +242,7 @@ export const SHOP_GROUPS: readonly { id: ShopGroup; label: string }[] = [
 
 /** Which shop group an item list category belongs to (anything unlisted is "other"). */
 export function shopGroupOf(category: string): ShopGroup {
+  if (category === "equipment-pack") return "packs";
   if (category === "weapon" || category === "ammunition") return "weapons";
   if (category === "armor" || category === "shield") return "armour";
   if (category === "adventuring-gear") return "gear";
@@ -218,6 +263,7 @@ export interface ShopLine {
   armorId: string | null;
   unitCp: number;
   lineCp: number;
+  pack?: ShopItem["pack"];
 }
 
 export interface Shop {
@@ -241,7 +287,7 @@ export function priceBasket(basket: readonly BasketLine[], items: readonly ShopI
   const lines: ShopLine[] = basket.map((l) => {
     const item = byId.get(l.itemId);
     const unitCp = item && isBuyable(item) ? gpToCopper(item.costGp) : 0;
-    return { itemId: l.itemId, quantity: l.quantity, name: item?.name ?? null, category: item?.category ?? null, weaponId: item?.weaponId ?? null, armorId: item?.armorId ?? null, unitCp, lineCp: unitCp * l.quantity };
+    return { itemId: l.itemId, quantity: l.quantity, ...(item?.pack ? { pack: item.pack } : {}), name: item?.name ?? null, category: item?.category ?? null, weaponId: item?.weaponId ?? null, armorId: item?.armorId ?? null, unitCp, lineCp: unitCp * l.quantity };
   });
   const spentCp = lines.reduce((a, l) => a + l.lineCp, 0);
   return { lines, spentCp, leftCp: budgetCp - spentCp, over: spentCp > budgetCp, gone: lines.filter((l) => l.name === null || l.unitCp === 0) };
@@ -287,10 +333,14 @@ export function goldEquipment(i: GoldInputs): StartingEquipment | null {
   if (shop) {
     for (const l of shop.lines) {
       if (l.name === null || l.unitCp === 0) continue;
+      if (l.pack) {
+        items.push({ name: l.name, quantity: l.quantity, ref: "item_sets", itemId: l.pack.itemSetId, origin, pack: true, contents: l.pack.contents, pending: false });
+        continue;
+      }
       const rec = shopRecord({ id: l.itemId, category: l.category!, weaponId: l.weaponId, armorId: l.armorId });
       items.push({ name: l.name, quantity: l.quantity, ref: rec.ref, itemId: rec.itemId, origin, pack: false, contents: null, pending: false });
     }
-    for (const g of shop.gone) problems.push(g.name === null ? `${g.itemId} is not in the item list any more. Take it out of what you are buying.` : `${g.name} has no price any more. Take it out of what you are buying.`);
+    for (const g of shop.gone) problems.push(g.name === null ? `${basketName(g.itemId)} is not in the item list any more. Take it out of what you are buying.` : `${g.name} has no price any more. Take it out of what you are buying.`);
     if (shop.over) problems.push(`You are buying ${formatCopper(-shop.leftCp)} more than your gold. Take something out.`);
   } else if (i.basket.length > 0) {
     // The bought items cannot be shown or priced without the item list: say so, rather than quietly losing them.

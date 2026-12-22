@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { armorStatLine, isTwoHanded, weaponStatLine, type ArmorStats, type Hands, type OwnedWeapon, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
+import { armorStatLine, isTwoHanded, weaponDetailLine, type ArmorStats, type Hands, type OwnedWeapon, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
 import type { SheetEntry } from "../builderSheet.js";
 
 /** Messages (warnings and notes) about what is worn, shown calmly: a warning has a ⚠ and a note is muted. */
@@ -22,7 +22,7 @@ export function AcMessages({ messages }: { messages: NonNullable<SheetEntry["mes
 const SHIELD_VALUE = "__shield";
 
 const weaponLabel = (w: OwnedWeapon): string => {
-  const line = w.record ? weaponStatLine(w.record) : null;
+  const line = w.record ? weaponDetailLine(w.record) : null;
   return line ? `${w.name} — ${line}` : w.name;
 };
 

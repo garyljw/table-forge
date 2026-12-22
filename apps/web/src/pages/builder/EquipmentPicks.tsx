@@ -1,9 +1,10 @@
-import { useId } from "react";
-import { describeEntry, itemStatLine, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { describeEntry, itemDetailLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type Slot, type StartingEquipment } from "@table-forge/core";
 import type { BackgroundEquipmentEntry } from "@table-forge/shared";
 import { groupTitle, problemTexts } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
+import { rollDie } from "./AbilityInputs.js";
 
 /** The sub-picks of a group as stored, read back from its checked slots (so what the player sees is what is kept). */
 const subsOf = (c: CheckedGroup): EquipmentPick["subs"] => c.slots.flatMap((s) => s.picks.map((p) => ({ slot: s.index, value: p.value, at: p.at })));
@@ -13,7 +14,7 @@ function EntryList({ entries, data }: { entries: readonly BackgroundEquipmentEnt
   return (
     <>
       {entries.map((e, k) => {
-        const stats = e.kind === "item" ? itemStatLine(e.ref, e.itemId, data) : null;
+        const stats = e.kind === "item" ? itemDetailLine(e.ref, e.itemId, data) : null;
         return (
           <span key={k}>
             {k > 0 && ", "}
@@ -64,7 +65,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
   const problems = problemTexts(c);
   const text = (i: number) => <EntryList entries={group.options[i]!.entries} data={data} />;
   const subs = (i: number) =>
-    c.option === i && c.slots.some((s) => s.slot.type === "pick" || s.slot.type === "tool") ? (
+    c.option === i && c.slots.some((s) => s.slot.type === "pick" || s.slot.type === "tool" || s.slot.type === "roll") ? (
       <div className="eq-subs">
         {c.slots.map((s) => (
           <SubPicks
@@ -74,7 +75,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
               // Each pick is kept at the position of the select it was made in.
               const mine = s.picks.filter((p) => p.at !== n).map((p) => ({ slot: s.index, value: p.value, at: p.at }));
               if (value !== "") mine.push({ slot: s.index, value, at: n });
-              onChange({ option: i, subs: [...subsOf(c).filter((x) => x.slot !== s.index), ...mine.sort((a, b) => a.at - b.at)] });
+              onChange({ option: i, subs: [...subsOf(c).filter((x) => x.slot !== s.index), ...mine.sort((a, b) => a.at - b.at), ...c.kept] });
             }}
           />
         ))}
@@ -100,7 +101,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
               const on = c.option === i;
               const a = c.availability[i]!;
               const disabled = !on && !a.available;
-              const next: EquipmentPick | null = on ? { option: null, subs: [] } : { option: i, subs: [] };
+              const next = optionPick(c, on ? null : i, data);
               const bad = on && !a.available;
               return (
                 <button
@@ -145,6 +146,7 @@ function Group({ c, data, onChange, onPreview }: { c: CheckedGroup; data: Equipm
 function SubPicks({ s, onSet }: { s: CheckedSlot; onSet: (n: number, value: string) => void }) {
   const id = useId();
   const slot = s.slot;
+  if (slot.type === "roll") return <TableRoll slot={slot} picked={s.picks[0]} onSet={(value) => onSet(0, value)} />;
   if (slot.type === "pick") {
     if (slot.options === null && slot.failed) {
       return (
@@ -200,4 +202,115 @@ function SubPicks({ s, onSet }: { s: CheckedSlot; onSet: (n: number, value: stri
     );
   }
   return null;
+}
+
+/** A roll on a table: roll it here or type in a real roll. The number is what is kept; the words come from the table. */
+function TableRoll({ slot, picked, onSet }: { slot: Extract<Slot, { type: "roll" }>; picked: CheckedSlot["picks"][number] | undefined; onSet: (value: string) => void }) {
+  const typedId = useId();
+  const errId = useId();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (confirming) yesRef.current?.focus();
+    else if (refocus.current) {
+      refocus.current = false;
+      againRef.current?.focus();
+    }
+  }, [confirming]);
+  const { table } = slot;
+  if (table === null) {
+    return slot.failed ? (
+      <p className="b-quiet" role="alert">
+        The list for {slot.label} could not be loaded. Reload the page to try again.
+      </p>
+    ) : (
+      <p className="b-quiet">Loading the list of {slot.label}{"\u2026"}</p>
+    );
+  }
+  const { min, max } = dieRange(table.dice);
+  const die = table.dice;
+  const roll = () => {
+    refocus.current = confirming;
+    setConfirming(false);
+    setError(null);
+    onSet(String(rollOnDice(die, rollDie)));
+  };
+  const close = () => {
+    refocus.current = true;
+    setConfirming(false);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const n = parseTypedRoll(die, text);
+    if (n === null) {
+      setError(`Type a whole number from ${min} to ${max}.`);
+      return;
+    }
+    setError(null);
+    setText("");
+    if (confirming) close();
+    onSet(String(n));
+  };
+  // A row with no text still counts: it shows under the entry's own label.
+  const got = picked?.valid ? (rowText(table, Number(picked.value)) ?? slot.label) : null;
+  return (
+    <div className="table-roll">
+      <div className="ab-toolbar">
+        {!picked ? (
+          <button type="button" className="b-btn ab-action" onClick={roll}>
+            Roll {die}
+          </button>
+        ) : confirming ? (
+          <div
+            role="group"
+            aria-label="Confirm roll again"
+            className="b-reset-confirm ab-action"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              close();
+            }}
+          >
+            <span>Throw away this result?</span>
+            <button type="button" ref={yesRef} className="b-btn b-danger" onClick={roll}>
+              Yes, roll again
+            </button>
+            <button type="button" className="b-btn" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button type="button" ref={againRef} className="b-btn ab-action" onClick={() => setConfirming(true)}>
+            Roll again
+          </button>
+        )}
+        <form className="gold-typed" onSubmit={submit} noValidate>
+          <label htmlFor={typedId}>
+            Or type in your own roll ({min} to {max})
+          </label>{" "}
+          <input id={typedId} type="text" inputMode="numeric" autoComplete="off" value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />{" "}
+          <button type="submit" className="b-btn">
+            Use this roll
+          </button>
+        </form>
+      </div>
+      {error && (
+        <p id={errId} className="ab-error" role="alert">
+          {error}
+        </p>
+      )}
+      {/* Always there, so that the first result is announced. */}
+      <p className="roll-result" aria-live="polite">
+        {got !== null && picked && (
+          <>
+            You rolled {picked.value}: <strong>{got}</strong>
+          </>
+        )}
+      </p>
+    </div>
+  );
 }

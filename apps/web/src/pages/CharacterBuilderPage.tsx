@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -9,7 +9,7 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { CardGroup } from "./builder/Cards.js";
@@ -19,11 +19,11 @@ import { PickBox, StepBox } from "./builder/PickBox.js";
 import { closeAllPopups } from "./builder/Popup.js";
 import { SheetViewContext, useGlow } from "./builder/sheetView.js";
 import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
-import { useArmorCategories, useItemGroups, useShopItems, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { useArmorCategories, useItemGroups, useRollTables, useShopItems, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
-import { itemSetGroupIds, type EquipmentEnv } from "./builderEquipment.js";
+import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
@@ -106,11 +106,16 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const packs = useMemo(() => packContentsById(options.packs), [options.packs]);
   const groupIds = itemSetGroupIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL), packs);
   const { groups: itemGroups, failed: failedGroups } = useItemGroups(groupIds);
+  // A roll table is fetched only when the background's equipment rolls on one.
+  const { tables: rollTables, failed: failedTables } = useRollTables(rollTableIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL)));
   // The item list for the shop is fetched only once gold is taken (and the class has gold to take).
   const wealth = wealthOf(choiceSources(sel).cls, BUILDER_LEVEL);
   const goldOn = sel.gold.on && wealth !== null;
   const shopState = useShopItems(goldOn);
-  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, failed: { weapons: weaponsFailed, groups: failedGroups }, shop: shopState }), [weapons, armors, packs, itemGroups, weaponsFailed, failedGroups, shopState]);
+  // The shop sells the item list and the equipment packs.
+  const packItems = useMemo(() => packShopItems(options.packs.filter((p) => (BUILDER_DOCUMENTS as readonly string[]).includes(p.summary.documentKey))), [options.packs]);
+  const shop = useMemo(() => ({ items: shopState.items && [...packItems, ...shopState.items], failed: shopState.failed }), [shopState, packItems]);
+  const equipmentEnv: EquipmentEnv = useMemo(() => ({ weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
   const equipment = equipmentOf(sel, equipmentEnv);
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
@@ -162,7 +167,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const committedModel = buildSheetModel(sel, weaponCategories, equipmentEnv);
   const wearing = wearingOf(sel, equipmentEnv, committedModel, equipment);
   // Rules data arriving moves the glow baseline without glowing. A load failing changes no value on the sheet, so it does not count.
-  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups, shopState]);
+  const arrived = useMemo(() => ({}), [weapons, armors, packs, itemGroups, rollTables, shopState]);
   const glow = useGlow(committedModel, arrived);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
@@ -592,7 +597,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
               ))}
               {goldOn && wealth ? (
-                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shopState.items} failed={shopState.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
+                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}

@@ -423,6 +423,20 @@ describe("starting equipment facts", () => {
     expect(PackFact.safeParse({ ...ok, source: undefined }).success).toBe(false);
   });
 
+  it("a pack price is optional, positive and to the copper", () => {
+    const ok = { kind: "packContents", entries: [item({ ref: "items" })], source: { featureId: null, name: "Contents" } };
+    for (const costGp of [7, 0.05, 100000]) expect(PackFact.safeParse({ ...ok, costGp }).success).toBe(true);
+    for (const costGp of [0, -1, 0.001, 100001, "7", null]) expect(PackFact.safeParse({ ...ok, costGp }).success).toBe(false);
+    expect(PackFact.parse(ok)).not.toHaveProperty("costGp");
+  });
+
+  it("a roll on a table is a background entry only", () => {
+    const roll = { kind: "rollOnTable", tableId: "zz_oddments", name: "Oddment", quantity: 1 };
+    expect(BackgroundFact.safeParse(bgEq([{ entries: [roll] }])).success).toBe(true);
+    expect(ClassFact.safeParse(classEq([{ entries: [roll] }])).success).toBe(false);
+    for (const bad of [{ tableId: "Bad Id" }, { name: "" }, { quantity: 0 }]) expect(BackgroundFact.safeParse(bgEq([{ entries: [{ ...roll, ...bad }] }])).success).toBe(false);
+  });
+
   describe("RecordFacts", () => {
     const wealth = { kind: "startingWealth", dice: 4, sides: 4, multiplier: 10, level: 1, source: eq };
     const rec = (table: string, facts: unknown[]) => ({ table, recordId: "zz_thing", documentKey: "zz-book", facts });

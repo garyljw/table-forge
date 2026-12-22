@@ -405,6 +405,7 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
     armorStatsOf: (id) => env.armors.get(id),
     packs: env.packs,
     groups: env.groups,
+    rollTables: env.rollTables,
     loadFailed: env.failed,
     weaponTraining: weaponTraining(training, BUILDER_LEVEL, (id) => category.get(id)),
     armorTraining: armorTraining(training, BUILDER_LEVEL),

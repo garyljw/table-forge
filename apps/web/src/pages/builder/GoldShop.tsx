@@ -2,13 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import {
   MAX_QUANTITY,
   SHOP_GROUPS,
+  basketName,
   canAfford,
   checkGoldRoll,
   formatCopper,
   gpToCopper,
   isBuyable,
-  itemStatLine,
-  parseTypedTotal,
+  itemDetailLine,
+  parseTypedGp,
+  typedGpHelp,
   rollText,
   rollWealth,
   shopGroupOf,
@@ -23,6 +25,7 @@ import {
   type StartingEquipment,
   type Wealth,
 } from "@table-forge/core";
+import { contentText } from "../builderEquipment.js";
 import { rollDie } from "./AbilityInputs.js";
 
 /** The choice at the top of the Equipment step: the class and background packages, or gold instead. */
@@ -123,9 +126,9 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const total = parseTypedTotal(wealth, text);
+    const total = parseTypedGp(wealth, text);
     if (total === null) {
-      setError(`Type a whole number from ${range.minTotal} to ${range.maxTotal} (the total of ${wealth.dice} dice with ${wealth.sides} sides).`);
+      setError(typedGpHelp(wealth));
       return;
     }
     setError(null);
@@ -144,7 +147,7 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
         <span className="tag pick-tag">Starting gold: {wealthText(wealth)}</span>
       </h3>
       <p className="b-hint">
-        Roll {wealth.dice} dice with {wealth.sides} sides and multiply the total by {wealth.multiplier} (from {range.minGp} to {range.maxGp} gp). Roll them here, or type in the total of your own roll.
+        Roll {wealth.dice} dice with {wealth.sides} sides and multiply the total by {wealth.multiplier} (from {range.minGp} to {range.maxGp} gp). Roll them here, or type in the gold from your own roll.
       </p>
       <div className="ab-toolbar">
         {!hasRoll ? (
@@ -184,10 +187,10 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
           </button>
         )}
         <form className="gold-typed" onSubmit={submit} noValidate>
-          <label htmlFor={typedId}>Or type in your own roll ({range.minTotal} to {range.maxTotal})</label>{" "}
+          <label htmlFor={typedId}>Or type in your own roll as gold ({range.minGp} to {range.maxGp} gp)</label>{" "}
           <input id={typedId} type="text" inputMode="numeric" autoComplete="off" value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />{" "}
           <button type="submit" className="b-btn">
-            Use this total
+            Use this gold
           </button>
         </form>
       </div>
@@ -218,10 +221,10 @@ function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll; gp: 
         </>
       ) : (
         <>
-          Typed in: {roll.total} × {wealth.multiplier} = <strong>{gp} gp</strong>
+          Typed in: <strong>{gp} gp</strong>
         </>
       )}
-      <span className="b-sr"> ({rollText(wealth, roll, gp)})</span>
+      {roll.kind === "rolled" && <span className="b-sr"> ({rollText(wealth, roll, gp)})</span>}
     </p>
   );
 }
@@ -272,8 +275,8 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
           <ul>
             {shop.gone.map((l) => (
               <li key={l.itemId}>
-                {l.name ?? l.itemId} × {l.quantity}{" "}
-                <button type="button" className="b-btn" aria-label={`Take ${l.name ?? l.itemId} out`} onClick={() => onAdjust(l.itemId, -l.quantity)}>
+                {l.name ?? basketName(l.itemId)} × {l.quantity}{" "}
+                <button type="button" className="b-btn" aria-label={`Take ${l.name ?? basketName(l.itemId)} out`} onClick={() => onAdjust(l.itemId, -l.quantity)}>
                   Take out
                 </button>
               </li>
@@ -297,10 +300,10 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
   );
 }
 
-/** The stat line of a shop item, from its own weapon or armour record. */
+/** The stat line of a shop item, from its own weapon or armour record (with a weapon's properties). */
 function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
   const r = shopRecord(item);
-  return itemStatLine(r.ref, r.itemId, data);
+  return itemDetailLine(r.ref, r.itemId, data);
 }
 
 /** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. */
@@ -361,10 +364,22 @@ function ShopRow({ item, quantity, fits, atMax, stats, onAdjust }: { item: ShopI
   const cost = formatCopper(gpToCopper(item.costGp));
   const noteId = useId();
   const blocked = !fits || atMax;
+  const [open, setOpen] = useState(false);
+  const insideId = useId();
   return (
     <li className={`shop-row${quantity > 0 ? " is-bought" : ""}`}>
       <span className="shop-name">
-        {item.name}
+        {item.pack ? (
+          <>
+            <button type="button" className="pack-toggle" aria-expanded={open} aria-controls={open ? insideId : undefined} onClick={() => setOpen(!open)}>
+              {item.name}
+              <span className="sr-only">{open ? ", hide what is inside" : ", show what is inside"}</span>
+            </button>{" "}
+            <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+          </>
+        ) : (
+          item.name
+        )}
         {stats && <span className="eq-stat"> {"—"} {stats}</span>}
       </span>
       <span className="shop-cost">{cost}</span>
@@ -383,6 +398,13 @@ function ShopRow({ item, quantity, fits, atMax, stats, onAdjust }: { item: ShopI
         <span id={noteId} className="b-quiet shop-poor">
           {atMax ? `At most ${MAX_QUANTITY}` : "Not enough gold"}
         </span>
+      )}
+      {item.pack && open && (
+        <ul id={insideId} className="pack-contents" aria-label={`Inside ${item.name}`}>
+          {item.pack.contents.map((c, k) => (
+            <li key={k}>{contentText(c)}</li>
+          ))}
+        </ul>
       )}
     </li>
   );

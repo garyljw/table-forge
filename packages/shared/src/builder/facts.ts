@@ -117,8 +117,16 @@ export type EquipmentEntry = z.infer<typeof EquipmentEntry>;
 export const EquipmentFollowsToolChoiceEntry = z.object({ kind: z.literal("followsToolChoice"), pick: z.number().int().min(0).max(3) });
 export type EquipmentFollowsToolChoiceEntry = z.infer<typeof EquipmentFollowsToolChoiceEntry>;
 
-/** An entry of a background's equipment: a class-style entry, or one that follows the tool pick. */
-export const BackgroundEquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry, EquipmentFollowsToolChoiceEntry]);
+/**
+ * One random result from a roll table, rolled by the player (the thing they get is the text of the row the roll lands on). Background entries only.
+ * `tableId` is the roll table record's id and `name` a short label for what is rolled, used on screen before the roll ("Roll for a ...").
+ * Example: `{ kind: "rollOnTable", tableId: "zz_zorp-oddments", name: "Oddment", quantity: 1 }`.
+ */
+export const EquipmentRollOnTableEntry = z.object({ kind: z.literal("rollOnTable"), tableId: RecordId, name: z.string().min(1).max(80), quantity: equipmentQuantity });
+export type EquipmentRollOnTableEntry = z.infer<typeof EquipmentRollOnTableEntry>;
+
+/** An entry of a background's equipment: a class-style entry, one that follows the tool pick, or a roll on a table. */
+export const BackgroundEquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry, EquipmentFollowsToolChoiceEntry, EquipmentRollOnTableEntry]);
 export type BackgroundEquipmentEntry = z.infer<typeof BackgroundEquipmentEntry>;
 
 /**
@@ -515,9 +523,10 @@ export const PackFact = z.discriminatedUnion("kind", [
   /**
    * What an equipment pack contains, read from the pack's own description (the book's list of what it "includes"). Specific items only,
    * each with its quantity; an item the book names that has no record has `itemId: null`. At most one per record.
-   * Example: `{ kind: "packContents", entries: [{ kind: "item", ref: "items", itemId: "zz_zorp-satchel", name: "Zorp satchel", quantity: 1 }, { kind: "item", ref: "items", itemId: "zz_glowing-pebble", name: "Glowing pebble", quantity: 10 }], source: { featureId: null, name: "Contents" } }`.
+   * `costGp` is the pack's own price in gp (to 1 cp), when the description lists one; a pack without it is not sold in the shop.
+   * Example: `{ kind: "packContents", costGp: 7, entries: [{ kind: "item", ref: "items", itemId: "zz_zorp-satchel", name: "Zorp satchel", quantity: 1 }, { kind: "item", ref: "items", itemId: "zz_glowing-pebble", name: "Glowing pebble", quantity: 10 }], source: { featureId: null, name: "Contents" } }`.
    */
-  z.object({ kind: z.literal("packContents"), entries: z.array(EquipmentItemEntry).min(1).max(30), source: FactSource }),
+  z.object({ kind: z.literal("packContents"), costGp: z.number().positive().max(100000).multipleOf(0.01).optional(), entries: z.array(EquipmentItemEntry).min(1).max(30), source: FactSource }),
 ]);
 export type PackFact = z.infer<typeof PackFact>;
 
