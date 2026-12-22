@@ -1,3 +1,4 @@
+import type { AbilityKey } from "@table-forge/shared";
 import type { ClassFact, SpeciesFact } from "@table-forge/shared";
 import type { FactSet, SkillResult } from "./proficiency.js";
 
@@ -124,6 +125,11 @@ export function hitPoints(i: { sides: HitDieSides; level: number; conMod: number
   }
   const bonuses = [...(i.bonuses ?? [])];
   return { total: gained + bonuses.reduce((n, b) => n + b.total, 0), die, constitution: gained - die, bonuses, hitDice: `${i.level}d${i.sides}` };
+}
+
+/** Initiative at the start of a fight: the Dexterity modifier. Null while the scores are not set. */
+export function initiative(mods: Readonly<Record<AbilityKey, number>> | null | undefined): number | null {
+  return mods ? mods.dexterity : null;
 }
 
 /** Passive Perception: 10 plus the Perception total (so proficiency and expertise count). Null when the skill totals are not worked out yet. */

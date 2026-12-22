@@ -108,6 +108,16 @@ export function CreditsPage() {
       <h2>Sources</h2>
       <Async state={docs}>{(d) => d.items.map((doc) => <DocumentEntry key={doc.key} doc={doc} />)}</Async>
 
+      <h2>Fonts</h2>
+      <p>
+        The character builder is set in two fonts, served by this app and licensed under the{" "}
+        <ExternalLink href="https://openfontlicense.org">SIL Open Font License 1.1</ExternalLink>.
+      </p>
+      <ul>
+        <li>Grenze: Copyright 2019 The Grenze Project Authors</li>
+        <li>Hanken Grotesk: Copyright 2021 The Hanken Grotesk Project Authors</li>
+      </ul>
+
       <h2>Licence texts</h2>
       <Async state={licenses}>
         {(l) =>

@@ -45,6 +45,37 @@ export function weaponStatLine(w: Partial<WeaponDamage> & { category?: string | 
   return parts.length > 0 ? parts.join(SEP) : null;
 }
 
+/** The extra weapon fields the longer line needs. */
+export interface WeaponExtras {
+  /** Normalised property keys, or null when the weapon's properties could not be read. */
+  properties?: readonly string[] | null;
+  versatileDice?: string | null;
+  range?: { normalFeet: number; longFeet: number } | null;
+}
+
+/** The order the properties are listed in. A range is written last, unless the weapon is thrown (then it follows "thrown"). */
+const PROPERTY_ORDER = ["ammunition", "finesse", "heavy", "light", "loading", "reach", "special", "thrown", "two-handed", "versatile"] as const;
+
+/** "finesse, light, thrown 20/60 ft", "ammunition, loading, two-handed, range 80/320 ft". Null when the properties are not recorded or there is nothing to say. */
+export function weaponPropertiesText(w: WeaponExtras): string | null {
+  const props = w.properties;
+  if (!props) return null;
+  const range = w.range ? `${w.range.normalFeet}/${w.range.longFeet} ft` : null;
+  const parts: string[] = PROPERTY_ORDER.filter((p) => props.includes(p)).map((p) => {
+    if (p === "thrown" && range) return `${p} ${range}`;
+    if (p === "versatile" && w.versatileDice) return `${p} ${w.versatileDice}`;
+    return p;
+  });
+  if (range && !props.includes("thrown")) parts.push(`range ${range}`);
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/** The stat line followed by the properties: "Martial melee · 1d8 slashing · versatile 1d10". For choosing a weapon; the sheet keeps the short line. */
+export function weaponDetailLine(w: Parameters<typeof weaponStatLine>[0] & WeaponExtras): string | null {
+  const parts = [weaponStatLine(w), weaponPropertiesText(w)].filter((x): x is string => x !== null);
+  return parts.length > 0 ? parts.join(SEP) : null;
+}
+
 const ARMOR_CLASS_WORD: Record<ArmorStats["category"], string> = { light: "Light", medium: "Medium", heavy: "Heavy", shield: "Shield" };
 
 /** "Light · AC 11 + Dex", "Medium · AC 14 + Dex (max 2)", "Heavy · AC 16", and "Shield · +2 AC" for a shield (its `acBase` is the bonus it adds). */
@@ -55,6 +86,15 @@ export function armorStatLine(a: ArmorStats): string {
   const dex = a.addsDexModifier && a.dexModifierCap !== 0;
   if (!dex) return `${word}${SEP}AC ${a.acBase}`;
   return `${word}${SEP}${a.dexModifierCap === null ? `AC ${a.acBase} + Dex` : `AC ${a.acBase} + Dex (max ${a.dexModifierCap})`}`;
+}
+
+/** As `itemStatLine`, with a weapon's properties added (used wherever something is being chosen). */
+export function itemDetailLine(ref: EquipmentTable | null, itemId: string | null, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
+  if (ref === "weapons") {
+    const w = data.weapons?.find((x) => x.id === itemId);
+    return w ? weaponDetailLine(w) : null;
+  }
+  return itemStatLine(ref, itemId, data);
 }
 
 /** The stat line of one item by its table and id, or null when it is not a weapon or armour, has no id, its record is not loaded, or (for a weapon) nothing at all is known about it. */

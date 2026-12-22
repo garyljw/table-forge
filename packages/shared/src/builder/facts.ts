@@ -117,8 +117,16 @@ export type EquipmentEntry = z.infer<typeof EquipmentEntry>;
 export const EquipmentFollowsToolChoiceEntry = z.object({ kind: z.literal("followsToolChoice"), pick: z.number().int().min(0).max(3) });
 export type EquipmentFollowsToolChoiceEntry = z.infer<typeof EquipmentFollowsToolChoiceEntry>;
 
-/** An entry of a background's equipment: a class-style entry, or one that follows the tool pick. */
-export const BackgroundEquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry, EquipmentFollowsToolChoiceEntry]);
+/**
+ * One random result from a roll table, rolled by the player (the thing they get is the text of the row the roll lands on). Background entries only.
+ * `tableId` is the roll table record's id and `name` a short label for what is rolled, used on screen before the roll ("Roll for a ...").
+ * Example: `{ kind: "rollOnTable", tableId: "zz_zorp-oddments", name: "Oddment", quantity: 1 }`.
+ */
+export const EquipmentRollOnTableEntry = z.object({ kind: z.literal("rollOnTable"), tableId: RecordId, name: z.string().min(1).max(80), quantity: equipmentQuantity });
+export type EquipmentRollOnTableEntry = z.infer<typeof EquipmentRollOnTableEntry>;
+
+/** An entry of a background's equipment: a class-style entry, one that follows the tool pick, or a roll on a table. */
+export const BackgroundEquipmentEntry = z.discriminatedUnion("kind", [EquipmentItemEntry, EquipmentAnyEntry, EquipmentFollowsToolChoiceEntry, EquipmentRollOnTableEntry]);
 export type BackgroundEquipmentEntry = z.infer<typeof BackgroundEquipmentEntry>;
 
 /**
@@ -263,6 +271,31 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "armorRestriction", forbiddenArmorIds: ["zz_chain-shirt"], shields: "nonMetalOnly", level: 1, source: { featureId: null, name: "Proficiencies" } }`.
    */
   z.object({ kind: z.literal("armorRestriction"), forbiddenArmorIds: z.array(z.string().min(1)).min(1).refine((a) => new Set(a).size === a.length, "Armour ids must be unique"), shields: z.enum(["nonMetalOnly", "forbidden", "allowed"]), ...classFactBase }),
+  /**
+   * A martial arts feature. It applies only while the character wears no armour, carries no shield, and is unarmed or holding only
+   * the weapons it covers (those conditions belong to this kind, so they are not recorded). While it applies: Dexterity may replace Strength
+   * for the attack and damage rolls of unarmed strikes and covered weapons, and the martial arts die may replace their damage die.
+   * - `dice`: the die at each level it changes, in ascending level order; the first level is the fact's own `level`.
+   * - `weaponIds`: weapon record ids that are covered by name (may be empty).
+   * - `simpleMelee`: simple melee weapons are covered too, apart from those with one of `exceptProperties`; null when they are not.
+   * - `bonusUnarmedStrike`: after the Attack action with an unarmed strike or covered weapon, one unarmed strike as a bonus action.
+   * At most one per record. Any `abilityUse` / `attackStyle` facts still exist for the ability analysis; this one is for the attack maths.
+   * Example: an invented "Zorp Fists" feature records
+   * `{ kind: "martialArts", dice: [{ level: 1, dice: "1d4" }, { level: 6, dice: "1d6" }], weaponIds: ["zz_zorp-blade"], simpleMelee: { exceptProperties: ["heavy"] }, bonusUnarmedStrike: true, level: 1, source: { featureId: "zz_brawler_zorp-fists", name: "Zorp Fists" } }`.
+   */
+  z.object({
+    kind: z.literal("martialArts"),
+    dice: z
+      .array(z.object({ level: z.number().int().min(1).max(20), dice: z.string().regex(/^[1-9]\d?d[1-9]\d{0,2}$/) }))
+      .min(1)
+      .refine((a) => a.every((d, i) => i === 0 || d.level > a[i - 1]!.level), "Dice levels must be strictly ascending"),
+    weaponIds: z.array(RecordId).refine((a) => new Set(a).size === a.length, "Weapon ids must be unique"),
+    simpleMelee: z
+      .object({ exceptProperties: z.array(z.enum(["two-handed", "heavy"])).refine((a) => new Set(a).size === a.length, "Properties must be unique") })
+      .nullable(),
+    bonusUnarmedStrike: z.boolean(),
+    ...classFactBase,
+  }),
   /**
    * Recorded on a BASE class only: the level at which the subclass is chosen (`level` is that level; a class that picks at 1st level has `level: 1`).
    */
@@ -490,9 +523,10 @@ export const PackFact = z.discriminatedUnion("kind", [
   /**
    * What an equipment pack contains, read from the pack's own description (the book's list of what it "includes"). Specific items only,
    * each with its quantity; an item the book names that has no record has `itemId: null`. At most one per record.
-   * Example: `{ kind: "packContents", entries: [{ kind: "item", ref: "items", itemId: "zz_zorp-satchel", name: "Zorp satchel", quantity: 1 }, { kind: "item", ref: "items", itemId: "zz_glowing-pebble", name: "Glowing pebble", quantity: 10 }], source: { featureId: null, name: "Contents" } }`.
+   * `costGp` is the pack's own price in gp (to 1 cp), when the description lists one; a pack without it is not sold in the shop.
+   * Example: `{ kind: "packContents", costGp: 7, entries: [{ kind: "item", ref: "items", itemId: "zz_zorp-satchel", name: "Zorp satchel", quantity: 1 }, { kind: "item", ref: "items", itemId: "zz_glowing-pebble", name: "Glowing pebble", quantity: 10 }], source: { featureId: null, name: "Contents" } }`.
    */
-  z.object({ kind: z.literal("packContents"), entries: z.array(EquipmentItemEntry).min(1).max(30), source: FactSource }),
+  z.object({ kind: z.literal("packContents"), costGp: z.number().positive().max(100000).multipleOf(0.01).optional(), entries: z.array(EquipmentItemEntry).min(1).max(30), source: FactSource }),
 ]);
 export type PackFact = z.infer<typeof PackFact>;
 
@@ -521,8 +555,11 @@ export const RecordFacts = z.discriminatedUnion("table", [
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty"]) atMostOne(kind);
   if (rf.table === "classes") {
-    for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle"]) atMostOne(kind);
+    for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle", "martialArts"]) atMostOne(kind);
     rf.facts.forEach((f, fi) => {
+      if (f.kind === "martialArts" && f.dice[0]?.level !== f.level) {
+        ctx.addIssue({ code: "custom", path: ["facts", fi, "dice"], message: "The first die level must be the fact's level" });
+      }
       if (f.kind !== "fightingStyle") return;
       if (new Set(f.options.map((o) => o.name)).size !== f.options.length) {
         ctx.addIssue({ code: "custom", path: ["facts", fi, "options"], message: "Fighting style option names must be unique" });

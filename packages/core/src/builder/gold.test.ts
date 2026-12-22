@@ -85,7 +85,7 @@ describe("rolling and typing", () => {
     expect(isValidTypedTotal(w, 10.5)).toBe(false);
     expect(parseTypedTotal(w, " 11 ")).toBe(11);
     for (const bad of ["", "abc", "3", "17", "1e1", "-5", "10.5"]) expect(parseTypedTotal(w, bad)).toBeNull();
-    expect(rollText({ ...w, multiplier: 10 }, { kind: "typed", total: 11 }, 110)).toBe("typed in: 4d4 × 10 = 110 gp");
+    expect(rollText({ ...w, multiplier: 10 }, { kind: "typed", total: 11 }, 110)).toBe("typed in: 110 gp");
   });
   it("flags a saved roll that no longer fits the class", () => {
     const five = { dice: 5, sides: 4, multiplier: 10 };

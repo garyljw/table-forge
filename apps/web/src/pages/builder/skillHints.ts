@@ -37,6 +37,8 @@ export const VITAL_HINTS: Record<string, string> = {
   armorClass: "How hard you are to hit: an attack hits you if its roll is at least your Armour Class.",
   attacks: "Roll a d20 and add the attack bonus; if the total meets or beats the target's Armour Class it hits, and you roll the damage.",
   fightingStyle: "A fighting specialty you pick once. It gives a small, permanent bonus.",
+  initiative: "When a fight starts everyone rolls a d20 and adds this. Highest goes first.",
+  profBonus: "You add this to everything you are trained in. It grows as you level up.",
   hp: "How much damage you can take before you fall unconscious.",
   hitDice: "Dice you can spend during a short rest to heal some hit points.",
   speed: "How many feet you can move on your turn.",
@@ -53,3 +55,20 @@ export function hintForKey(key: string): { name: string; text: string } | undefi
   if (kind === "save" && id && Object.hasOwn(SAVE_HINTS, id)) return { name: id, text: SAVE_HINTS[id as AbilityKey] };
   return undefined;
 }
+
+/** What each ability is about, in a few words. */
+export const ABILITY_HINTS: Record<AbilityKey, string> = {
+  strength: "Lifting, climbing and hitting hard.",
+  dexterity: "Dodging, sneaking and aiming.",
+  constitution: "Toughness and staying power.",
+  intelligence: "Memory, reasoning and book learning.",
+  wisdom: "Noticing things and reading people.",
+  charisma: "Charm, nerve and force of personality.",
+};
+
+/** A plain rules note under some ability columns. */
+export const ABILITY_NOTES: Partial<Record<AbilityKey, string>> = {
+  strength: "Also used for most melee attacks.",
+  dexterity: "Also adds to your initiative.",
+  constitution: "No skills, but it adds to your hit points.",
+};

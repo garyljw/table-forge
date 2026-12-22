@@ -1,0 +1,71 @@
+import { type SheetEntry, type SheetModel } from "../builderSheet.js";
+import { ATTACK_KEY_PREFIX, NOT_RECORDED } from "../builderAttacks.js";
+import type { StepId } from "../builderSteps.js";
+import { Panel } from "./Panel.js";
+import { Prompt } from "./parts.js";
+import { SourceNames } from "./sheetView.js";
+import { EntryDetail, Fold, stepsOf, useOpen, useValue } from "./sheetUi.js";
+import { VITAL_HINTS } from "./skillHints.js";
+
+const HAND_LABEL = { main: "Main hand", off: "Off hand", carried: "Carried" } as const;
+
+/** One attack line: the name, what to add to the d20, and the damage. Pressing it shows the sum. */
+function AttackRow({ entry }: { entry: SheetEntry }) {
+  const v = useValue(entry);
+  const a = entry.attack;
+  const at = useOpen(entry.key, `${entry.label.toLowerCase()}${a?.hand === "off" ? " off hand" : ""} attack`);
+  return (
+    <li className={`sheet-attack ${v.className}`} data-key={entry.key} data-opened={at.open || undefined}>
+      <button {...at.buttonProps} className="atk-btn">
+        {/* Only under a hand label, where a preview's "was" then has room without moving anything. */}
+        {a?.hand && (
+          <span className="atk-top">
+            <span className="atk-hand">{HAND_LABEL[a.hand]}</span>
+            {v.was !== null && <span className="was">was {v.was}</span>}
+          </span>
+        )}
+        <span className="atk-name">
+          {entry.label}
+          {!a?.hand && v.was !== null && (
+            <span className="was" title={`was ${v.was}`}>
+              {" "}
+              was {v.was}
+            </span>
+          )}
+        </span>
+        <span className="sr-only">, to hit </span>
+        <span className="atk-bonus">{a?.state === "ok" ? a.bonus : a?.state === "unrecorded" ? <Prompt>{NOT_RECORDED}</Prompt> : <Prompt>—</Prompt>}</span>
+        <span className="sr-only">, damage </span>
+        <span className="atk-damage">{a?.state === "ok" ? (a.damage ?? <Prompt>{NOT_RECORDED}</Prompt>) : a?.state === "scores" ? <Prompt>Needs ability scores</Prompt> : null}</span>
+        {a && a.notes.length > 0 && <span className="atk-notes">{a.notes.join(" · ")}</span>}
+      </button>
+      <SourceNames tags={entry.tags} isNew={v.isNewTag} />
+      <Fold at={at}>
+        <EntryDetail entry={entry} hint={VITAL_HINTS.attacks} withExplain />
+      </Fold>
+    </li>
+  );
+}
+
+/** The attacks: the main and off hand, the unarmed strike, then the other weapons owned. Lines are the sheet's `attack.*` entries, in model order. */
+export function Attacks({ display, onChooseGear }: { display: SheetModel; onChooseGear?: (id: StepId) => void }) {
+  const lines = Object.values(display).filter((e) => e.key.startsWith(ATTACK_KEY_PREFIX));
+  return (
+    <Panel title="Attacks" level="h2" className="sheet-attacks" linesDim={lines.length > 0} steps={[...new Set(lines.flatMap(stepsOf))]}>
+      {lines.length === 0 ? (
+        <Prompt>Your weapons appear here, with exactly what to roll.</Prompt>
+      ) : (
+        <ul className="atk-list">
+          {lines.map((e) => (
+            <AttackRow key={e.key} entry={e} />
+          ))}
+        </ul>
+      )}
+      {lines.some((e) => e.noWeapons) && (
+        <button type="button" className="todo" onClick={() => onChooseGear?.("equipment")}>
+          Choose or buy a weapon
+        </button>
+      )}
+    </Panel>
+  );
+}

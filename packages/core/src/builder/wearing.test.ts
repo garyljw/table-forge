@@ -38,6 +38,11 @@ describe("draft keys", () => {
     expect(parseWearing("zz_mail", "1")).toEqual({ armorId: "zz_mail", shield: true });
     expect(parseWearing("a".repeat(500), "2")).toEqual(NONE);
   });
+  it("reads and writes what is in each hand", () => {
+    expect(parseWearing(null, null, "zz_axe", "none")).toEqual({ ...NONE, main: "zz_axe", off: "none" });
+    expect(parseWearing(null, null, "", "a".repeat(500))).toEqual(NONE);
+    expect(encodeWearing({ ...NONE, main: "zz_axe", off: "none" })).toEqual({ wa: undefined, ws: undefined, hm: "zz_axe", ho: "none" });
+  });
   it("encodes back to the same", () => {
     expect(encodeWearing(NONE)).toEqual({ wa: undefined, ws: undefined });
     expect(encodeWearing({ armorId: "none", shield: false })).toEqual({ wa: "none", ws: "0" });

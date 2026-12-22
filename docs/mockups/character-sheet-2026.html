@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Living character sheet</title>
+<meta name="claude:search" content="A clickable mockup of a fantasy character builder where the whole character sheet stays in view and fills in as you choose. A coach panel beside it asks one question at a time, previews each option on the sheet, and explains any number in place. White sheet, deep red coach panel. Also known as a character creator or D&D 5e sheet prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#fff,#1b1517);--ink:light-dark(#1d1416,#f6eeee);--soft:light-dark(#6b5c5f,#b9a8ab);--line:light-dark(#e6dfe0,#3a2e31);--wash:light-dark(#f7f3f3,#251d1f);--hot:light-dark(#d1331c,#ff7a62);--hotwash:light-dark(#ffe9e3,#47211b);
+--coach:light-dark(#4a1420,#350d16);--coach2:light-dark(#5e1f2d,#4a1722);--cink:#fff4f2;--csoft:#e3bfc1;--pink:#ffcfc4;
+--class:light-dark(#2455c4,#8fb0ff);--race:light-dark(#9a4a00,#f5ac68);--scores:light-dark(#0b6b62,#66d0c4);--bg:light-dark(#8a1c5c,#f59acb);--gear:light-dark(#6433a8,#c3a0ff);--ease:cubic-bezier(.2,.8,.2,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px;border-radius:6px}
+h1,h2,h3,p,ul{margin:0;padding:0}
+#app{height:100%}
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 392px;height:100%;transition:grid-template-columns .5s var(--ease)}
+.shell.solo{grid-template-columns:minmax(0,1fr) 0px}
+.sheet{overflow:auto;padding:14px clamp(16px,2.6vw,40px) 40px}
+.sheet>*{max-width:1180px;margin-inline:auto}
+.top{display:flex;gap:16px;align-items:center;font-size:13px;color:var(--soft);margin-bottom:10px;flex-wrap:wrap}
+.top b{color:var(--ink)}.top .sp{flex:1}
+.top button{padding:6px 10px;border-radius:8px}.top button:hover{background:var(--wash);color:var(--ink)}
+/* who */
+.name{font:600 clamp(36px,4vw,50px)/1 Grenze,Georgia,serif;width:100%;padding:4px 0}
+.name::placeholder{color:var(--soft);opacity:.55}
+.who{font-size:18px;color:var(--soft);margin:4px 0 16px}
+.slot{color:var(--ink);font-weight:600;padding:3px 9px;margin:0 1px;border-radius:8px;box-shadow:inset 0 -2px var(--c,var(--line));transition:background .2s}
+.slot:hover,.slot.on{background:var(--wash)}
+.slot.empty{color:var(--soft);font-weight:500;box-shadow:inset 0 0 0 1.5px var(--line)}
+.slot.next{color:var(--hot);box-shadow:inset 0 0 0 1.5px var(--hot)}
+/* vitals */
+.vit{display:flex;border-block:1.5px solid var(--ink)}
+.v{flex:1 1 0;padding:12px 10px 12px 14px;border-left:1px solid var(--line);transition:flex-grow .45s var(--ease),background .3s;overflow:hidden;position:relative;text-align:left}
+.v:first-child{border-left:0}
+.v.open{flex-grow:3.4;background:var(--wash)}
+.v>button{display:block;width:100%}
+.lab{display:block;font-size:13px;color:var(--soft);white-space:nowrap}
+.big{font:600 38px/1.05 Grenze,Georgia,serif;display:inline-block;white-space:nowrap}
+.v.open{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px}
+.was{font:500 13px "Hanken Grotesk",sans-serif;color:var(--hot);margin-left:6px;white-space:nowrap}
+.blank{color:var(--soft);opacity:.4}
+/* marks */
+.pv .n,.pv.n{color:var(--hot)}
+.hot{animation:hot 2.4s ease-out}
+@keyframes hot{0%,35%{background:var(--hotwash)}100%{background:transparent}}
+.dim{opacity:.22}.sheet [data-k],.sheet section{transition:opacity .25s,background .3s}
+.lit{background:var(--hotwash)}
+/* abilities */
+.abs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1.5px solid var(--ink);margin-bottom:4px}
+.ab{padding:14px 10px 12px;border-left:1px solid var(--line)}.ab:first-child{border-left:0}
+.abh{display:block;width:100%;padding:0 4px 8px}
+.abh .big{font-size:46px}
+.abh h3{font-size:15px;font-weight:700}
+.score{color:var(--soft);font-size:14px;margin-left:8px}
+.star{color:var(--hot);font-size:13px;font-weight:600}
+.step{display:flex;align-items:center;justify-content:space-between;margin:0 4px 10px;border-radius:10px;background:var(--wash);animation:in .35s var(--ease)}
+.step button{width:40px;height:40px;text-align:center;font-size:20px;border-radius:10px}.step button:hover:not(:disabled){background:var(--hot);color:var(--paper)}.step button:disabled{opacity:.25;cursor:default}
+.step b{font-size:17px}
+.row{display:flex;width:100%;gap:7px;align-items:center;padding:4px 4px;border-radius:7px;font-size:14px;line-height:1.35}
+.row:hover{background:var(--wash)}
+.row .t{flex:1}.row .n{font-weight:700}
+.dot{flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--soft);opacity:.55}
+.dot.y{background:var(--ink);box-shadow:none;opacity:1}
+.save{border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;margin-bottom:4px;padding-bottom:7px}
+.save .t{font-weight:600}
+.row.can{box-shadow:inset 0 0 0 1.5px var(--hot);margin-bottom:3px}.row.can .dot{box-shadow:inset 0 0 0 1.5px var(--hot);opacity:1}
+.row.can:hover{background:var(--hotwash)}.row.mine{background:var(--hot);color:var(--paper);margin-bottom:3px}.row.mine .dot{background:var(--paper)}
+.also{font-size:13px;color:var(--soft);padding:4px}
+/* in-place detail */
+.fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s var(--ease)}
+.fold.o{grid-template-rows:1fr}.fold>div{overflow:hidden}
+.why{font-size:14px;padding:4px 4px 10px;animation:in .4s var(--ease)}
+.v .why{padding:0;align-self:center}
+.sum{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
+.sum span{padding:2px 8px;border-radius:7px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line);font-size:13px}
+.sum b{color:var(--c,var(--ink))}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}}
+/* lower */
+.low{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:0;padding-top:0}
+.low>section{padding:14px 18px;border-left:1px solid var(--line)}.low>section:first-child{border-left:0;padding-left:4px}
+.low h2{font:600 22px/1.1 Grenze,Georgia,serif;margin-bottom:8px}
+.atk{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1.2fr);gap:4px 14px;align-items:baseline;width:100%;padding:7px 4px;border-top:1px solid var(--line)}
+.atk:hover{background:var(--wash)}
+.atk b{font:600 24px/1 Grenze,Georgia,serif}
+.low li{list-style:none;padding:3px 0}.low small{color:var(--soft);font-size:13px}
+.ghost{color:var(--soft)}
+.link{color:var(--hot);font-weight:600;padding:6px 0}
+/* coach */
+.coach{background:var(--coach);color:var(--cink);overflow:hidden;display:flex}
+.cin{width:392px;flex:none;display:flex;flex-direction:column;height:100%}
+.coach :focus-visible{outline-color:var(--pink)}
+.steps{display:flex;padding:16px 20px 0;gap:4px}
+.steps button{flex:1;font-size:13px;color:var(--csoft);padding:8px 0 6px;border-top:3px solid var(--coach2)}
+.steps .done{border-color:var(--csoft)}.steps .cur{border-color:var(--pink);color:var(--cink);font-weight:700}
+.ask{padding:16px 24px 12px}
+.ask h2{font:600 30px/1.05 Grenze,Georgia,serif;margin-bottom:8px;text-wrap:balance}
+.ask p{color:var(--csoft)}
+.body{flex:1;overflow:auto;padding:0 14px 12px}
+.opt{display:block;width:100%;padding:11px 12px;border-radius:12px;transition:background .15s}
+.opt:hover,.opt:focus-visible{background:var(--coach2)}
+.opt.on{background:var(--cink);color:#3a0f18}
+.opt .h{display:flex;gap:10px;align-items:baseline}.opt .h b{font-size:17px;flex:1}
+.opt p{font-size:14px;color:var(--csoft)}.opt.on p{color:#6b3a42}
+.fit{font-size:13px;color:var(--pink);font-weight:600}.opt.on .fit{color:#a82a17}
+.opt .more{font-size:14px;padding-top:6px}
+.foot{padding:14px 20px 18px;background:var(--coach2)}
+.did{font-size:14px;margin-bottom:12px;animation:up .5s var(--ease)}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+.did li{list-style:none;display:flex;gap:8px;padding:2px 0;color:var(--csoft)}.did b{color:var(--cink);white-space:nowrap}
+.go{display:block;width:100%;text-align:center;background:var(--pink);color:#3a0f18;font-weight:700;padding:13px;border-radius:12px}
+.go:hover{background:#fff}.go.q{background:none;color:var(--cink);box-shadow:inset 0 0 0 1.5px var(--csoft);margin-bottom:8px}
+.go.q:hover{background:var(--coach)}
+.pts{font:600 46px/1 Grenze,serif}
+.tab{display:none}
+@media(min-width:861px) and (max-width:1180px){.shell{grid-template-columns:minmax(0,1fr) 330px}.cin{width:330px}.abs{grid-template-columns:repeat(3,minmax(0,1fr))}.ab:nth-child(4){border-left:0}.ab:nth-child(n+4){border-top:1px solid var(--line)}.low{grid-template-columns:1fr 1fr}.low>section:first-child{grid-column:1/-1}.low>section:nth-child(2){border-left:0;padding-left:4px}.vit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.v:nth-child(4){border-left:0}.v:nth-child(n+4){border-top:1px solid var(--line)}.v.open{grid-column:1/-1;border-left:0}}
+@media(max-width:860px){.shell,.shell.solo{display:block}.sheet{height:100%;padding-bottom:58dvh}
+.solo .sheet{padding-bottom:90px}.hc{display:none}
+.vit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.v{border-left:0;padding:9px 8px}.v.open{grid-column:1/-1}.v .big{font-size:32px}
+.abs{grid-template-columns:repeat(2,minmax(0,1fr))}.ab{border-left:0;border-top:1px solid var(--line)}.ab:nth-child(even){border-left:1px solid var(--line)}
+.row{min-height:38px}.low{grid-template-columns:minmax(0,1fr)}.low>section{border-left:0;padding-inline:4px;border-top:1px solid var(--line)}
+.coach{position:fixed;inset:auto 0 0;height:52dvh;border-radius:20px 20px 0 0;transition:height .45s var(--ease);box-shadow:0 -10px 30px #0003}
+.solo .coach{height:62px}.cin{width:100%}
+.tab{display:block;width:100%;text-align:center;padding:12px;font-weight:700;color:var(--pink);flex:none}
+.steps{padding-top:0;overflow-x:auto;gap:10px}.steps button{flex:1 0 auto}.ask{padding:10px 18px 8px}.ask h2{font-size:24px;margin-bottom:4px}.foot{padding:10px 16px 14px}.did li:nth-child(n+3){display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.hot{background:var(--hotwash)}}
+</style></head><body><div id="app"><p style="padding:24px">Laying out the sheet…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/preact/standalone.umd.js"></script>
+<script>{
+const {html,render}=htmPreact;
+const AB={str:'Strength',dex:'Dexterity',con:'Constitution',int:'Intelligence',wis:'Wisdom',cha:'Charisma'},AK=Object.keys(AB);
+const ABW={str:'Lifting, climbing, hitting hard.',dex:'Dodging, sneaking, aiming.',con:'Toughness. Adds to hit points.',int:'Memory, reasoning, book learning.',wis:'Noticing things, reading people.',cha:'Charm, nerve, force of personality.'};
+const ALSO={str:'Also used for most melee attacks.',con:'No skills, but it adds to your hit points.'};
+const SK={ath:['Athletics','str','climb, swim, jump or shove'],acr:['Acrobatics','dex','keep your balance or tumble past someone'],sle:['Sleight of Hand','dex','pick a pocket or palm something'],ste:['Stealth','dex','sneak or hide'],arc:['Arcana','int','recognise magic'],his:['History','int','remember past events and places'],inv:['Investigation','int','search for clues or work out a trap'],nat:['Nature','int','identify plants, beasts and weather'],rel:['Religion','int','know about gods and rites'],ani:['Animal Handling','wis','calm or read an animal'],ins:['Insight','wis','tell if someone is lying'],med:['Medicine','wis','help the dying or diagnose illness'],per:['Perception','wis','spot, hear or notice something'],sur:['Survival','wis','track, forage or find your way'],dec:['Deception','cha','lie convincingly'],itm:['Intimidation','cha','frighten someone into it'],prf:['Performance','cha','entertain a crowd'],prs:['Persuasion','cha','win someone over honestly']};
+const W={longsword:['Longsword','1d8','slashing','',"m"],greatsword:['Greatsword','2d6','slashing','two hands',"m"],longbow:['Longbow','1d8','piercing','up to 150 ft','r'],xbow:['Light crossbow','1d8','piercing','up to 80 ft','r'],rapier:['Rapier','1d8','piercing','','f'],shortbow:['Shortbow','1d6','piercing','up to 80 ft','r'],dagger:['Dagger','1d4','piercing','can be thrown 20 ft','f'],staff:['Quarterstaff','1d6','bludgeoning','','m'],mace:['Mace','1d6','bludgeoning','','m'],greataxe:['Greataxe','1d12','slashing','two hands','m'],handaxe:['Handaxe','1d6','slashing','can be thrown 20 ft','m'],javelin:['Javelin','1d6','piercing','can be thrown 30 ft','m'],shortsword:['Shortsword','1d6','piercing','','f']};
+const AR={chain:['Chain mail',16,0],leather:['Leather armour',11,9],scale:['Scale mail',14,2]};
+const C={
+fighter:{n:'Fighter',t:'Good with every weapon and hard to put down.',more:'The simplest class to play well. You hit things, and you keep standing.',hd:10,sv:['str','con'],pri:['str','con','dex','wis','cha','int'],main:['str','con'],tr:'All armour, shields, all weapons',c:2,sk:['acr','ani','ath','his','ins','itm','per','sur'],kits:[['Sword and shield','Hard to hit. The safe choice.','chain',1,['longsword','xbow']],['Big sword','More damage, easier to hit.','chain',0,['greatsword','handaxe']],['Archer','Fight from a distance.','leather',0,['longbow','shortsword']]]},
+barbarian:{n:'Barbarian',t:'Rage, muscle and a very large axe.',more:'Also simple. You take hits so your friends do not have to.',hd:12,sv:['str','con'],pri:['str','con','dex','wis','cha','int'],main:['str','con'],tr:'Light and medium armour, shields, all weapons',un:1,c:2,sk:['ani','ath','itm','nat','per','sur'],kits:[['Greataxe','One huge swing. No armour needed.',null,0,['greataxe','handaxe']],['Longsword and javelins','Steadier, with something to throw.',null,0,['longsword','javelin']]]},
+rogue:{n:'Rogue',t:'Quick, sneaky and good at almost everything.',more:'You know more skills than anyone and strike where it hurts.',hd:8,sv:['dex','int'],pri:['dex','int','con','wis','cha','str'],main:['dex','int'],tr:'Light armour, simple weapons, light blades',c:4,sk:['acr','ath','dec','ins','itm','inv','per','prf','prs','sle','ste'],kits:[['Rapier and bow','Fence up close, shoot from afar.','leather',0,['rapier','shortbow','dagger']],['Shortsword and dagger','Two small blades.','leather',0,['shortsword','dagger']]]},
+cleric:{n:'Cleric',t:'Holy magic in heavy boots: heals and fights.',more:'Every group is glad of one. You will also choose spells, which adds some reading.',hd:8,sv:['wis','cha'],pri:['wis','con','str','dex','cha','int'],main:['wis','con'],tr:'Light and medium armour, shields, simple weapons',c:2,sk:['his','ins','med','prs','rel'],kits:[['Mace and scale mail','Stand at the front.','scale',1,['mace','xbow']],['Mace and leather','Quieter, a little easier to hit.','leather',1,['mace','xbow']]]},
+wizard:{n:'Wizard',t:'Solves problems with a spellbook. Fragile.',more:'The most powerful toolbox and the most to read. Stay behind the others.',hd:6,sv:['int','wis'],pri:['int','con','dex','wis','cha','str'],main:['int','con'],tr:'No armour, a few simple weapons',c:2,sk:['arc','his','ins','inv','med','rel'],kits:[['Quarterstaff','Sturdier in a scuffle.',null,0,['staff']],['Dagger','Small, and you can throw it.',null,0,['dagger']]]}};
+const R={human:{n:'Human',t:'A little better at everything.',b:{str:1,dex:1,con:1,int:1,wis:1,cha:1},sp:30,l:'Common and one more'},dwarf:{n:'Hill dwarf',t:'Tough as rock, and just as patient.',b:{con:2,wis:1},sp:25,hp:1,dk:1,l:'Common, Dwarvish'},elf:{n:'High elf',t:'Graceful, sharp-eyed and clever.',b:{dex:2,int:1},sp:30,dk:1,s:'per',l:'Common, Elvish and one more'},halfling:{n:'Lightfoot halfling',t:'Small, cheerful and easy to overlook.',b:{dex:2,cha:1},sp:25,l:'Common, Halfling'},orc:{n:'Half-orc',t:'Fierce, and refuses to stay down.',b:{str:2,con:1},sp:30,dk:1,s:'itm',l:'Common, Orc'}};
+const B={guard:{n:'Town guard',t:'Long nights on the wall.',s:['ath','ins'],g:'Lantern, uniform'},acolyte:{n:'Acolyte',t:'Raised in a temple.',s:['ins','rel'],g:'Holy symbol, prayer book'},dock:{n:'Dockhand',t:'Rope, tar and sea stories.',s:['ath','sur'],g:'Coil of rope, hook'},scholar:{n:'Hedge scholar',t:'Self-taught, and proud of it.',s:['arc','his'],g:'Ink, a stack of notes'},player:{n:'Street performer',t:'Knows how to hold a crowd.',s:['acr','prf'],g:'Costume, a battered lute'}};
+const ST=[['cls','Class'],['race','Race'],['base','Scores'],['bg','Past'],['picks','Skills'],['kit','Gear']];
+const COST={8:0,9:1,10:2,11:3,12:4,13:5,14:7,15:9},ARR=[15,14,13,12,10,8];
+const sg=n=>n==null?'–':(n<0?'−':'+')+Math.abs(n),mod=x=>Math.floor((x-10)/2);
+const sug=c=>Object.fromEntries((c?C[c].pri:AK).map((a,i)=>[a,ARR[i]]));
+const left=b=>27-AK.reduce((t,a)=>t+COST[b[a]],0);
+/* every number carries its parts, so it can explain itself */
+function model(s){const c=C[s.cls],r=R[s.race],b=B[s.bg],k=c&&s.kit!=null?c.kits[s.kit]:null,m={},E=(k,v,p=[],x={})=>m[k]={v,p,...x};
+const sc={},md={};for(const a of AK){sc[a]=s.base?s.base[a]+(r?.b[a]||0):null;md[a]=sc[a]==null?null:mod(sc[a]);E('a.'+a,md[a]==null?null:sg(md[a]),[...(s.base?[[s.base[a],'your score','scores']]:[]),...(r?.b[a]?[['+'+r.b[a],r.n,'race']]:[])],{score:sc[a]})}
+const has={};for(const x of b?.s||[])has[x]=['bg',b.n];if(r?.s)has[r.s]=['race',r.n];for(const x of s.picks)has[x]=['class',c?.n];
+for(const a of AK){const y=c?.sv.includes(a);E('s.'+a,md[a]==null?null:sg(md[a]+(y?2:0)),[[sg(md[a]),AB[a],'scores'],...(y?[['+2','trained by '+c.n,'class']]:[])],{y})}
+for(const x in SK){const a=SK[x][1],y=has[x];E('k.'+x,md[a]==null?null:sg(md[a]+(y?2:0)),[[sg(md[a]),AB[a],'scores'],...(y?[['+2','trained by '+y[1],y[0]]]:[])],{y:!!y})}
+const dx=md.dex,ar=k?.[2]?AR[k[2]]:null;let ac=null,ap=[];
+if(dx!=null){if(ar){const d=ar[2]?Math.min(dx,ar[2]):0;ac=ar[1]+d;ap=[[ar[1],ar[0],'gear'],...(d?[[sg(d),'Dexterity','scores']]:[])]}else{ac=10+dx+(c?.un?md.con:0);ap=[[10,'everyone starts here','scores'],[sg(dx),'Dexterity','scores'],...(c?.un?[[sg(md.con),'Constitution, a '+c.n+' trick','class']]:[])]}if(k?.[3]){ac+=2;ap.push(['+2','Shield','gear'])}}
+E('ac',ac,ap);E('hp',c&&md.con!=null?c.hd+md.con+(r?.hp||0):null,c?[[c.hd,c.n,'class'],...(md.con!=null?[[sg(md.con),'Constitution','scores']]:[]),...(r?.hp?[['+1',r.n,'race']]:[])]:[]);
+E('init',dx==null?null:sg(dx),[[sg(dx),'Dexterity','scores']]);E('speed',r?r.sp+' ft':null,r?[[r.sp+' ft',r.n,'race']]:[]);E('prof',c?'+2':null,[['+2','level 1','class']]);
+E('pp',md.wis==null?null:10+md.wis+(has.per?2:0),[[10,'everyone starts here','scores'],[sg(md.wis),'Wisdom','scores'],...(has.per?[['+2','trained by '+has.per[1],has.per[0]]]:[])]);
+m.atk=(k?.[4]||[]).map(w=>{const x=W[w],a=x[4]=='r'?'dex':x[4]=='f'&&md.dex>md.str?'dex':'str',q=md[a];return{k:'w.'+w,x,v:q==null?null:sg(q+2),d:x[1]+(q?' '+(q<0?'−':'+')+' '+Math.abs(q):'')+' '+x[2],p:[[sg(q),AB[a],'scores'],['+2','trained by '+c.n,'class']]}});
+for(const w of m.atk)m[w.k]=w;
+m.gear=[...(ar?[[ar[0],'gear']]:[]),...(k?.[3]?[['Shield','gear']]:[]),...(k?k[4].map(w=>[W[w][0],'gear']):[]),...(b?b.g.split(', ').map(x=>[x[0].toUpperCase()+x.slice(1),'bg']):[])];
+m.train=c?.tr;m.lang=r?.l;m.dark=r?.dk;return m}
+const LBL={ac:'Armour Class',hp:'Hit points',init:'Initiative',speed:'Speed',prof:'Proficiency',pp:'Passive Perception'};
+const HOW={ac:'Enemies must roll this number or higher to hit you.',hp:'Damage you can take before you fall. It goes down as you are hurt and comes back when you rest.',init:'When a fight starts everyone rolls a d20 and adds this. Highest goes first.',speed:'How far you can move on your turn. One map square is 5 ft.',prof:'A bonus you add to everything you are trained in. It grows as you level up.',pp:'What you notice without trying. The DM checks it so you never have to ask.'};
+const NEED={ac:'Set your ability scores to see this.',hp:'Comes from your class and your Constitution.',init:'Set your ability scores to see this.',speed:'Comes from your race.',prof:'Comes with your class.',pp:'Set your ability scores to see this.'};
+const label=k=>LBL[k]||(k[0]=='a'?AB[k.slice(2)]:k[0]=='s'?AB[k.slice(2)]+' save':k[0]=='k'?SK[k.slice(2)][0]:W[k.slice(2)]?.[0]);
+const TOUR=[['A fight starts','Everyone rolls a d20 and adds Initiative. The highest roll goes first.',['init']],['Your turn: move','You can walk up to your Speed, before or after you act.',['speed']],['Your turn: attack','Pick a weapon. Roll a d20 and add the first number. If you reach the target’s Armour Class you hit, so roll the damage beside it.',['atk']],['Someone attacks you','They roll against your Armour Class. If they hit, take the damage off your hit points.',['ac','hp']],['A spell or trap hits you','The DM names an ability and says “make a save”. Roll a d20 and add the save in that column.',AK.map(a=>'s.'+a)],['Everything else','Tell the DM what you want to try. They name a skill, and you roll a d20 and add its number.',Object.keys(SK).map(x=>'k.'+x)]];
+const blank=()=>({name:'',cls:null,race:null,base:null,bg:null,picks:[],kit:null,step:'cls',open:null,pre:null,src:null,did:null,hot:{},coach:true,tour:-1});
+const full=()=>({...blank(),name:'Tamsin',cls:'fighter',race:'human',base:sug('fighter'),bg:'guard',picks:['per','itm'],kit:0,step:'end'});
+let S=window.claude?.hot?.data?.name!=null?window.claude.hot.data:blank(),timer;
+window.claude?.hot?.snapshot?.(()=>S);
+const isDone=(s,k)=>k=='picks'?!!s.cls&&s.picks.length==C[s.cls].c:k=='base'?!!s.base&&left(s.base)==0:s[k]!=null;
+const nextOf=s=>ST.find(([k])=>!isDone(s,k))?.[0]||'end';
+const set=p=>{S={...S,...p};draw()};
+const KEYS=m=>Object.keys(m).filter(k=>LBL[k]||/^[aksw]\./.test(k));
+/* a real choice: apply it, mark what changed, and say so */
+function commit(p){const a=model(S),n={...S,...p,pre:null};
+if(p.cls&&p.cls!=S.cls){n.kit=null;n.picks=[];if(S.base&&S.auto!==false)n.base=sug(p.cls)}
+const r=R[n.race],b=B[n.bg],own=[...(b?.s||[]),r?.s];n.picks=n.picks.filter(x=>!own.includes(x));
+const m=model(n),ch=KEYS(m).filter(k=>(a[k]?.v??null)!==m[k].v||!!a[k]?.y!=!!m[k].y);
+n.hot=Object.fromEntries(ch.map(k=>[k,Date.now()]));n.did=ch;S=n;draw();clearTimeout(timer);timer=setTimeout(()=>set({hot:{}}),2500)}
+const go=k=>{set({step:k,pre:null,did:null,open:null,tour:-1,coach:true});if(innerWidth<861)document.getElementById(k=='base'||k=='picks'?'abs':k=='kit'?'low':'who')?.scrollIntoView({behavior:'smooth',block:'start'})};
+const pre=p=>S.pre!==p&&set({pre:p});
+const tog=k=>set({open:S.open==k?null:k});
+let lastTour=-1;function draw(){render(html`<${App}/>`,document.getElementById('app'));if(S.tour!==lastTour){lastTour=S.tour;if(S.tour>=0)requestAnimationFrame(()=>document.querySelector('.lit')?.scrollIntoView({behavior:'smooth',block:innerWidth<861?'start':'nearest'}))}}
+document.getElementById('app').textContent='';
+const Why=({e,t})=>html`<div class="why">${e.v!=null&&e.p.length?html`<div class="sum">${e.p.map(([n,l,c])=>html`<span style=${`--c:var(--${c})`}><b>${n}</b> ${l}</span>`)}</div>`:''}<p>${t}</p></div>`;
+function App(){const s=S,m0=model(s),ps=s.pre?{...s,...s.pre}:s;if(s.pre?.cls&&s.pre.cls!=s.cls){ps.kit=null;ps.picks=[]}const m=s.pre?model(ps):m0;
+const tour=TOUR[s.tour];
+const K=k=>{const e=m[k],o=m0[k],pv=s.pre&&(o?.v!==e.v||!!o?.y!=!!e.y);const lit=tour?.[2].includes(k),dim=(tour&&!lit)||(s.src&&!e.p.some(p=>p[2]==s.src&&e.v!=null));return{cls:`${pv?' pv':''}${s.hot[k]?' hot':''}${lit?' lit':''}${dim?' dim':''}`,was:pv&&o?.v!=null&&o.v!==e.v?o.v:null}};
+const c=C[ps.cls],nx=nextOf(s);
+const slot=(k,src,d,txt)=>{const v=ps[k];return html`<button class=${`slot${v?'':' empty'}${s.step==k?' on':''}${!v&&nx==k?' next':''}`} style=${v?`--c:var(--${src})`:''} onClick=${()=>go(k)} onMouseEnter=${()=>v&&!s.pre&&set({src})} onMouseLeave=${()=>s.src&&set({src:null})}>${v?d[v].n:txt}</button>`};
+const Vit=k=>{const e=m[k],x=K(k),o=s.open==k;return html`<div data-k=${k} key=${k} class=${'v'+(o?' open':'')+x.cls}><button aria-expanded=${o} onClick=${()=>tog(k)}><span class="lab">${LBL[k]}</span><span class=${'big n'+(e.v==null?' blank':'')}>${e.v??'–'}</span>${x.was!=null?html`<span class="was">was ${x.was}</span>`:''}</button>${o?html`<${Why} e=${e} t=${e.v==null?NEED[k]:HOW[k]}/>`:''}</div>`};
+const free=s.cls?C[s.cls].c-s.picks.length:0;
+const Row=(k,sv)=>{const id=k.slice(2),e=m[k],x=K(k),o=s.open==k,mine=!sv&&s.picks.includes(id),can=!sv&&s.step=='picks'&&s.cls&&C[s.cls].sk.includes(id)&&!e.y&&free>0,pk=s.step=='picks'&&mine;
+return html`<div key=${k}><button data-k=${k} class=${`row${sv?' save':''}${can?' can':''}${pk?' mine':''}${x.cls}`} aria-expanded=${o} aria-pressed=${can||pk?pk:undefined} onClick=${()=>can?commit({picks:[...s.picks,id]}):pk?commit({picks:s.picks.filter(z=>z!=id)}):tog(k)}><span class=${'dot'+(e.y?' y':'')}></span><span class="t">${sv?'Save':SK[id][0]}</span><span class=${'n'+(e.v==null?' blank':'')}>${e.v??'–'}</span></button><div class=${'fold'+(o?' o':'')}><div>${o?html`<${Why} e=${e} t=${sv?`Roll a d20 and add this when something makes you resist with ${AB[id]}.`:`Roll a d20 and add this to ${SK[id][2]}.${e.y?'':' You are not trained in it, but you can still try.'}`}/>`:''}</div></div></div>`};
+const Ab=a=>{const k='a.'+a,e=m[k],x=K(k),o=s.open==k,b=s.base;return html`<div class="ab" key=${a}><button data-k=${k} class=${'abh'+x.cls} aria-expanded=${o} onClick=${()=>tog(k)}><h3>${AB[a]}${c?.main.includes(a)&&s.step=='base'?html` <span class="star">key</span>`:''}</h3><span class=${'big n'+(e.v==null?' blank':'')}>${e.v??'–'}</span><span class="score">${e.score??''}</span>${x.was!=null?html`<span class="was">was ${x.was}</span>`:''}</button>
+${s.step=='base'?html`<div class="step"><button aria-label=${'Lower '+AB[a]} disabled=${!b||b[a]<=8} onClick=${()=>{commit({base:{...b,[a]:b[a]-1},auto:false})}}>−</button><b>${b?b[a]:'8'}</b><button aria-label=${'Raise '+AB[a]} disabled=${b&&(b[a]>=15||left({...b,[a]:b[a]+1})<0)} onClick=${()=>{const z=b||Object.fromEntries(AK.map(i=>[i,8]));commit({base:{...z,[a]:z[a]+1},auto:false})}}>+</button></div>`:''}
+<div class=${'fold'+(o?' o':'')}><div>${o?html`<${Why} e=${{...e,v:e.score}} t=${ABW[a]+' The large number is the one you add to rolls. The small one is the score it comes from.'}/>`:''}</div></div>
+${Row('s.'+a,1)}${Object.keys(SK).filter(x=>SK[x][1]==a).map(x=>Row('k.'+x))}${ALSO[a]?html`<p class="also">${ALSO[a]}</p>`:''}</div>`};
+const dimS=key=>tour&&!tour[2].includes(key)?'dim':tour&&key=='atk'?'lit':'';
+return html`<div class=${'shell'+(s.coach?'':' solo')}><main class="sheet">
+<div class="top"><b>table-forge</b><span>Mockup. Try it:</span><button onClick=${()=>{S=blank();draw()}}>Start blank</button><button onClick=${()=>{S=full();draw()}}>See it finished</button><span class="sp"></span><button class="hc" aria-pressed=${s.coach} onClick=${()=>set({coach:!s.coach})}>${s.coach?'Hide coach':'Show coach'}</button></div>
+<header id="who" class=${tour?'dim':''}><input id="cname" class="name" aria-label="Character name" placeholder="Name your character" value=${s.name} onInput=${e=>set({name:e.target.value})}/>
+<p class="who">Level 1 ${slot('race','race',R,'race')} ${slot('cls','class',C,'class')} who used to be ${ps.bg=='acolyte'?'an':'a'} ${slot('bg','bg',B,'…something else')}</p></header>
+<div class="vit">${['ac','hp','init','speed','prof','pp'].map(Vit)}</div>
+<div class="abs" id="abs">${AK.map(Ab)}</div>
+<div class="low" id="low"><section class=${dimS('atk')}><h2>Attacks</h2>${m.atk.length?m.atk.map(w=>{const x=K(w.k),o=s.open==w.k;return html`<div key=${w.k}><button data-k=${w.k} class=${'atk'+x.cls.replace(' dim',tour?'':' dim')} aria-expanded=${o} onClick=${()=>tog(w.k)}><span><strong>${w.x[0]}</strong>${w.x[3]?html` <small>${w.x[3]}</small>`:''}</span><b class="n">${w.v??'–'}</b><span>${w.d}</span></button><div class=${'fold'+(o?' o':'')}><div>${o?html`<${Why} e=${w} t=${`Roll a d20 and add ${w.v}. Match the target’s Armour Class to hit, then roll ${w.d}.`}/>`:''}</div></div></div>`}):html`<p class="ghost">Your weapons appear here, with exactly what to roll.</p>${nx=='kit'&&s.step!='kit'?html`<button class="link" onClick=${()=>go('kit')}>Choose your gear</button>`:''}`}</section>
+<section class=${tour?'dim':''}><h2>Carrying</h2>${m.gear.length?html`<ul>${m.gear.map(([g,x])=>html`<li class=${s.src&&s.src!=x?'dim':''}>${g}</li>`)}</ul>`:html`<p class="ghost">Everything you own.</p>`}</section>
+<section class=${tour?'dim':''}><h2>Training and languages</h2>${m.train||m.lang?html`<ul>${m.train?html`<li class=${s.src&&s.src!='class'?'dim':''}><small>Can use</small><br/>${m.train}</li>`:''}${m.lang?html`<li class=${s.src&&s.src!='race'?'dim':''}><small>Speaks</small><br/>${m.lang}</li>`:''}${m.dark?html`<li class=${s.src&&s.src!='race'?'dim':''}><small>Sees in the dark</small><br/>60 ft</li>`:''}</ul>`:html`<p class="ghost">What you know how to use, and who you can talk to.</p>`}</section></div>
+</main>${Coach({s,m:m0,nx})}</div>`}
+function Coach({s,m,nx}){const c=C[s.cls],t=s.step,tour=TOUR[s.tour];
+const opt=(k,id,o,fit,more)=>html`<button key=${id} class=${'opt'+(s[k]===id?' on':'')} aria-pressed=${s[k]===id} onMouseEnter=${()=>s[k]!==id&&pre({[k]:id})} onMouseLeave=${()=>pre(null)} onFocus=${()=>s[k]!==id&&pre({[k]:id})} onBlur=${()=>pre(null)} onClick=${()=>commit({[k]:id})}><span class="h"><b>${o.n}</b>${fit?html`<span class="fit">${fit}</span>`:''}</span><p>${o.t}</p><div class=${'fold'+(s[k]===id&&more?' o':'')}><div><div class="more">${more}</div></div></div></button>`;
+const sfit=r=>{if(!c)return'';const n=c.main.reduce((q,a)=>q+(R[r].b[a]||0),0);return n>=2?`Suits a ${c.n}`:''};
+let q,p,body='';
+if(tour){q=tour[0];p=tour[1]}
+else if(t=='cls'){q='What do you want to do in a fight?';p='This is the biggest choice. '+(innerWidth<861?'Tap one and watch the sheet.':'Point at one and watch the sheet.');body=Object.keys(C).map(k=>opt('cls',k,C[k],k=='fighter'?'Good first pick':'',C[k].more))}
+else if(t=='race'){q='Who are your people?';p=c?`Each one nudges your numbers. The best matches for a ${c.n} come first.`:'Each one nudges your numbers.';body=Object.keys(R).sort((a,b)=>!!sfit(b)-!!sfit(a)).map(k=>opt('race',k,R[k],sfit(k),'Improves '+(k=='human'?'every ability by 1':Object.entries(R[k].b).map(([a,n])=>AB[a]+' by '+n).join(' and '))+'.'))}
+else if(t=='base'){q='What are you naturally good at?';p='Spend 27 points using the + and − on the sheet. Not sure? Take the suggestion, it is a good one.';body=html`<div style="padding:4px 10px"><p><span class="pts">${s.base?left(s.base):27}</span> points left</p><br/><button class="go q" onMouseEnter=${()=>pre({base:sug(s.cls)})} onMouseLeave=${()=>pre(null)} onClick=${()=>commit({base:sug(s.cls),auto:true})}>Use the suggestion${c?' for a '+c.n:''}</button>${c?html`<p style="color:var(--csoft)">A ${c.n} leans on ${AB[c.main[0]]} first, then ${AB[c.main[1]]}. It is fine to be bad at something. Someone else in the group will cover it.</p>`:''}</div>`}
+else if(t=='bg'){q='What did you do before all this?';p='Your old life taught you two skills. Pick the story you like.';body=Object.keys(B).map(k=>opt('bg',k,B[k],'',`Trained in ${B[k].s.map(x=>SK[x][0]).join(' and ')}.`))}
+else if(t=='picks'){q=c?`Pick ${c.c} skills on the sheet`:'Pick a class first';const good=c?c.sk.filter(x=>!m['k.'+x].y||s.picks.includes(x)).sort((a,b)=>parseInt(m['k.'+b].v?.replace('−','-')||0)-parseInt(m['k.'+a].v?.replace('−','-')||0)||(b=='per')-(a=='per')).slice(0,5):[];p=c?`The outlined ones are open to a ${c.n}. A filled dot means trained: you add 2.`:'Your class decides which skills you can learn.';body=html`${good.map(x=>{const on=s.picks.includes(x),fl=!on&&s.picks.length>=c.c;return html`<button key=${x} class=${'opt'+(on?' on':'')} disabled=${fl} style=${fl?'opacity:.45':''} aria-pressed=${on} onMouseEnter=${()=>!on&&!fl&&pre({picks:[...s.picks,x]})} onMouseLeave=${()=>pre(null)} onClick=${()=>commit({picks:on?s.picks.filter(z=>z!=x):[...s.picks,x]})}><span class="h"><b>${SK[x][0]}</b>${x=='per'?html`<span class="fit">Used most often</span>`:''}</span><p>${'To '+SK[x][2]+'.'}</p></button>`})}`}
+else if(t=='kit'){q=c?'What are you carrying?':'Pick a class first';p=c?'Watch Armour Class and Attacks as you try each one.':'Your class decides your starting gear.';body=c?c.kits.map((k,i)=>opt('kit',i,{n:k[0],t:k[1]},'',[k[2]?AR[k[2]][0]:'No armour',k[3]?'shield':'',...k[4].map(w=>W[w][0].toLowerCase())].filter(Boolean).join(', ')+'.')):''}
+else{q=nx=='end'?`${s.name||'Your character'} is ready to play`:'Nearly there';p='This is the sheet you will use at the table. Press any number and it tells you when to roll it.'}
+const say=(s.did||[]).filter(k=>m[k]?.v!=null||m[k]?.y),big=['ac','hp','speed','prof',...m.atk.map(w=>w.k),...AK.map(a=>'a.'+a),...Object.keys(SK).map(x=>'k.'+x),...AK.map(a=>'s.'+a)].filter(k=>say.includes(k));
+const note=k=>k[0]=='w'?'to hit':/^[ks]\./.test(k)&&m[k].y?'now trained':{ac:'to be hit',hp:'before you fall',speed:'a turn',prof:'when trained'}[k]||'';
+const nl=nx=='end'?'Finish':'Next: '+{cls:'class',race:'race',base:'ability scores',bg:'your past',picks:'skills',kit:'gear'}[nx];
+return html`<aside class="coach" aria-label="Coach"><div class="cin"><button class="tab" onClick=${()=>set({coach:!s.coach})}>${s.coach?'See the whole sheet':'Back to the coach'}</button>
+<nav class="steps">${ST.map(([k,l])=>html`<button class=${(isDone(s,k)?'done ':'')+(t==k?'cur':'')} aria-current=${t==k?'step':undefined} onClick=${()=>go(k)}>${l}</button>`)}</nav>
+<div class="ask" aria-live="polite" key=${t+s.tour}><h2>${q}</h2><p>${p}</p></div><div class="body">${body}</div>
+<div class="foot">${big.length&&!tour?html`<div class="did" key=${JSON.stringify(s.did)} aria-live="polite"><ul>${big.slice(0,4).map(k=>html`<li><b>${label(k)} ${m[k].v??''}</b> ${note(k)}</li>`)}${big.length>4?html`<li>and ${big.length-4} more, marked on the sheet</li>`:''}</ul></div>`:''}
+${tour?html`<button class="go" onClick=${()=>set({tour:s.tour+1<TOUR.length?s.tour+1:-1})}>${s.tour+1<TOUR.length?'Then what?':'Got it'}</button>`:t=='end'&&nx=='end'?html`<button class="go q" onClick=${()=>set({coach:false})}>Just show me the sheet</button><button class="go" onClick=${()=>set({tour:0,open:null})}>Show me how a turn works</button>`:nx==t?html`<p style="color:var(--csoft)">${t=='base'?'Spend all your points to carry on.':t=='picks'&&c?`${c.c-s.picks.length} left to pick.`:'Nothing is final. You can change any of it later.'}</p>`:html`<button class="go" onClick=${()=>go(nx)}>${nl}</button>`}</div></div></aside>`}
+draw();
+}</script></body></html>

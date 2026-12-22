@@ -3,9 +3,11 @@ import { STEPS, type StepId } from "../builderSteps.js";
 
 export const STEP_CLASS: Record<StepId, string> = { class: "st-class", race: "st-race", abilities: "st-abil", background: "st-bg", skills: "st-skills", equipment: "st-equipment" };
 
+/** What shows on screen where the full label is too long for the slim row. Screen readers get the full label. */
+const SHORT: Partial<Record<StepId, string>> = { abilities: "Scores", skills: "Skills" };
+
 /**
- * The guided bar: Class, Race, Ability scores, Background, Skills and languages, Equipment. Every step is a real button and any can be opened at any time.
- * On a narrow screen CSS shrinks it to numbered dots (the labels stay for screen readers).
+ * The slim row of the six steps: Class, Race, Ability scores, Background, Skills and languages, Equipment. Every step is a real button and any can be opened at any time.
  */
 export function StepBar({
   open,
@@ -14,7 +16,7 @@ export function StepBar({
   next,
   controls,
   onSelect,
-  abilitiesRef,
+  buttonRef,
 }: {
   open: StepId | null;
   done: Record<StepId, boolean>;
@@ -23,7 +25,7 @@ export function StepBar({
   /** The id of the open step's panel, or undefined when no panel is on screen. */
   controls?: string;
   onSelect: (id: StepId) => void;
-  abilitiesRef: Ref<HTMLButtonElement>;
+  buttonRef: (id: StepId) => Ref<HTMLButtonElement>;
 }) {
   const openIndex = STEPS.findIndex((s) => s.id === open);
   return (
@@ -33,21 +35,27 @@ export function StepBar({
           <li key={s.id} className={`step-item ${STEP_CLASS[s.id]}`}>
             <button
               type="button"
-              ref={s.id === "abilities" ? abilitiesRef : undefined}
+              ref={buttonRef(s.id)}
               className={`step${open === s.id ? " is-current" : ""}${done[s.id] ? " is-done" : ""}`}
               aria-current={open === s.id ? "step" : undefined}
+              aria-expanded={open === s.id && controls !== undefined}
               aria-controls={open === s.id ? controls : undefined}
               onClick={() => onSelect(s.id)}
             >
+              {SHORT[s.id] ? (
+                <>
+                  <span className="sr-only">{s.label}</span>
+                  <span aria-hidden="true">{SHORT[s.id]}</span>
+                </>
+              ) : (
+                <span>{s.label}</span>
+              )}
               <span className="step-num" aria-hidden="true">
                 {done[s.id] ? "✓" : i + 1}
               </span>
-              <span className="step-text">
-                <span className="step-name">{s.label}</span>
-                <span className="step-sum">{summaries[s.id]}</span>
-              </span>
+              <span className="step-sum sr-only">{summaries[s.id]}</span>
               {next === s.id && <span className="step-next">Next</span>}
-              {done[s.id] && <span className="b-sr"> (done)</span>}
+              {done[s.id] && <span className="sr-only"> (done)</span>}
             </button>
           </li>
         ))}

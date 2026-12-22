@@ -16,9 +16,11 @@ import {
   parseEquipmentPicks,
   parseWearing,
   pickedFightingStyle,
-  resolveWearing,
+  resolveHands,
   wearablesOf,
+  type Hands,
   type FightingStylePick,
+  type OwnedWeapon,
   type Wearables,
   type Wearing,
   type WearingChoice,
@@ -30,13 +32,15 @@ import {
   type EquipmentData,
   type EquipmentPicks,
   type StartingEquipment,
+  withFreeTrinket,
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
-  fightingStyleChoice,
+  fightingStyleChoice, martialArtsOf,
   hitDieSides,
   hitPointBonuses,
   hitPoints,
+  initiative,
   passivePerception,
   parseChoicePicks,
   parsePicks,
@@ -84,7 +88,8 @@ import type { StepId } from "./builderSteps.js";
 import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
-import { attackEntries } from "./builderAttacks.js";
+import { originStepsOf } from "./builderOrigins.js";
+import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -111,9 +116,11 @@ export interface Selection {
    * being bought. All three are kept while `on` is false (the equipment picks are kept too), so switching back and forth loses nothing.
    */
   gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
+  /** The number rolled for the free trinket, as stored (checked against the table where it is used); null for none. */
+  trinketRoll: string | null;
   /** The Fighting Style the player picked, by name: only a style the class offers now, otherwise null. */
   fightingStyle: string | null;
-  /** What the player picked to wear (draft keys `wa`, `ws`). Not checked against what is owned here: `wearingOf` does that. */
+  /** What the player picked to wear and hold (draft keys `wa`, `ws`, `hm`, `ho`). Not checked against what is owned here: `wearingOf` does that. */
   wearing: WearingChoice;
 }
 
@@ -158,9 +165,10 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
+    trinketRoll: get("tk"),
     // A stored style that the class does not offer (the class changed, or the draft was edited) is ignored.
     fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), parseFightingStylePick(get("fs"), cls?.summary.id))?.name ?? null,
-    wearing: parseWearing(get("wa"), get("ws")),
+    wearing: parseWearing(get("wa"), get("ws"), get("hm"), get("ho")),
   };
 }
 
@@ -181,6 +189,14 @@ export interface SourceTag {
   step: StepId;
 }
 
+/** One number in the sum behind a value, such as "+2" "trained by Soldier". The parts of an entry add up to what it shows. */
+export interface SumPart {
+  value: string;
+  label: string;
+  /** The step that gave this part; absent when no record did (so nothing is guessed). */
+  step?: StepId;
+}
+
 /** One value on the sheet. `key` is stable; `text` is what is compared between two sheets. "—" means nothing yet. */
 export interface SheetEntry {
   key: string;
@@ -193,6 +209,12 @@ export interface SheetEntry {
   tags: SourceTag[];
   /** A plain-English line, built from the same recorded data. */
   explain: string;
+  /** The sum behind the value; absent when there is none to show (then `explain` is shown). */
+  parts?: SumPart[];
+  /** Something the parts cannot say, shown with them whenever the value is opened (for example that proficiency is not known yet). */
+  caveat?: string;
+  /** Why there is no value: the thing still to pick or set, or that the picked records do not record it. */
+  gap?: "class" | "race" | "scores" | "unrecorded";
   /** Ability entries only. */
   modifier?: number | null;
   /** Skill entries: the worked-out total as a number (null while an ability has no score). */
@@ -212,10 +234,12 @@ export interface SheetEntry {
   itemDim?: boolean[];
   /** A short stat line beside each item (a weapon's damage, armour's AC), or null for none. Display only. */
   itemStats?: (string | null)[];
-  /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
+  /** The unarmed strike only: true when no weapon is owned. */
+  noWeapons?: boolean;
+  /** Armour Class only: the warnings and notes about what is worn. */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
-  /** Attack lines only: the pieces the Attacks box shows. Display only (the entry's `text` is what is compared). */
-  attack?: { bonus: string | null; damage: string | null; notes: string[]; state: "ok" | "scores" | "unrecorded" };
+  /** Attack lines only: the pieces the Attacks box shows. Its notes and hand are compared too (see `diffEntry`). */
+  attack?: { bonus: string | null; damage: string | null; notes: string[]; hand?: "main" | "off" | "carried" | null; state: "ok" | "scores" | "unrecorded" };
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -250,7 +274,9 @@ export function abilityEntries(i: {
     const name = abilityName(t.ability);
     const tags: SourceTag[] = [];
     const parts: string[] = [];
+    const sum: SumPart[] = [];
     if (t.base !== null) {
+      sum.push({ value: String(t.base), label: method, step: "abilities" });
       tags.push({ text: `Base ${t.base}`, step: "abilities" });
       parts.push(`base ${t.base} from ${method}`);
     }
@@ -258,17 +284,19 @@ export function abilityEntries(i: {
       const text = `${SIGN(f.amount)}${Math.abs(f.amount)} ${f.owner}`;
       tags.push({ text, step: "race" });
       parts.push(text);
+      sum.push({ value: signed(f.amount), label: f.owner, step: "race" });
     }
     for (const c of chosen.filter((x) => x.ability === t.ability)) {
       const text = `${SIGN(c.amount)}${Math.abs(c.amount)} ${choiceOwners[c.choiceIndex] ?? ""} (your choice)`;
       tags.push({ text, step: "race" });
       parts.push(text);
+      sum.push({ value: signed(c.amount), label: `${choiceOwners[c.choiceIndex] ?? ""} (your choice)`, step: "race" });
     }
     const explain =
       t.total === null || t.modifier === null
         ? `${name} has no score yet. Choose how to set your base scores in the Ability scores step.`
         : `${name} ${t.total}, modifier ${formatModifier(t.modifier)}: ${parts.join(", ")}. The modifier is the score minus 10, halved, rounded down.`;
-    return { key: abilityKey(t.ability), label: name, kind: "number", text: t.total === null ? NONE : String(t.total), tags, explain, modifier: t.modifier };
+    return { key: abilityKey(t.ability), label: name, kind: "number", text: t.total === null ? NONE : String(t.total), tags, explain, modifier: t.modifier, parts: t.total === null ? undefined : sum };
   });
 }
 
@@ -363,15 +391,16 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
   const equipment = equipmentOf(s, equipmentEnv);
-  const wearing = wearingOf(s, equipmentEnv, m, equipment).wearing;
-  for (const e of vitalEntries(s, m, wearing.result.speedPenalty)) add(e);
+  const { wearing, hands } = wearingOf(s, equipmentEnv, m, equipment);
+  const wornArmorSteps = wearing.armor ? originStepsOf(equipment.items, "armor", wearing.armor.id) : [];
+  for (const e of vitalEntries(s, m, wearing.result.speedPenalty, wornArmorSteps)) add(e);
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
   add(languagesEntry(s));
   for (const e of equipmentEntries(equipment, { cls: s.cls !== null, background: s.background !== null }, equipmentDataOf(s, equipmentEnv))) add(e);
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
-  add(armorClassEntry(wearing));
+  add(armorClassEntry(wearing, equipment.items));
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -382,6 +411,10 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     weaponsFailed: equipmentEnv.failed.weapons,
     training: attackData.weaponTraining,
     fightingStyle: style && pick ? { name: pick.name, effect: pick.effect, owner: style.owner } : null,
+    martialArts: martialArtsOf({ cls: c ? { name: c.summary.name, facts: c.facts } : null, subclass: s.subclass ? { name: s.subclass.summary.name, facts: s.subclass.facts } : null, level: BUILDER_LEVEL }),
+    armorWorn: wearing.armor !== null,
+    shieldCarried: wearing.shield !== null,
+    held: hands.resolved ? { main: hands.main?.id ?? null, off: hands.off?.id ?? null } : null,
   }))
     add(e);
   return m;
@@ -399,6 +432,7 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
     armorStatsOf: (id) => env.armors.get(id),
     packs: env.packs,
     groups: env.groups,
+    rollTables: env.rollTables,
     loadFailed: env.failed,
     weaponTraining: weaponTraining(training, BUILDER_LEVEL, (id) => category.get(id)),
     armorTraining: armorTraining(training, BUILDER_LEVEL),
@@ -408,9 +442,14 @@ export function equipmentDataOf(s: Selection, env: EquipmentEnv): EquipmentData 
 
 /**
  * The character's starting equipment: the choice groups, the picks checked against them, the items and the pouch gold.
- * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left.
+ * This is the one place it is worked out: the class and background packages, or (when the player took gold instead) the bought items and gold left,
+ * and with either the free trinket.
  */
 export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment {
+  return withFreeTrinket(packageOrGoldOf(s, env), s.trinketRoll, env.trinket ?? { status: "loading" });
+}
+
+function packageOrGoldOf(s: Selection, env: EquipmentEnv): StartingEquipment {
   const sources = choiceSources(s);
   // Gold instead replaces the whole result (class and background items and pouch gold). A class with no recorded wealth cannot take gold, so it stays on equipment.
   if (s.gold.on) {
@@ -421,10 +460,10 @@ export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment 
 }
 
 /**
- * What the character owns that can be worn, and what is worn: the player's picks where they are valid, otherwise the best combination
- * that raises no warning. `model` must already hold the ability entries (the modifiers and the Strength score come from it).
+ * What the character owns that can be worn or held, what is worn and what is in each hand: the player's picks where they are valid,
+ * otherwise filled in (see core `resolveHands`). `model` must already hold the ability entries (the modifiers and the Strength score come from it).
  */
-export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, equipment: StartingEquipment = equipmentOf(s, env)): { owned: Wearables; wearing: Wearing } {
+export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, equipment: StartingEquipment = equipmentOf(s, env)): { owned: Wearables; weapons: OwnedWeapon[]; wearing: Wearing; hands: Hands } {
   const owned = wearablesOf(
     equipment.items,
     (id) => env.armors.get(id),
@@ -436,7 +475,8 @@ export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, eq
   const option = pickedFightingStyle(style, s.fightingStyle);
   const fightingStyle: FightingStylePick | null = style && option ? { name: option.name, effect: option.effect, owner: style.owner } : null;
   const strength = Number(model[abilityKey("strength")]?.text);
-  const wearing = resolveWearing(s.wearing, owned, {
+  const weapons = ownedWeaponsOf(equipment, env.weapons);
+  const armorInput = {
     mods: finalModifiers(model),
     strength: Number.isFinite(strength) ? strength : null,
     training: armorTraining(trainingSources(s), BUILDER_LEVEL),
@@ -445,15 +485,23 @@ export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, eq
     level: BUILDER_LEVEL,
     fightingStyle,
     noSpeedPenalty: heavyArmorNoSpeedPenalty(s.race ? { name: s.race.summary.name, facts: s.race.facts } : null, s.subrace ? { name: s.subrace.summary.name, facts: s.subrace.facts } : null) !== null,
+  };
+  const { wearing, hands } = resolveHands({
+    choice: s.wearing,
+    wearables: owned,
+    weapons: env.weapons === null ? null : weapons,
+    armorInput,
+    training: equipmentDataOf(s, env).weaponTraining,
+    martialArts: martialArtsOf({ cls: asSet(s.cls), subclass: asSet(s.subclass), level: BUILDER_LEVEL }),
   });
-  return { owned, wearing };
+  return { owned, weapons, wearing, hands };
 }
 
 const feet = (n: number) => `${n} ft`;
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** Hit points, hit dice, speed, size, darkvision and passive Perception, each with its tags and its explanation. Built from the same facts and the final Constitution modifier. */
-function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalty | null): SheetEntry[] {
+function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalty | null, armorSteps: readonly StepId[]): SheetEntry[] {
   const level = BUILDER_LEVEL;
   const out: SheetEntry[] = [];
   const text = (key: string, label: string, value: string | null, tags: SourceTag[], explain: string, kind: SheetEntry["kind"] = "text"): SheetEntry => ({ key, label, kind, text: value ?? NONE, tags, explain });
@@ -466,13 +514,14 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
   const asSet = <F>(r: { summary: { name: string }; facts: F[] | null } | null) => (r ? { name: r.summary.name, facts: r.facts } : null);
   if (!s.cls || sides === null) {
     const why = !s.cls ? "Pick a class to see it." : `The hit die of ${clsName} is not recorded, so it cannot be worked out.`;
-    out.push(text("hp", "Hit points", null, [], `Hit points depend on your class. ${why}`, "number"));
-    out.push(text("hitDice", "Hit dice", null, [], `Hit dice come with the class. ${why}`));
+    const gap = !s.cls ? ("class" as const) : ("unrecorded" as const);
+    out.push({ ...text("hp", "Hit points", null, [], `Hit points depend on your class. ${why}`, "number"), gap });
+    out.push({ ...text("hitDice", "Hit dice", null, [], `Hit dice come with the class. ${why}`), gap });
   } else {
     const dieTags: SourceTag[] = [{ text: clsName!, step: "class" }];
     out.push(text("hitDice", "Hit dice", `${level}d${sides}`, [...dieTags], `${level}d${sides}: ${level === 1 ? "one" : level} d${sides} hit ${level === 1 ? "die" : "dice"}, from ${clsName}. You can spend hit dice to heal during a short rest.`));
     if (conMod === null) {
-      out.push(text("hp", "Hit points", null, [...dieTags], "Hit points need a Constitution score. Choose how to set your base scores in the Ability scores step.", "number"));
+      out.push({ ...text("hp", "Hit points", null, [...dieTags], "Hit points need a Constitution score. Choose how to set your base scores in the Ability scores step.", "number"), gap: "scores" });
     } else {
       const bonuses = hitPointBonuses({ race: asSet(s.race), subrace: asSet(s.subrace), cls: asSet(s.cls), subclass: asSet(s.subclass) }, level);
       const hp = hitPoints({ sides, level, conMod, bonuses });
@@ -490,7 +539,10 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
         addTag(tags, { text: b.owner, step: b.from === "race" || b.from === "subrace" ? "race" : "class" });
         parts.push(`plus ${b.total} from ${b.owner} (${b.feature})`);
       }
-      out.push(text("hp", "Hit points", String(hp.total), tags, `Hit points ${hp.total}: ${parts.join(", ")}.`, "number"));
+      const sum: SumPart[] = [{ value: String(hp.die), label: `${clsName}'s hit die`, step: "class" }];
+      if (hp.constitution !== 0) sum.push({ value: signed(hp.constitution), label: "Constitution", step: "abilities" });
+      for (const b of hp.bonuses) sum.push({ value: signed(b.total), label: `${b.owner} (${b.feature})`, step: b.from === "race" || b.from === "subrace" ? "race" : "class" });
+      out.push({ ...text("hp", "Hit points", String(hp.total), tags, `Hit points ${hp.total}: ${parts.join(", ")}.`, "number"), parts: sum });
     }
   }
 
@@ -500,10 +552,10 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
   const known = s.race !== null && s.race.facts !== null && (!s.subrace || s.subrace.facts !== null);
   const raceName = s.subrace?.summary.name ?? s.race?.summary.name ?? "";
   const trait = <T,>(key: string, label: string, t: { value: T; from: "race" | "subrace"; sourceName: string; replaced: { value: T; sourceName: string } | null } | null, show: (v: T) => string, none: { text: string | null; explain: string }) => {
-    if (!s.race) return text(key, label, null, [], `${label} comes with the race. Pick a race to see it.`);
-    if (!t) return text(key, label, none.text, [], none.explain);
+    if (!s.race) return { ...text(key, label, null, [], `${label} comes with the race. Pick a race to see it.`), gap: "race" as const };
+    if (!t) return { ...text(key, label, none.text, [], none.explain), gap: none.text === null ? ("unrecorded" as const) : undefined };
     const replaced = t.replaced ? ` (replaces the ${t.replaced.sourceName}'s ${show(t.replaced.value)})` : "";
-    return text(key, label, show(t.value), [{ text: t.sourceName, step: "race" }], `${label} ${show(t.value)}, from ${t.sourceName}${replaced}.`);
+    return { ...text(key, label, show(t.value), [{ text: t.sourceName, step: "race" }], `${label} ${show(t.value)}, from ${t.sourceName}${replaced}.`), parts: key === "speed" ? [{ value: show(t.value), label: t.sourceName, step: "race" as const }] : undefined };
   };
   const unrecordedName = s.race && s.race.facts === null ? s.race.summary.name : raceName;
   const unrecorded = (what: string) => ({ text: null, explain: `The ${what} of ${unrecordedName} is not recorded.` });
@@ -512,12 +564,23 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
     const lowered = Math.max(0, traits.speed.value - speedPenalty.feet);
     speed.text = feet(lowered);
     speed.tags = [...speed.tags];
-    addTag(speed.tags, { text: speedPenalty.armor, step: "equipment" });
+    for (const step of armorSteps) addTag(speed.tags, { text: speedPenalty.armor, step });
+    // The speed never drops below 0, so the part is what was really taken off.
+    speed.parts = [...(speed.parts ?? []), { value: `−${feet(traits.speed.value - lowered)}`, label: speedPenalty.armor, step: armorSteps[0] }];
     speed.explain = `Speed ${feet(lowered)}: ${feet(traits.speed.value)} (${traits.speed.sourceName}) − ${feet(speedPenalty.feet)} (${speedPenalty.armor} needs Strength ${speedPenalty.needs}).`;
   }
   out.push(speed);
   out.push(trait("size", "Size", traits.size, cap, unrecorded("size")));
   out.push(trait("darkvision", "Darkvision", traits.darkvision, feet, known ? { text: "None", explain: "No darkvision." } : unrecorded("darkvision")));
+
+  // Initiative: the Dexterity modifier (nothing else adds to it at level 1).
+  const init = initiative(finalModifiers(model));
+  const dex = abilityName("dexterity");
+  out.push(
+    init === null
+      ? { ...text("initiative", "Initiative", null, [], "Initiative needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number"), gap: "scores" }
+      : { ...text("initiative", "Initiative", signed(init), [{ text: dex, step: "abilities" }], `Initiative ${signed(init)}: your Dexterity modifier.`, "number"), parts: [{ value: signed(init), label: dex, step: "abilities" }] },
+  );
 
   // Passive Perception: 10 plus the Perception total, so proficiency and expertise count.
   const perception = model["skill.perception"];
@@ -525,8 +588,11 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
   const passive = passivePerception(total === null ? null : [{ skill: "perception", total }]);
   out.push(
     passive === null
-      ? text("passivePerception", "Passive Perception", null, [], "Passive Perception needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number")
-      : text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], `Passive Perception ${passive}: 10 plus your Perception total ${perception?.text ?? ""}.`, "number"),
+      ? { ...text("passivePerception", "Passive Perception", null, [], "Passive Perception needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number"), gap: "scores" }
+      : {
+          ...text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], `Passive Perception ${passive}: 10 plus your Perception total ${perception?.text ?? ""}.`, "number"),
+          parts: [{ value: "10", label: "everyone starts here", step: "abilities" }, ...(perception?.parts ?? [])],
+        },
   );
   return out;
 }
@@ -680,38 +746,49 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
   const bonus = proficiencyBonus(level);
   const out: SheetEntry[] = [];
   const clsName = s.cls?.summary.name ?? null;
-  out.push({ key: "profBonus", label: "Proficiency bonus", kind: "number", text: signed(bonus), tags: [], explain: `Level ${level} character: ${signed(bonus)}. It grows as the character gains levels.` });
+  out.push({ key: "profBonus", label: "Proficiency bonus", kind: "number", text: signed(bonus), tags: [], explain: `Level ${level} character: ${signed(bonus)}. It grows as the character gains levels.`, parts: [{ value: signed(bonus), label: `level ${level}`, step: "class" }] });
 
-  const saves = mods ? savingThrows(mods, s.cls?.facts, level) : null;
+  // Who is proficient in what does not depend on the scores, so it is worked out with or without them; only the totals wait.
+  const anyMods = mods ?? (Object.fromEntries(ABILITY_ORDER.map((a) => [a, 0])) as Record<AbilityKey, number>);
+  const saves = savingThrows(anyMods, s.cls?.facts, level);
   for (const a of ABILITY_ORDER) {
     const name = abilityName(a);
-    const r = saves?.find((x) => x.ability === a);
+    const trained = saves.find((x) => x.ability === a)!;
+    const r = mods ? trained : undefined;
     const label = `${name} saving throw`;
+    // Whether this save is proficient is only known from a picked class with recorded facts.
+    const unknown = !s.cls ? "Pick a class to see which saving throws you are proficient in." : s.cls.facts === null ? `The saving throws of ${clsName} are not recorded yet.` : undefined;
     let explain: string;
     if (!r) explain = `${name} has no score yet, so its saving throw cannot be worked out. Choose how to set your base scores in the Ability scores step.`;
     else if (r.proficient) explain = `${name} ${signed(r.modifier)}, proficient (${clsName}) ${signed(bonus)} = ${signed(r.total)}.`;
-    else {
-      const why = !s.cls ? " Pick a class to see which saving throws you are proficient in." : s.cls.facts === null ? ` The saving throws of ${clsName} are not recorded yet.` : "";
-      explain = `${name} modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.${why}`;
-    }
-    out.push({ key: `save.${a}`, label, short: name, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: r?.proficient ?? false, tags: r?.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
+    else explain = `${name} modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.${unknown ? ` ${unknown}` : ""}`;
+    const parts: SumPart[] | undefined = r ? [{ value: signed(r.modifier), label: name, step: "abilities" }, ...(r.proficient ? [{ value: signed(bonus), label: `trained by ${clsName}`, step: "class" as const }] : [])] : undefined;
+    out.push({ key: `save.${a}`, label, short: name, parts, caveat: trained.proficient ? undefined : unknown, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: trained.proficient, tags: trained.proficient && clsName ? [{ text: clsName, step: "class" }] : [], explain });
   }
 
   const sources = proficiencySources(s);
-  const skills = mods ? skillTotals(mods, sources, level, pickedSkills(s.choices, s.checked)) : null;
+  const skills = skillTotals(anyMods, sources, level, pickedSkills(s.choices, s.checked));
   for (const k of ALL_SKILLS) {
-    const r = skills?.find((x) => x.skill === k.skill);
+    const trained = skills.find((x) => x.skill === k.skill)!;
+    const r = mods ? trained : undefined;
     const name = skillName(k.skill);
     const ab = abilityName(k.ability);
-    const owners = [...new Set((r?.sources ?? []).map((g) => g.owner))];
-    const exOwners = [...new Set((r?.expertiseSources ?? []).map((g) => g.owner))];
+    const owners = [...new Set(trained.sources.map((g) => g.owner))];
+    const exOwners = [...new Set(trained.expertiseSources.map((g) => g.owner))];
     const tags: SourceTag[] = [];
-    for (const g of [...(r?.sources ?? []), ...(r?.expertiseSources ?? [])]) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
+    for (const g of [...trained.sources, ...trained.expertiseSources]) if (!tags.some((t) => t.text === g.owner && t.step === STEP_OF[g.from])) tags.push({ text: g.owner, step: STEP_OF[g.from] });
     let explain: string;
     if (!r) explain = `${name} uses ${ab}, which has no score yet. Choose how to set your base scores in the Ability scores step.`;
     else if (r.proficient) explain = `${name} uses ${ab}: ${signed(r.modifier)}, proficient (${joinAnd(owners)}) ${signed(bonus)}${r.expert ? `, expertise (${joinAnd(exOwners)}) ${signed(bonus)}` : ""} = ${signed(r.total)}.`;
     else explain = `${name} uses ${ab}: modifier ${signed(r.modifier)}, not proficient = ${signed(r.total)}.`;
-    out.push({ key: `skill.${k.skill}`, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: r?.proficient ?? false, expert: r?.expert ?? false, tags, explain });
+    const parts: SumPart[] | undefined = r
+      ? [
+          { value: signed(r.modifier), label: ab, step: "abilities" },
+          ...(r.proficient ? [{ value: signed(bonus), label: `trained by ${joinAnd(owners)}`, step: STEP_OF[r.sources[0]!.from] }] : []),
+          ...(r.expert ? [{ value: signed(bonus), label: `expertise from ${joinAnd(exOwners)}`, step: STEP_OF[r.expertiseSources[0]!.from] }] : []),
+        ]
+      : undefined;
+    out.push({ key: `skill.${k.skill}`, parts, label: `${name} (${ab})`, short: name, sub: ab, kind: "number", text: r ? signed(r.total) : NONE, total: r?.total ?? null, proficient: trained.proficient, expert: trained.expert, tags, explain });
   }
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
@@ -744,25 +821,76 @@ export interface Change {
   to: string;
   /** Tags the new sheet has that the old one does not. */
   newTags: SourceTag[];
+  /** What changed besides the value and tags (warnings, notes, which hand), each in words. */
+  parts: string[];
 }
 
 const tagKey = (t: SourceTag) => `${t.step}:${t.text}`;
 
-/** The entries whose value differs, or that gained a source tag. Generic: it only compares each entry's text and tags. */
+const HAND_NOW = { main: "now in your main hand", off: "now in your off hand", carried: "now carried" } as const;
+
+/** Changes in warnings and notes. A message with the same kind and code on both sides but other words is one rewording. */
+function messageChanges(before: NonNullable<SheetEntry["messages"]>, after: NonNullable<SheetEntry["messages"]>): string[] {
+  type Message = (typeof after)[number];
+  const same = (a: Message, b: Message) => a.kind === b.kind && a.code === b.code;
+  const added = after.filter((m) => !before.some((o) => same(o, m) && o.text === m.text));
+  const gone = before.filter((m) => !after.some((o) => same(o, m) && o.text === m.text));
+  const out = added.map((m) => {
+    const i = gone.findIndex((o) => same(o, m));
+    if (i < 0) return `new ${m.kind}: ${m.text}`;
+    gone.splice(i, 1);
+    return `${m.kind} now reads: ${m.text}`;
+  });
+  return [...out, ...gone.map((m) => `${m.kind} gone: ${m.text}`)];
+}
+
+/** Changes in an attack line's hand and notes. A line that is in no known hand (the unarmed strike, or nothing resolved yet) has no hand change. */
+function attackChanges(before: NonNullable<SheetEntry["attack"]>, after: NonNullable<SheetEntry["attack"]>): string[] {
+  const out: string[] = [];
+  if (before.hand && after.hand && before.hand !== after.hand) out.push(HAND_NOW[after.hand]);
+  for (const n of after.notes) if (!before.notes.includes(n)) out.push(`new note: ${n}`);
+  for (const n of before.notes) if (!after.notes.includes(n)) out.push(`note gone: ${n}`);
+  return out;
+}
+
+/** How one entry differs from what it was (undefined: it was not on the sheet). The one comparison used for the glow, the previews and the phone tray. */
+export function diffEntry(was: SheetEntry | undefined, e: SheetEntry): Change {
+  const from = was?.text ?? NONE;
+  const had = new Set((was?.tags ?? []).map(tagKey));
+  const added = e.tags.filter((t) => !had.has(tagKey(t)));
+  // Training that changes while the number cannot (no scores yet) is put into words; a number that moved already says it.
+  const training = was && from === e.text ? trainingChanges(was, e, added) : [];
+  const newTags = training.length > 0 ? [] : added;
+  const parts = was ? [...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
+  return { key: e.key, label: e.label, kind: e.kind, from, to: e.text, newTags, parts };
+}
+
+/** Saving throw and skill rows: proficiency or expertise gained or lost. */
+function trainingChanges(was: SheetEntry, e: SheetEntry, added: readonly SourceTag[]): string[] {
+  const out: string[] = [];
+  const from = added.length > 0 ? ` (from ${joinAnd([...new Set(added.map((t) => t.text))])})` : "";
+  if (!was.proficient && e.proficient) out.push(`now trained${from}`);
+  if (was.proficient && !e.proficient) out.push("no longer trained");
+  if (!was.expert && e.expert) out.push(`now expertise, so it counts twice${was.proficient ? from : ""}`);
+  if (was.expert && !e.expert) out.push("no longer expertise");
+  return out;
+}
+
+/** The entries whose value, warnings, notes or hand differ, or that gained a source tag. */
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
   for (const e of Object.values(after)) {
-    const was = before[e.key];
-    const fromText = was?.text ?? NONE;
-    const had = new Set((was?.tags ?? []).map(tagKey));
-    const newTags = e.tags.filter((t) => !had.has(tagKey(t)));
-    if (fromText !== e.text || newTags.length > 0) out.push({ key: e.key, label: e.label, kind: e.kind, from: fromText, to: e.text, newTags });
+    const change = diffEntry(before[e.key], e);
+    if (change.from !== change.to || change.newTags.length > 0 || change.parts.length > 0) out.push(change);
   }
   return out;
 }
 
 /** One line for the phone tray: "Constitution 8 → 10", "Saving throws: — → Strength, Constitution". */
 export function describeChange(c: Change): string {
-  if (c.from === c.to) return `${c.label}: now also from ${joinAnd(c.newTags.map((t) => t.text))}`;
-  return c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`;
+  // Warnings end in a full stop, which would read as ".;" once joined.
+  const parts = c.parts.map((p) => p.replace(/\.$/, ""));
+  if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
+  const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
+  return `${c.label}: ${[...parts, ...also].join("; ")}`;
 }

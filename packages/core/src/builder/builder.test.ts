@@ -168,6 +168,11 @@ describe("armour class facts", () => {
     expect(r("forbidden")).toBe("Won't wear metal armour or use shields");
     expect(r("allowed")).toBe("Won't wear metal armour; shields are fine");
   });
+  it("describe martial arts, which is kept out of the rule fact list", () => {
+    const f = cf({ kind: "martialArts", dice: [{ level: 1, dice: "1d4" }, { level: 6, dice: "1d6" }], weaponIds: [], simpleMelee: null, bonusUnarmedStrike: true });
+    expect(describeClassFact(f)).toBe("Without armour or a shield: Dexterity can be used for unarmed strikes and some weapons, with a damage die of 1d4, 1d6 from level 6; one extra unarmed strike as a bonus action");
+    expect(classRuleFacts([f])).toEqual([]);
+  });
   it("leave the analysis and the rule fact list unchanged", () => {
     const base = [cf({ kind: "abilityUse", abilities: ["dexterity", "constitution"], mode: "all", use: "armorClass" })];
     const extra = [

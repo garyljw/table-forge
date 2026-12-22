@@ -31,23 +31,34 @@ export function wearablesOf(items: readonly { ref: EquipmentTable | null; itemId
   return out;
 }
 
-/** The player's picks. `armorId` is a record id, "none" (wears nothing) or null (not chosen); `shield` is null when not chosen. */
+/**
+ * The player's picks. `armorId` is a record id, "none" (wears nothing) or null (not chosen); `shield` is null when not chosen.
+ * `main` and `off` are what is in each hand: a weapon record id or "none" (empty), absent or null when not chosen (see `hands.ts`).
+ */
 export interface WearingChoice {
   armorId: string | null;
   shield: boolean | null;
+  main?: string | null;
+  off?: string | null;
 }
 
 export const NO_WEARING_CHOICE: WearingChoice = { armorId: null, shield: null };
 
-/** Reads the draft keys `wa` and `ws`. Anything else is "not chosen". */
-export function parseWearing(wa: string | null | undefined, ws: string | null | undefined): WearingChoice {
-  const armor = (wa ?? "").trim();
-  return { armorId: armor === "" || armor.length > 200 ? null : armor, shield: ws === "1" ? true : ws === "0" ? false : null };
+const draftId = (raw: string | null | undefined): string | null => {
+  const v = (raw ?? "").trim();
+  return v === "" || v.length > 200 ? null : v;
+};
+
+/** Reads the draft keys `wa`, `ws`, `hm` and `ho`. Anything else is "not chosen". */
+export function parseWearing(wa: string | null | undefined, ws: string | null | undefined, hm?: string | null, ho?: string | null): WearingChoice {
+  const main = draftId(hm);
+  const off = draftId(ho);
+  return { armorId: draftId(wa), shield: ws === "1" ? true : ws === "0" ? false : null, ...(main ? { main } : {}), ...(off ? { off } : {}) };
 }
 
 /** The draft values for a pick (undefined removes a key). */
-export function encodeWearing(c: WearingChoice): { wa: string | undefined; ws: string | undefined } {
-  return { wa: c.armorId ?? undefined, ws: c.shield === null ? undefined : c.shield ? "1" : "0" };
+export function encodeWearing(c: WearingChoice): { wa: string | undefined; ws: string | undefined; hm: string | undefined; ho: string | undefined } {
+  return { wa: c.armorId ?? undefined, ws: c.shield === null ? undefined : c.shield ? "1" : "0", hm: c.main ?? undefined, ho: c.off ?? undefined };
 }
 
 export interface Wearing {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassFact, SpeciesFact } from "@table-forge/shared";
-import { hitDieSides, hitPointBonuses, hitPoints, heavyArmorNoSpeedPenalty, passivePerception, skillTotals, speciesTraits, type Modifiers } from "./index.js";
+import { hitDieSides, hitPointBonuses, hitPoints, heavyArmorNoSpeedPenalty, passivePerception, skillTotals, speciesTraits, type Modifiers, initiative } from "./index.js";
 
 const s = (name: string) => ({ featureId: null, name });
 const set = <F>(name: string, facts: F[] | null) => ({ name, facts });
@@ -119,5 +119,12 @@ describe("heavyArmorNoSpeedPenalty", () => {
     expect(heavyArmorNoSpeedPenalty(set("Zzfolk", [{ kind: "speed", feet: 30, source: s("Speed") }]), null)).toBeNull();
     expect(heavyArmorNoSpeedPenalty(set("Zzfolk", null), undefined)).toBeNull();
     expect(heavyArmorNoSpeedPenalty(null, null)).toBeNull();
+  });
+});
+
+describe("initiative", () => {
+  it("is the Dexterity modifier, and nothing while the scores are not set", () => {
+    expect(initiative({ strength: 3, dexterity: -1, constitution: 0, intelligence: 0, wisdom: 0, charisma: 0 })).toBe(-1);
+    expect(initiative(null)).toBeNull();
   });
 });

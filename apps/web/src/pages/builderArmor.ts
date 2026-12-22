@@ -1,5 +1,6 @@
-import { FIGHTING_STYLE_TEXT, formulaText, type FightingStyleChoice, type FightingStyleOption, type Wearables, type Wearing } from "@table-forge/core";
-import type { SheetEntry, SourceTag } from "./builderSheet.js";
+import { FIGHTING_STYLE_TEXT, formulaText, type FightingStyleChoice, type FightingStyleOption, type StartingEquipment, type Wearables, type Wearing } from "@table-forge/core";
+import type { SheetEntry, SourceTag, SumPart } from "./builderSheet.js";
+import { originStepsOf } from "./builderOrigins.js";
 
 /** The sheet entries for Armour Class and the Fighting Style. Wording and tags only: the maths is in core `armorClass` / `resolveWearing`. */
 
@@ -9,11 +10,16 @@ export const FIGHTING_STYLE_KEY = "fightingStyle";
 const addTag = (tags: SourceTag[], t: SourceTag) => void (tags.some((x) => x.text === t.text && x.step === t.step) || tags.push(t));
 
 /** The Armour Class box: the total, where each part came from, and the warnings and notes. */
-export function armorClassEntry(w: Wearing): SheetEntry {
+export function armorClassEntry(w: Wearing, items: StartingEquipment["items"]): SheetEntry {
   const r = w.result;
+  // Armour and the shield come from whatever gave the item.
+  const origins = (from: "armor" | "shield") => {
+    const id = (from === "armor" ? w.armor : w.shield)?.id;
+    return id === undefined ? [] : originStepsOf(items, "armor", id);
+  };
   const tags: SourceTag[] = [];
   for (const p of r.parts) {
-    if (p.from === "armor" || p.from === "shield") addTag(tags, { text: p.owner ?? p.label, step: "equipment" });
+    if (p.from === "armor" || p.from === "shield") for (const step of origins(p.from)) addTag(tags, { text: p.owner ?? p.label, step });
     else if (p.from === "ability") addTag(tags, { text: p.owner ?? p.label, step: "abilities" });
     else if (p.from === "feature" && p.owner) addTag(tags, { text: p.owner, step: "class" });
   }
@@ -28,7 +34,17 @@ export function armorClassEntry(w: Wearing): SheetEntry {
     explain = `Armour Class ${r.total}: ${r.basis ? `${r.basis}: ` : ""}${formulaText(r.parts)} = ${r.total}.`;
   }
   if (messages.length > 0) explain += ` ${messages.map((m) => m.text).join(" ")}`;
-  return { key: ARMOR_CLASS_KEY, label: "Armour Class", kind: "number", text: r.total === null ? "—" : String(r.total), tags, explain, messages };
+  // The first part is the starting number; the rest are added to it.
+  const parts: SumPart[] | undefined =
+    r.total === null
+      ? undefined
+      : r.parts.map((p, i) => ({
+          value: i === 0 ? String(p.value) : `${p.value < 0 ? "−" : "+"}${Math.abs(p.value)}`,
+          label: p.from === "base" ? "everyone starts here" : p.label === "Base" ? (r.basis ?? p.label) : p.label,
+          step: p.from === "armor" || p.from === "shield" ? origins(p.from)[0] : p.from === "feature" ? "class" : "abilities",
+        }));
+  const gap = r.total !== null ? undefined : r.missing === "scores" ? ("scores" as const) : ("unrecorded" as const);
+  return { parts, gap, key: ARMOR_CLASS_KEY, label: "Armour Class", kind: "number", text: r.total === null ? "—" : String(r.total), tags, explain, messages };
 }
 
 /** The Fighting Style entry (only made when the class offers a choice at this level). */

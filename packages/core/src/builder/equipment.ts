@@ -1,7 +1,8 @@
 import type { BackgroundEquipmentEntry, BackgroundFact, ClassFact, EquipmentItemEntry, EquipmentKind, EquipmentTable, ToolCategory } from "@table-forge/shared";
 import { encodePicks, parsePicks, type ChoiceSource } from "./choices.js";
 import { TOOLS_BY_CATEGORY } from "./srdLists.js";
-import { type ArmorStats, weaponStatLine } from "./equipmentStats.js";
+import { type ArmorStats, weaponDetailLine } from "./equipmentStats.js";
+import { rollFits, rowText, type RollTableData } from "./tableRoll.js";
 import type { Shop, Wealth } from "./gold.js";
 import { joinOr } from "./tools.js";
 import type { ArmorTraining, WeaponCategory, WeaponTrainingResult } from "./training.js";
@@ -19,7 +20,7 @@ export type EquipmentRole = "class" | "background";
 /** Where an item or a gold amount came from: the class or background, its name, and the fact's own source name. */
 export interface EquipmentOrigin {
   /** "gold" is for what the player buys with starting gold (see `gold.ts`). */
-  role: EquipmentRole | "gold";
+  role: EquipmentRole | "gold" | "free";
   owner: string;
   feature: string;
 }
@@ -54,7 +55,9 @@ export interface EquipmentData {
   /** For each item set that is a group of alternatives (an arcane focus, a holy symbol), its items. An id that is missing is not loaded yet. */
   groups: ReadonlyMap<string, readonly { id: string; name: string }[]>;
   /** What failed to load (so a missing list is "could not be loaded", not "still loading"): the weapons, and the ids of item-set groups. */
-  loadFailed?: { weapons: boolean; groups: ReadonlySet<string> };
+  loadFailed?: { weapons: boolean; groups: ReadonlySet<string>; rollTables?: ReadonlySet<string> };
+  /** The roll tables that `rollOnTable` entries name, by id. An id that is missing is not loaded yet (or failed). */
+  rollTables?: ReadonlyMap<string, RollTableData>;
   weaponTraining: WeaponTrainingResult;
   armorTraining: readonly ArmorTraining[];
   /** The tool picked for each of the background's tool picks, in order (null when not picked yet), with the categories it is picked from. */
@@ -157,7 +160,15 @@ export type Slot =
   /** The player picks `count` of `options` (null while the list is not loaded, or when it could not be: see `failed`). `of` says what kind of record the values are. */
   | { type: "pick"; of: "weapon" | "tool" | "group"; label: string; count: number; quantity: number; options: readonly SubOption[] | null; failed: boolean }
   /** An item that is the tool picked in the Background step; the player may override it with another pick (at most one). */
-  | { type: "tool"; pick: number; background: string | null; label: string; options: readonly SubOption[] };
+  | { type: "tool"; pick: number; background: string | null; label: string; options: readonly SubOption[] }
+  /** One random result from a roll table. The stored pick is the number rolled; `table` is null while it loads, or when it could not be (see `failed`). */
+  | { type: "roll"; tableId: string; label: string; quantity: number; table: RollTableData | null; failed: boolean };
+
+/** "Roll for a trinket", from the entry's own label. */
+export function rollLabel(label: string): string {
+  const word = label.toLowerCase();
+  return `Roll for ${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
+}
 
 const KIND: Record<EquipmentKind, { one: string; many: string }> = {
   simpleWeapon: { one: "simple weapon", many: "simple weapons" },
@@ -175,7 +186,7 @@ const kindOptions = (of: EquipmentKind, data: EquipmentData): SubOption[] | null
   const category: WeaponCategory = of.startsWith("martial") ? "martial" : "simple";
   const melee = of.endsWith("MeleeWeapon");
   return data.weapons.filter((w) => w.category === category && (!melee || w.kind === "melee")).map((w) => {
-    const stats = weaponStatLine(w);
+    const stats = weaponDetailLine(w);
     return stats ? { value: w.id, label: w.name, stats } : { value: w.id, label: w.name };
   });
 };
@@ -191,6 +202,10 @@ export function slotOf(entry: BackgroundEquipmentEntry, data: EquipmentData): Sl
   if (entry.kind === "followsToolChoice") {
     const tool = data.backgroundTools[entry.pick];
     return { type: "tool", pick: entry.pick, background: tool?.name ?? null, label: tool?.name ?? "The tool you pick in the Background step", options: toolOptions(tool?.categories ?? []) };
+  }
+  if (entry.kind === "rollOnTable") {
+    const table = data.rollTables?.get(entry.tableId) ?? null;
+    return { type: "roll", tableId: entry.tableId, label: entry.name, quantity: entry.quantity, table, failed: table === null && data.loadFailed?.rollTables?.has(entry.tableId) === true };
   }
   if (entry.ref === "item_sets" && entry.itemId !== null) {
     const contents = data.packs.get(entry.itemId);
@@ -215,6 +230,8 @@ export function describeEntry(entry: BackgroundEquipmentEntry, data: EquipmentDa
       return s.of === "group" && s.quantity > 1 ? `${s.quantity} × ${s.label}` : s.label;
     case "tool":
       return s.label;
+    case "roll":
+      return s.quantity > 1 ? `${s.quantity} × ${rollLabel(s.label)}` : rollLabel(s.label);
   }
 }
 
@@ -311,7 +328,9 @@ export type EquipmentProblem =
   /** The chosen option needs training the character does not have (any more). */
   | { reason: "notAllowed"; option: number; missing: string[] }
   /** A stored sub-pick is not one of the entry's choices (any more). */
-  | { reason: "notAnOption"; slot: number; value: string };
+  | { reason: "notAnOption"; slot: number; value: string }
+  /** A stored roll is not a number the table's die can give (`dice` is null when the value is not a number at all). */
+  | { reason: "badRoll"; slot: number; value: string; dice: string | null };
 
 /** The sub-picks of one entry of the chosen option, as stored, each marked valid or not. */
 export interface CheckedSlot {
@@ -332,6 +351,8 @@ export interface CheckedGroup {
   /** The entries of the chosen option (empty when none). */
   slots: CheckedSlot[];
   problems: EquipmentProblem[];
+  /** Stored table rolls that the chosen option does not use (another option's, kept so that coming back shows the same result). They give nothing. */
+  kept: EquipmentPick["subs"];
   /** Picks still to make in the chosen option. */
   missing: number;
   /** True when an allowed option is chosen, with every pick made and none flagged. */
@@ -364,7 +385,7 @@ export function checkEquipment(groups: readonly EquipmentGroup[], picks: Equipme
       if (!a.available) problems.push({ reason: "notAllowed", option, missing: a.missing });
       group.options[option]!.entries.forEach((entry, index) => {
         const slot = slotOf(entry, data);
-        const needed = slot.type === "pick" ? slot.count : slot.type === "tool" ? 1 : 0;
+        const needed = slot.type === "pick" ? slot.count : slot.type === "tool" || slot.type === "roll" ? 1 : 0;
         const optionList = slot.type === "pick" || slot.type === "tool" ? slot.options : null;
         // Each pick keeps its position; a pick without one (an older draft) takes the first free position. A second pick for a position is ignored.
         const mine = (stored?.subs ?? []).filter((s) => s.slot === index);
@@ -378,6 +399,12 @@ export function checkEquipment(groups: readonly EquipmentGroup[], picks: Equipme
         }
         const picked = [...atPos.entries()].sort((a, b) => a[0] - b[0]).map(([at, value]) => {
           const s = { value };
+          if (slot.type === "roll") {
+            // A table that is not loaded cannot judge a number, so a number stands for now; anything else is never a roll.
+            const valid = rollFits(s.value, slot.table);
+            if (!valid) problems.push({ reason: "badRoll", slot: index, value: s.value, dice: slot.table?.dice ?? null });
+            return { value: s.value, label: s.value, valid, at };
+          }
           // A list that is not loaded cannot judge a value, so the value stands for now.
           const found = optionList?.find((o) => o.value === s.value);
           const valid = optionList === null || found !== undefined;
@@ -385,13 +412,46 @@ export function checkEquipment(groups: readonly EquipmentGroup[], picks: Equipme
           return { value: s.value, label: found?.label ?? s.value, valid, at };
         });
         // A tool that follows the background needs no pick of its own.
-        if (slot.type === "pick") missing += Math.max(0, needed - picked.filter((p) => p.valid).length);
+        if (slot.type === "pick" || slot.type === "roll") missing += Math.max(0, needed - picked.filter((p) => p.valid).length);
         slots.push({ index, slot, needed: slot.type === "tool" ? 1 : needed, picks: picked });
       });
     }
-    out[group.id] = { group, option, availability, slots, problems, missing, complete: option !== null && problems.length === 0 && missing === 0 };
+    const kept = (stored?.subs ?? []).filter(
+      (s) => rollTableAt(group, s.slot) !== null && rollFits(s.value, null) && (option === null || !needsPick(group.options[option]!.entries[s.slot], data)),
+    );
+    out[group.id] = { group, option, availability, slots, problems, kept, missing, complete: option !== null && problems.length === 0 && missing === 0 };
   }
   return out;
+}
+
+// ---------------------------------------------------------------- changing option
+
+/** The one table rolled on at this position by any option of the group, or null when none does, or options disagree (a number could then be misread). */
+function rollTableAt(group: EquipmentGroup, slot: number): string | null {
+  const ids = new Set(group.options.flatMap((o) => { const e = o.entries[slot]; return e?.kind === "rollOnTable" ? [e.tableId] : []; }));
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
+/** Whether an entry takes a pick of its own (no entry at all takes none). */
+function needsPick(entry: BackgroundEquipmentEntry | undefined, data: EquipmentData): boolean {
+  if (!entry) return false;
+  const type = slotOf(entry, data).type;
+  return type !== "fixed" && type !== "pack";
+}
+
+/**
+ * The pick after choosing option `next` (null: putting the choice back). Other sub-picks start again, but a table roll is kept wherever it
+ * cannot be taken for another entry's pick: where the new option rolls on that table, or needs no pick at that position.
+ */
+export function optionPick(c: CheckedGroup, next: number | null, data: EquipmentData): EquipmentPick {
+  const rolls = [...c.kept, ...c.slots.filter((s) => s.slot.type === "roll").flatMap((s) => s.picks.map((p) => ({ slot: s.index, value: p.value, at: p.at })))];
+  const subs = rolls.filter((s) => {
+    const table = rollTableAt(c.group, s.slot);
+    if (table === null) return false;
+    const entry = next === null ? undefined : c.group.options[next]?.entries[s.slot];
+    return (entry?.kind === "rollOnTable" && entry.tableId === table) || !needsPick(entry, data);
+  });
+  return { option: next, subs };
 }
 
 // ---------------------------------------------------------------- result
@@ -410,6 +470,8 @@ export interface EquipmentItem {
   contents: readonly EquipmentItemEntry[] | null;
   /** True for the tool that follows the Background step's pick when nothing is picked there yet. */
   pending: boolean;
+  /** For a rolled item: the number, the table's name (null while it is not loaded) and whether loading it failed. */
+  rolled?: { number: number; table: string | null; failed: boolean };
   /** For the tool that follows the Background step's pick: true while it is the background's own pick, false when overridden in this step. */
   followsBackground?: boolean;
 }
@@ -455,6 +517,13 @@ export function startingEquipment(sources: EquipmentSources, data: EquipmentData
       else if (slot.type === "pick") {
         // Only a weapon pick has a known table. The items of an item-set group (and tools) carry no table, so they have neither `ref` nor `itemId`.
         for (const p of s.picks.filter((x) => x.valid)) add({ ...base, name: p.label, quantity: slot.quantity, ref: slot.of === "weapon" ? "weapons" : null, itemId: slot.of === "weapon" ? p.value : null });
+      } else if (slot.type === "roll") {
+        const pick = s.picks.find((x) => x.valid);
+        if (!pick) continue;
+        const number = Number(pick.value);
+        // The name is the row's own text; until the table is there it is just the entry's label with the number.
+        const text = slot.table ? rowText(slot.table, number) : null;
+        add({ ...base, name: text ?? `${slot.label} (rolled ${number})`, quantity: slot.quantity, ref: null, itemId: null, rolled: { number, table: slot.table?.name ?? null, failed: slot.failed } });
       } else {
         const override = s.picks.find((x) => x.valid);
         if (override) add({ ...base, name: override.label, quantity: 1, ref: null, itemId: null, followsBackground: false });
