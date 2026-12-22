@@ -3024,7 +3024,7 @@ describe("equipment step", () => {
     expect(stepBtn("Equipment").querySelector(".step-num")!.textContent).toBe("6");
     expect(stepBtn("Equipment").parentElement!.classList.contains("st-equipment")).toBe(true);
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
-    expect(panel.getAllByRole("group").map((g) => g.querySelector("h3")!.textContent)).toEqual(["Zorp-knight: choose one", "Zorp-knight: choose one", "Zorp-knight: choose one", "Zorp-knight: make your picks", "Zorp-gambler: make your picks"]);
+    expect(panel.getAllByRole("group").map((g) => g.querySelector("h3")!.textContent)).toEqual(["Zorp-knight: Zorp axe or a simple weapon", "Zorp-knight: Zorp plate or Zorp cloak", "Zorp-knight: Zorp pack or Bare pack", "Zorp-knight: pick a zorp focus", "Zorp-gambler: your items"]);
     expect(panel.getAllByRole("group")[0]!.classList.contains("st-class")).toBe(true);
     expect(panel.getAllByRole("group")[4]!.classList.contains("st-bg")).toBe(true);
     // The background group has nothing to choose, so it starts complete.
@@ -3045,7 +3045,7 @@ describe("equipment step", () => {
   it("an option fills the Equipment box, the pick is stored, and choosing again swaps it", async () => {
     renderAt(BASE);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 1);
+    const g = group(panel, "Zorp-knight: Zorp plate or Zorp cloak");
     fireEvent.click(optBtn(g, "Zorp cloak"));
     expect(optBtn(g, "Zorp cloak").getAttribute("aria-pressed")).toBe("true");
     expect(stored().eq).toContain("zz_knight%233=1");
@@ -3057,13 +3057,13 @@ describe("equipment step", () => {
   it("an ifProficient option is unavailable without the training, with the reason, and aria-disabled", async () => {
     renderAt(BASE);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     // The class has simple weapons but not martial ones; the axe needs martial (once the weapons have loaded).
     await waitFor(() => expect(optBtn(g, "Zorp axe").getAttribute("aria-disabled")).toBe("true"));
     expect(optBtn(g, "Zorp axe").textContent).toContain("Needs training in martial weapons");
     fireEvent.click(optBtn(g, "Zorp axe"));
     expect(stored().eq).toBeUndefined();
-    const armor = group(panel, "Zorp-knight: choose one", 1);
+    const armor = group(panel, "Zorp-knight: Zorp plate or Zorp cloak");
     await waitFor(() => expect(optBtn(armor, "Zorp plate").getAttribute("aria-disabled")).toBe("true"));
     expect(optBtn(armor, "Zorp plate").textContent).toContain("heavy armour");
   });
@@ -3073,7 +3073,7 @@ describe("equipment step", () => {
     const panel = await openEquipment();
     expect(summary("Equipment")).toBe("4 of 5 chosen");
     // The single-option group with a focus: pick one of the group's items (loaded from its item set).
-    const focus = group(panel, "Zorp-knight: make your picks");
+    const focus = group(panel, "Zorp-knight: pick a zorp focus");
     const select = await within(focus).findByLabelText("Zorp focus: choose one");
     await waitFor(() => expect(within(select as HTMLElement).getByRole("option", { name: "Zorp wand" })).toBeTruthy());
     expect(stepBtn("Equipment").classList.contains("is-done")).toBe(false);
@@ -3089,7 +3089,7 @@ describe("equipment step", () => {
   it("picking a weapon with the first option's sub-pick lists only the weapons of that kind", async () => {
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     const select = (await within(g).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
     fireEvent.change(select, { target: { value: "zz_brine-staff" } });
@@ -3111,7 +3111,7 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or 2 simple weapons");
     const second = (await within(g).findByLabelText("2 simple weapons: 2 of 2")) as HTMLSelectElement;
     fireEvent.change(second, { target: { value: "zz_brine-staff" } });
     await waitFor(() => expect(stored().eq).toContain("1,0.1%3Azz_brine-staff"));
@@ -3134,7 +3134,7 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1"] })}`);
     const panel = await openEquipment();
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     await waitFor(() => expect(within(g).getByRole("alert").textContent).toContain("The weapons list could not be loaded. Reload the page to try again."));
     expect(within(g).queryByText(/Loading the list/)).toBeNull();
     expect(summary("Equipment")).not.toBe("All chosen");
@@ -3153,7 +3153,7 @@ describe("equipment step", () => {
     );
     renderAt(`${BASE}${eq({ "zz_knight#2": ["1", "0:zz_brine-staff"], "zz_knight#3": ["1"], "zz_knight#4": ["0"] })}`);
     const panel = await openEquipment();
-    const focus = group(panel, "Zorp-knight: make your picks");
+    const focus = group(panel, "Zorp-knight: pick a zorp focus");
     await waitFor(() => expect(within(focus).getByRole("alert").textContent).toContain("could not be loaded. Reload the page to try again."));
     expect(summary("Equipment")).toBe("4 of 5 chosen");
     expect(stepBtn("Equipment").classList.contains("is-done")).toBe(false);
@@ -3215,7 +3215,7 @@ describe("equipment step", () => {
     expect(texts.join("|")).toContain("Needs training in martial weapons");
     expect(texts.join("|")).toContain("not one of the options any more");
     expect(lines("Equipment").join("|")).not.toContain("Zorp axe");
-    const g = group(panel, "Zorp-knight: choose one", 0);
+    const g = group(panel, "Zorp-knight: Zorp axe or a simple weapon");
     expect(optBtn(g, "Zorp axe").getAttribute("aria-pressed")).toBe("true");
     // Still stored, never dropped.
     expect(stored().eq).toContain("zz_knight%232=0");
@@ -3235,7 +3235,7 @@ describe("equipment step", () => {
     fireEvent.click(stepBtn("Equipment"));
     fireEvent.click(stepBtn("Equipment"));
     expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
-    await waitFor(() => expect(boxOf("Equipment").querySelector(".prof-pending")?.textContent).toContain("Zorp-knight: choose one"));
+    await waitFor(() => expect(boxOf("Equipment").querySelector(".prof-pending")?.textContent).toContain("Zorp-knight: Zorp axe or a simple weapon"));
     const pending = boxOf("Equipment").querySelector(".prof-pending")!;
     fireEvent.click(within(pending as HTMLElement).getAllByRole("button")[0]!);
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
@@ -3296,7 +3296,7 @@ describe("equipment step", () => {
     it("shows the stats on an option button", async () => {
       renderAt(URL_);
       const panel = await openEquipment();
-      const g = group(panel, "Stat-knight: choose one", 0);
+      const g = group(panel, "Stat-knight: Zorp axe or Zorp cloak");
       await waitFor(() => expect(optBtn(g, "Zorp axe").textContent).toContain("Zorp axe — Martial melee · 1d8 slashing"));
       expect(optBtn(g, "Zorp cloak").textContent).not.toContain("—");
     });
@@ -3304,7 +3304,7 @@ describe("equipment step", () => {
     it("shows the damage in a weapon dropdown without changing the stored pick", async () => {
       renderAt(`${URL_}${eq({ "zz_stat-knight#2": ["0"] })}`);
       const panel = await openEquipment();
-      const select = (await within(group(panel, "Stat-knight: choose one", 1)).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
+      const select = (await within(group(panel, "Stat-knight: a simple weapon or Zorp cloak")).findByLabelText("Choose a simple weapon")) as HTMLSelectElement;
       expect([...select.options].map((o) => o.textContent)).toEqual(["Choose…", "Brine staff — Simple melee · 1d8 slashing"]);
       fireEvent.change(select, { target: { value: "zz_brine-staff" } });
       expect(lines("Equipment").join("|")).toContain("Brine staff — Simple melee · 1d8 slashing");
@@ -3608,7 +3608,7 @@ describe("equipment step", () => {
       await waitFor(() => expect(lines("Equipment").join("|")).toContain("Zorp cloak"));
       expect(lines("Equipment").join("|")).toContain("15 gp");
       fireEvent.click(modeBtn(panel, /Take gold instead/));
-      expect(panel.queryAllByRole("group", { name: /choose one|make your picks/ })).toHaveLength(0);
+      expect(panel.queryAllByRole("group", { name: /^Zorp-knight: / })).toHaveLength(0);
       await waitFor(() => expect(boxOf("Equipment").textContent).toContain("None yet."));
       expect(boxOf("Equipment").textContent).toContain("Roll or type in your starting gold.");
       expect(boxOf("Equipment").textContent).not.toContain("Zorp shovel");
@@ -3896,7 +3896,7 @@ describe("equipment step", () => {
       await screen.findByText(/Step \d of 6/);
       fireEvent.click(stepBtn("Equipment"));
       expect(screen.getByText("Step 6 of 6: Equipment")).toBeTruthy();
-      const g = (await screen.findAllByRole("group", { name: "Zorp-knight: choose one" }))[1]!;
+      const g = await screen.findByRole("group", { name: "Zorp-knight: Zorp plate or Zorp cloak" });
       fireEvent.click(optBtn(g, "Zorp cloak"));
       expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
       expect(optBtn(g, "Zorp cloak").getAttribute("aria-pressed")).toBe("true");

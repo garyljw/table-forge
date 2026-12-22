@@ -85,7 +85,7 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
-import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
+import { choiceTitles, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
@@ -792,10 +792,10 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
   }
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
-  const input = pickInput(s, mods);
+  const titles = choiceTitles(pickInput(s, mods));
   const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
   const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
-    const items = list.map((c) => choiceTitle(input, c));
+    const items = list.map((c) => titles.get(c.id)!);
     return {
       key,
       label,

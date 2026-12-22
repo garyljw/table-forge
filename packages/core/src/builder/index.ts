@@ -27,7 +27,7 @@ export { SKILL_ABILITY, backgroundFitForScores, rankBackgroundsForScores, type B
 export * from "./proficiency.js";
 export * from "./choices.js";
 export * from "./srdLists.js";
-export { toolChoicePhrase } from "./tools.js";
+export { joinOr, toolChoicePhrase } from "./tools.js";
 export * from "./vitals.js";
 export * from "./training.js";
 export * from "./factKinds.js";

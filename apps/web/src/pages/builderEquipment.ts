@@ -1,5 +1,6 @@
-import { GOLD_ORIGIN_OWNER, formatCopper, itemStatLine, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type TrinketTable, type RollTableData, type ShopItem, type StartingEquipment } from "@table-forge/core";
-import type { EquipmentItemEntry } from "@table-forge/shared";
+import { GOLD_ORIGIN_OWNER, describeEntry, formatCopper, itemStatLine, joinOr, slotOf, unavailableText, type ArmorStats, type EquipmentData, type CheckedGroup, type EquipmentGroup, type EquipmentItem, type EquipmentWeapon, type TrinketTable, type RollTableData, type ShopItem, type StartingEquipment } from "@table-forge/core";
+import type { BackgroundEquipmentEntry, EquipmentItemEntry } from "@table-forge/shared";
+import { distinctTitles, joinAnd } from "./builderPicks.js";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
 /** The rules data the Equipment step needs besides the picked records: the weapons and armour the viewer can see, the packs and the item-set groups. */
@@ -37,9 +38,40 @@ export function rollTableIds(groups: readonly EquipmentGroup[]): string[] {
   return [...ids].sort();
 }
 
-/** The words naming a group and where it comes from, for example "Zorp-knight: choose one". */
-export function groupTitle(c: CheckedGroup): string {
-  return c.group.options.length > 1 ? `${c.group.ownerName}: choose one` : `${c.group.ownerName}: make your picks`;
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+/** `describeEntry`, reading on from "<owner>:" or "or". */
+const entryWords = (e: BackgroundEquipmentEntry, data: EquipmentData) => describeEntry(e, data).replace("Roll for ", "roll for ").replace(/^The tool you pick/, "the tool you pick");
+
+/** What is to be picked (and rolled) in a group with only one option, or null when it asks for nothing. */
+function toPick(entries: readonly BackgroundEquipmentEntry[], data: EquipmentData): string | null {
+  const picks: string[] = [];
+  const rolls: string[] = [];
+  for (const e of entries) {
+    const s = slotOf(e, data);
+    if (s.type === "roll") rolls.push(entryWords(e, data));
+    // A set of items is named by its record ("Arcane focus"), so it needs an article; "a martial weapon" already has one.
+    else if (s.type === "pick") picks.push(s.of !== "group" ? s.label : s.quantity > 1 ? `${s.quantity} × ${lowerFirst(s.label)}` : `${/^[aeiou]/i.test(s.label) ? "an" : "a"} ${lowerFirst(s.label)}`);
+  }
+  const parts = [...(picks.length > 0 ? [`pick ${joinAnd(picks)}`] : []), ...rolls];
+  return parts.length > 0 ? joinAnd(parts) : null;
+}
+
+/**
+ * The words naming each group and what it is for, for example "Zorp-knight: Zorp axe or a simple weapon", by group id. No two are the same:
+ * where the short words collide every entry is named, and groups that still read alike are numbered.
+ */
+export function groupTitles(groups: readonly CheckedGroup[], data: EquipmentData): Map<string, string> {
+  const every = (entries: readonly BackgroundEquipmentEntry[]) => joinAnd(entries.map((e) => entryWords(e, data)));
+  const long = ({ group }: CheckedGroup) => `${group.ownerName}: ${joinOr(group.options.map((o) => every(o.entries)))}`;
+  const short = (c: CheckedGroup) => {
+    const { options, ownerName } = c.group;
+    if (options.length === 1) return `${ownerName}: ${toPick(options[0]!.entries, data) ?? "your items"}`;
+    const firsts = options.map((o) => entryWords(o.entries[0]!, data));
+    // Two options starting the same way would read "X or X".
+    return new Set(firsts).size < firsts.length ? long(c) : `${ownerName}: ${joinOr(firsts)}`;
+  };
+  return distinctTitles(groups, (c) => c.group.id, short, long);
 }
 
 /** "3 × Zorp rope", or just the name for one. */
@@ -72,7 +104,7 @@ const ROLE_STEP = { class: "class", background: "background", gold: "equipment",
  * The sheet's Equipment box and its "still to choose" note. `has` says whether a class and a background are picked, for the empty wording.
  * Items are listed in order, then the pouch gold; a pack carries its contents (null when none are recorded).
  */
-export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; background: boolean }, data?: Pick<EquipmentData, "weapons" | "armorStatsOf">): SheetEntry[] {
+export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; background: boolean }, data: EquipmentData): SheetEntry[] {
   const items: string[] = [];
   const itemTags: SourceTag[][] = [];
   const itemDim: boolean[] = [];
@@ -85,7 +117,7 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
     itemTags.push([{ text: i.origin.owner, step: ROLE_STEP[i.origin.role] }]);
     itemDim.push(i.pending);
     itemContents.push(i.pack && i.contents ? i.contents.map(contentText) : null);
-    itemStats.push(data ? itemStatLine(i.ref, i.itemId, data) : null);
+    itemStats.push(itemStatLine(i.ref, i.itemId, data));
     const rolled = i.rolled
       ? `; rolled ${i.rolled.number}${i.rolled.table ? ` on the ${i.rolled.table} table` : i.rolled.failed ? "; the table could not be loaded" : "; the table is still loading"}`
       : "";
@@ -118,7 +150,8 @@ export function equipmentEntries(eq: StartingEquipment, has: { cls: boolean; bac
   };
   const waiting = eq.groups.filter((c) => !c.complete);
   // In gold mode there are no groups; what is left to fix (gold not set, over budget, an item gone) is listed instead.
-  const titles = [...waiting.map(groupTitle), ...eq.problems];
+  const named = groupTitles(eq.groups, data);
+  const titles = [...waiting.map((c) => named.get(c.group.id)!), ...eq.problems];
   const pending: SheetEntry = {
     key: "equipmentChoices",
     label: "Equipment to choose",

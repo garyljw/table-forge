@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { BuilderChoice } from "@table-forge/core";
-import { choiceTitle, pickOptions, problemText, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
+import { choiceTitles, pickOptions, problemText, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { SKILL_HINTS } from "./skillHints.js";
@@ -12,16 +12,17 @@ import { useHint } from "./Hint.js";
  * swaps. What the character already has is shown as taken. Invalid picks stay on screen, pressed, with a message, and are never removed.
  */
 export function SkillPicks({ input, onChange, onPreview }: { input: PickInput; onChange: (choiceId: string, picks: string[]) => void; onPreview?: (choiceId: string, picks: string[] | null) => void }) {
+  const titles = choiceTitles(input);
   return (
     <>
       {skillStepChoices(input.choices).map((c) => (
-        <PickGroup key={c.id} input={input} choice={c} onChange={(p) => onChange(c.id, p)} onPreview={onPreview ? (p) => onPreview(c.id, p) : undefined} />
+        <PickGroup key={c.id} title={titles.get(c.id)!} input={input} choice={c} onChange={(p) => onChange(c.id, p)} onPreview={onPreview ? (p) => onPreview(c.id, p) : undefined} />
       ))}
     </>
   );
 }
 
-function PickGroup({ input, choice: c, onChange, onPreview }: { input: PickInput; choice: BuilderChoice; onChange: (picks: string[]) => void; onPreview?: (picks: string[] | null) => void }) {
+function PickGroup({ title, input, choice: c, onChange, onPreview }: { title: string; input: PickInput; choice: BuilderChoice; onChange: (picks: string[]) => void; onPreview?: (picks: string[] | null) => void }) {
   const headId = useId();
   const checked = input.checked[c.id];
   const picks = checked?.picks ?? [];
@@ -55,7 +56,7 @@ function PickGroup({ input, choice: c, onChange, onPreview }: { input: PickInput
     <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[c.ownerRole]]}`} role="group" aria-labelledby={headId}>
       <div className="pick-head">
         <h3 id={headId} className="b-step-title">
-          <span className="tag pick-tag">{choiceTitle(input, c)}</span>
+          <span className="tag pick-tag">{title}</span>
         </h3>
         <span className="pick-count">
           {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
