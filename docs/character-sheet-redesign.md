@@ -23,7 +23,7 @@
 - Everything the builder can do today stays: subclasses, Fighting Style, tools, languages, all four score methods, gold shop, packs, trinket, hands and armour, warnings and notes.
 
 ## Pieces (each shown working and approved before the next)
-- [ ] **1. The sheet.** New layout, look and in-place explanations. The current step panels move into the coach panel mostly as they are. Phone keeps its Choose / Sheet switch. **Built 2026-12-22, waiting for the owner's approval.**
+- [x] **1. The sheet.** New layout, look and in-place explanations. The current step panels move into the coach panel mostly as they are. Phone keeps its Choose / Sheet switch. **Built, approved by the owner and live, 2026-12-22.**
   - Code: `apps/web/src/pages/builder/` (`Who`, `Vitals`, `Abilities`, `Attacks`, `EquipmentBox`, `Training`, `About`, `Coach`, `Panel`, `sheetUi`, `builder.css`). Styles are scoped to the builder. Fonts load from the builder page only.
   - Every number's `parts` add up to its total and show as chips; `caveat` holds what is unknown and is always shown when the value is opened. One value open at a time; Escape or a second press closes it.
   - Source highlighting uses recorded origins only (`builderOrigins.ts` for items, the training record for proficiency). An item with no recorded origin gets no step.
@@ -37,4 +37,4 @@
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 
 ## Not in the redesign yet
-Features, spells, feats and personality (steps 7 to 10) get their place on the sheet as they are built.
+Features, spells, feats and personality (steps 7 to 10) get their place on the sheet as they are built. Spells already have an agreed design: [`spells-design.md`](spells-design.md).
