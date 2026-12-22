@@ -498,18 +498,20 @@ describe("ability scores on the sheet", () => {
     expect(box("STR").querySelector(".ab-note")).toBeNull();
   });
 
-  it("says subrace bonuses are not included until a subrace or 'none' is chosen", async () => {
+  it("asks for a subrace, or just the race, until one is chosen", async () => {
+    const ask = () => sheet().queryByRole("button", { name: "Choose a subrace, or just Rockfolk" });
     renderAt("/builder?race=zz_rockfolk");
     await openAbilities();
-    expect(sheet().getByText("Subrace bonuses not included yet.")).toBeTruthy();
+    fireEvent.click(ask()!);
+    expect(screen.getByRole("region", { name: "Choose a race" })).toBeTruthy();
     cleanup();
     renderAt("/builder?race=zz_rockfolk&subrace=none");
     await openAbilities();
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(ask()).toBeNull();
     cleanup();
     renderAt("/builder?race=zz_skyfolk");
     await openAbilities();
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(sheet().queryByRole("button", { name: /^Choose a subrace/ })).toBeNull();
   });
 
   it("adds race and subrace increases together", async () => {
@@ -520,7 +522,7 @@ describe("ability scores on the sheet", () => {
     expect(mod("STR")).toBe("\u22121");
     expect(tagsOf("STR")).toEqual(["Base 8", "+1 Hillfolk"]);
     expect(tagsOf("CON")).toEqual(["Base 8", "+2 Rockfolk"]);
-    expect(sheet().queryByText("Subrace bonuses not included yet.")).toBeNull();
+    expect(sheet().queryByRole("button", { name: /^Choose a subrace/ })).toBeNull();
   });
 
   describe("free-choice increases", () => {
