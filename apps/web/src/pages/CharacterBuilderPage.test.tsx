@@ -4538,6 +4538,17 @@ describe("Weapons in hand", () => {
     await waitFor(() => expect(acValue()).toContain("11"));
     expect(chosenIn(panel, "Main hand")).toBe("Empty");
   });
+
+  it("fills in the shield once the main hand is emptied, though every weapon is two-handed", async () => {
+    renderAt("/builder?class=zz_hauler&race=zz_skyfolk&background=zz_hermit");
+    const panel = await openPanel();
+    await waitFor(() => expect(chosenIn(panel, "Main hand")).toBe("Zorp maul"));
+    chooseIn(panel, "Main hand", "Empty");
+    expect(stored().ws).toBeUndefined();
+    await waitFor(() => expect(chosenIn(panel, "Off hand")).toBe("Zorp buckler — Shield · +2 AC"));
+    expect(acValue()).toContain("11");
+    expect(panel.queryByText(/shield left off/)).toBeNull();
+  });
 });
 
 describe("the redesigned sheet", () => {
