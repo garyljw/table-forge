@@ -15,7 +15,7 @@ Each chunk is built on its own branch and merged by PR; the branch for each step
 - 2026-12-06: builder UX rework (branch `builder-ux`): one page of collapsible sections (Name, Class, Race), choices as cards with chips from facts and friendly match badges, a simple sheet, and all detail (weights, reasons, sources) behind "Why?" buttons. Builder limited to PHB records for now (`BUILDER_DOCUMENTS` in `apps/web/src/pages/builderLogic.ts`).
 
 ## Next
-**Now (owner, 2026-12-22): redesign the builder before step 7.** Design, reasons and pieces: [`character-sheet-redesign.md`](character-sheet-redesign.md). Branch `builder-redesign`, on top of `builder-gaps` (neither pushed). The owner is happy with the mechanics of gaps 1 to 4.
+**Now (owner, 2026-12-22): redesign the builder before step 7.** Design, reasons and pieces: [`character-sheet-redesign.md`](character-sheet-redesign.md). The owner is happy with the mechanics of gaps 1 to 4. **Gaps 1 to 4 and redesign piece 1 are merged (#44) and deployed, and their private facts are in staging and production (2026-12-22). Start new work on a new branch from `main`; `builder-redesign` and `builder-gaps` are finished.**
 - Piece 1 (the sheet) is built and committed (2026-12-22). The owner has tried it and sent the feedback below; they have not yet said the sheet itself is approved, so ask.
 
 **Fix list for the next session (owner, 2026-12-22), in this order. One small piece at a time, each shown working before the next.**
