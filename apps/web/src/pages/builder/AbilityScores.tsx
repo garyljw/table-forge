@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, type Ref } from "react";
 import {
   ABILITY_ORDER,
   abilityName,
@@ -31,7 +31,6 @@ export function AbilityScores({
   picks = [],
   ranking = null,
   onChange,
-  footer,
   sectionRef,
   id,
   shown,
@@ -46,8 +45,6 @@ export function AbilityScores({
   /** The picked class's ability ranking, used only to suggest picks. */
   ranking?: AbilityRankEntry[] | null;
   onChange: (patch: ParamPatch) => void;
-  /** Shown at the foot of the panel (the "Next" button). */
-  footer?: ReactNode;
   sectionRef?: Ref<HTMLElement>;
   id?: string;
   /** The sheet to read the current scores from (the committed one, or a preview of a choice). */
@@ -112,24 +109,25 @@ export function AbilityScores({
     <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-labelledby={headId}>
       <h2 id={headId}>Ability scores</h2>
       <p className="b-hint">Each number on the sheet is worked out from the score here plus your race&apos;s bonus.</p>
-      <AbilityMethodPanel state={scores} onChange={onChange} />
-      <ul className="ab-rows">
-        {ABILITY_ORDER.map((a, i) => {
-          const e = shown?.[abilityKey(a)];
-          return (
-            <li key={a} className="ab-row">
-              <span className="ab-row-name">{abilityName(a)}</span>
-              <span className="ab-row-total">{e && e.modifier !== null && e.modifier !== undefined ? `${e.text} (${formatModifier(e.modifier)})` : "—"}</span>
-              <AbilityControl state={scores} index={i} onChange={onChange} onPreview={onPreview} />
-            </li>
-          );
-        })}
-      </ul>
+      <div role="group" aria-label="Scores" data-todo="scores" tabIndex={-1}>
+        <AbilityMethodPanel state={scores} onChange={onChange} />
+        <ul className="ab-rows">
+          {ABILITY_ORDER.map((a, i) => {
+            const e = shown?.[abilityKey(a)];
+            return (
+              <li key={a} className="ab-row">
+                <span className="ab-row-name">{abilityName(a)}</span>
+                <span className="ab-row-total">{e && e.modifier !== null && e.modifier !== undefined ? `${e.text} (${formatModifier(e.modifier)})` : "—"}</span>
+                <AbilityControl state={scores} index={i} onChange={onChange} onPreview={onPreview} />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {choices.map(({ o, c, i }) => (
-        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} onToggle={(a) => onChange(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
+        <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} index={i} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} onToggle={(a) => onChange(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
       {why}
-      {footer}
     </section>
   );
 }
@@ -144,6 +142,7 @@ function suggestedAbilities(choice: IncreaseChoice, ranking: AbilityRankEntry[] 
 }
 
 function ChoicePicker({
+  index,
   owner,
   choice,
   picked,
@@ -152,6 +151,7 @@ function ChoicePicker({
   patchFor,
   onPreview,
 }: {
+  index: number;
   owner: string;
   choice: IncreaseChoice;
   picked: AbilityKey[];
@@ -166,7 +166,7 @@ function ChoicePicker({
   const what = choice.count === 1 ? "one ability" : `${choice.count} different abilities`;
   const not = choice.excludes.length > 0 ? ` (not ${choice.excludes.map(abilityName).join(" or ")})` : "";
   return (
-    <div className="ab-choice ab-picker" role="group" aria-labelledby={id}>
+    <div className="ab-choice ab-picker" role="group" aria-labelledby={id} data-todo={`bonus:${index}`} tabIndex={-1}>
       <p id={id} className="ab-picker-title">
         {owner}: choose {what} for +{choice.amount}
         {not}

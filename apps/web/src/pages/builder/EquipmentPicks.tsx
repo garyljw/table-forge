@@ -83,7 +83,7 @@ function Group({ title, c, data, onChange, onPreview }: { title: string; c: Chec
       </div>
     ) : null;
   return (
-    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[group.role]]}`} role="group" aria-labelledby={headId}>
+    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[group.role]]}`} role="group" aria-labelledby={headId} data-todo={`group:${group.id}`} tabIndex={-1}>
       <div className="pick-head">
         <h3 id={headId} className="b-step-title">
           <span className="tag pick-tag">{title}</span>

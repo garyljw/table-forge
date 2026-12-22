@@ -1,5 +1,6 @@
-import { pointBuyLeft, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
+import { groupTitles } from "./builderEquipment.js";
 
 /** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
 export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
@@ -36,6 +37,20 @@ export interface StepInputs {
   skills: { picked: number; total: number; complete: boolean };
   /** How many of the starting-equipment choice groups are complete, and whether every one is (the groups come from the class and the background). */
   equipment: { picked: number; total: number; complete: boolean };
+  /** The unfinished tool, skill and equipment choices by name. A step its flag calls unfinished still lists something without them. */
+  left?: Partial<Record<"class" | "race" | "background" | "skills" | "equipment", readonly Todo[]>>;
+}
+
+/** One thing still to choose in a step. */
+export interface Todo {
+  /** The `data-todo` of the element in the step's panel that holds it. */
+  target: string;
+  /** Its name in a list: "a subclass". */
+  label: string;
+  /** What to say when it is the only one, in place of "1 more to choose: …". */
+  say?: string;
+  /** The step that has to be dealt with before this one can be. */
+  blockedBy?: StepId;
 }
 
 export type ToolsDone = Record<"class" | "race" | "background", boolean>;
@@ -65,16 +80,137 @@ export function choicesComplete(increases: SpeciesIncreases | null, picks: Choic
   return increases.choices.every((c, i) => (valid[i]?.length ?? 0) >= c.count);
 }
 
-/** Which steps are done. Class: picked, a subclass when the class chooses one at level 1, a Fighting Style when it offers one, and its tool picks. Race: picked, a subrace (or "just the race") when it has subraces, and its tool picks. Background: picked, and its tool picks. Skills and languages: class, race and background are picked, with any subclass or subrace they need (so every pick that applies is known) and every one of its picks is complete. Equipment: class and background are picked and every starting-equipment group has a valid option with all its picks made. */
-export function stepsDone(i: StepInputs): Record<StepId, boolean> {
-  return {
-    class: i.className !== null && !i.subclassPending && !i.stylePending && i.toolsDone.class,
-    race: i.raceName !== null && !i.subracePending && i.toolsDone.race,
-    abilities: methodComplete(i.abilities) && choicesComplete(i.increases, i.picks),
-    background: i.backgroundName !== null && i.toolsDone.background,
-    skills: i.className !== null && i.raceName !== null && i.backgroundName !== null && !i.subclassPending && !i.subracePending && i.skills.complete,
-    equipment: i.className !== null && i.backgroundName !== null && i.equipment.complete,
+const blocked = (step: StepId, what: string): Todo[] => [{ target: "", label: what, say: `Choose your ${what} first`, blockedBy: step }];
+
+/** The first free-choice race bonus still short of picks. */
+function bonusTarget(increases: SpeciesIncreases, picks: ChoicePicks): string {
+  const valid = validateChoicePicks(increases.choices, picks);
+  return `bonus:${increases.choices.findIndex((c, n) => (valid[n]?.length ?? 0) < c.count)}`;
+}
+
+/**
+ * What a step still needs, in the order its panel shows it; a step is done exactly when this is empty. Class: a pick, a subclass when
+ * the class chooses one at level 1, a Fighting Style when it offers one, and its tool picks. Race: a pick, a subrace (or "just the
+ * race") when it has subraces, and its tool picks. Background: a pick and its tool picks. Skills and languages: class, race and
+ * background picked, with any subclass or subrace they need (so every pick that applies is known), and every one of its picks
+ * complete. Equipment: class and background picked, and every starting-equipment group (or the gold shop) in order.
+ */
+export function outstanding(id: StepId, i: StepInputs): Todo[] {
+  const listed = (key: keyof NonNullable<StepInputs["left"]>, complete: boolean, fallback: Todo): Todo[] => {
+    if (complete) return [];
+    const list = i.left?.[key];
+    return list && list.length > 0 ? [...list] : [fallback];
   };
+  const tools = (step: "class" | "race" | "background") => listed(step, i.toolsDone[step], { target: "cards", label: "a tool" });
+  switch (id) {
+    case "class":
+      if (i.className === null) return [{ target: "cards", label: "a class", say: "Choose a class" }];
+      return [
+        ...(i.subclassPending ? [{ target: "subclass", label: "a subclass", say: "Choose a subclass" }] : []),
+        ...(i.stylePending ? [{ target: "style", label: "a Fighting Style" }] : []),
+        ...tools("class"),
+      ];
+    case "race":
+      if (i.raceName === null) return [{ target: "cards", label: "a race", say: "Choose a race" }];
+      return [...(i.subracePending ? [{ target: "subrace", label: "a subrace", say: "Choose a subrace" }] : []), ...tools("race")];
+    case "abilities": {
+      const out: Todo[] = [];
+      if (!methodComplete(i.abilities)) {
+        const pointBuy = i.abilities.method === "pointBuy";
+        const n = methodRemaining(i.abilities);
+        const say =
+          pointBuy && pointBuyLeft(i.abilities.pointBuy) === null
+            ? "Fix your point buy scores"
+            : pointBuy
+              ? `${n} point${n === 1 ? "" : "s"} left to spend`
+              : `${n} score${n === 1 ? "" : "s"} still to set`;
+        out.push({ target: "scores", label: say, say });
+      }
+      if (i.increases && !choicesComplete(i.increases, i.picks)) {
+        out.push({ target: bonusTarget(i.increases, i.picks), label: "your race's ability bonus", say: "Pick your race's ability bonus" });
+      }
+      return out;
+    }
+    case "background":
+      if (i.backgroundName === null) return [{ target: "cards", label: "a background", say: "Choose a background" }];
+      return tools("background");
+    case "skills":
+      if (i.className === null) return blocked("class", "class");
+      if (i.subclassPending) return blocked("class", "subclass");
+      if (i.raceName === null) return blocked("race", "race");
+      if (i.subracePending) return blocked("race", "subrace");
+      if (i.backgroundName === null) return blocked("background", "background");
+      return listed("skills", i.skills.complete, { target: "", label: "a skill or language" });
+    case "equipment":
+      if (i.className === null) return blocked("class", "class");
+      if (i.backgroundName === null) return blocked("background", "background");
+      return listed("equipment", i.equipment.complete, { target: "", label: "equipment" });
+  }
+}
+
+export function stepsDone(i: StepInputs): Record<StepId, boolean> {
+  return Object.fromEntries(STEPS.map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
+}
+
+/** The most characters two names may take together in the bar before only the first is named. */
+const NAMES_FIT = 60;
+
+/** The words for what is left, short enough for two lines. */
+export function todoMessage(items: readonly Todo[]): string {
+  const [first] = items;
+  if (!first) return "";
+  if (items.length === 1) return first.say ?? `1 more to choose: ${first.label}`;
+  // Ability scores: each item is a sentence of its own.
+  if (items.every((t) => t.target === "scores" || t.target.startsWith("bonus:"))) return items.map((t) => t.say ?? t.label).join(" · ");
+  let named = items.slice(0, 2).map((t) => t.label);
+  if (named.join(", ").length > NAMES_FIT) named = named.slice(0, 1);
+  const rest = items.length - named.length;
+  return `${items.length} more to choose: ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+}
+
+const many = (n: number, one: string) => (n === 1 ? `a ${one}` : `${n} ${one}s`);
+
+/** The unfinished tool choices of one step. */
+export function toolsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>, step: BuilderChoice["step"]): Todo[] {
+  return choices
+    .filter((c) => c.kind === "tool" && c.step === step && checked[c.id]?.complete !== true)
+    .map((c) => {
+      const phrase = c.categories ? toolChoicePhrase(c.count, c.categories) : null;
+      const label = phrase === null ? many(c.count, "tool") : c.count === 1 ? phrase.replace(/^1 type of/, "a type of").replace(/^1 (?=[aeiou])/i, "an ").replace(/^1 /, "a ") : phrase;
+      return { target: `tool:${c.id}`, label };
+    });
+}
+
+/** The unfinished skill, expertise and language choices, counting the picks still to make. */
+export function skillsLeft(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>): Todo[] {
+  return choices
+    .filter((c) => c.step === "skills" && checked[c.id]?.complete !== true)
+    .map((c) => {
+      const n = c.count - (checked[c.id]?.valid.length ?? 0);
+      const noun = c.kind === "language" ? "language" : c.kind === "expertise" ? "expertise pick" : "skill";
+      const label = (checked[c.id]?.problems.length ?? 0) > 0 ? `a ${noun} to fix` : n === 1 && c.kind === "expertise" ? "an expertise pick" : many(n, noun);
+      return { target: `pick:${c.id}`, label };
+    });
+}
+
+/** The unfinished equipment groups, or in gold mode what is wrong with the gold and the basket. */
+export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData, roll: GoldRoll | null): Todo[] {
+  if (equipment.complete) return [];
+  if (equipment.mode === "gold") {
+    const gold = (say: string): Todo[] => [{ target: "gold", label: say, say }];
+    if (!equipment.wealth || !checkGoldRoll(equipment.wealth, roll).ok) return gold("Set your starting gold");
+    if (equipment.shop?.over) return gold("Over your gold: take something out");
+    if (equipment.shop && equipment.shop.gone.length > 0) return gold("Take out what is no longer sold");
+    return gold("Check what you are buying");
+  }
+  const titles = groupTitles(equipment.groups, data);
+  return equipment.groups
+    .filter((c) => !c.complete)
+    .map((c) => {
+      const title = titles.get(c.group.id)!;
+      const owner = `${c.group.ownerName}: `;
+      return { target: `group:${c.group.id}`, label: title.startsWith(owner) ? title.slice(owner.length) : title };
+    });
 }
 
 /** The first step that is not done and is not the one currently open (null when there is none). */

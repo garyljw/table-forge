@@ -252,6 +252,15 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .ab-step:disabled, .coach .ab-pick:disabled, .coach .tool-btn:disabled { opacity: 0.7; border-style: dashed; }
 .coach-body { flex: 1; overflow-y: auto; padding: 4px 16px 24px; overscroll-behavior: contain; }
 .coach-none { padding: 16px 4px; }
+.coach [data-todo] { scroll-margin-top: 8px; border-radius: 10px; }
+.coach .b-card-item[hidden], .coach .b-grid[hidden], .coach .b-group-title[hidden] { display: none; }
+.coach .b-change { margin: 4px 0 2px; font-size: 13.5px; border-color: var(--coach2); text-decoration: underline; text-underline-offset: 3px; }
+/* The bar at the foot of the coach: what the open step still needs, or the way on. */
+.nextbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--coach); border-top: 1px solid #8d5560; }
+.coach .nextbar-main { flex: 1 1 200px; margin: 0; padding-block: 8px; line-height: 1.3; overflow-wrap: anywhere; }
+.nextbar-main > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.coach .nextbar-skip { flex: 0 1 auto; margin: 0 0 0 auto; min-height: 36px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
+.nextbar-note { flex: 1; margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; color: var(--csoft); }
 .coach .sheet-select { margin: 0; padding: 8px 0; background: none; border: 0; border-radius: 0; animation: cb-in 0.4s var(--ease); }
 .coach .sheet-select > h2 { font: 600 28px/1.1 var(--head); color: var(--cink); margin: 0 0 6px; text-wrap: balance; }
 .coach .b-grid, .coach .pick-options { grid-template-columns: minmax(0, 1fr); }
@@ -346,6 +355,11 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb-sheet { padding: 6px 12px 24px; }
   .coach-in { position: static; width: auto; height: auto; }
   .coach-body { overflow: visible; padding-top: 12px; }
+  /* Just above the app's own bar at the foot of the screen (which keeps to the safe area). */
+  .nextbar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; padding-bottom: 10px; }
+  .coach .nextbar-skip { min-height: 44px; }
+  /* The tray takes the foot of the screen while it is open. */
+  .cb:has(.tray) .nextbar { position: static; }
   .step-item { flex: 1 1 auto; }
   .step { font-size: 11.5px; }
   .cb .step-count { display: block; }
@@ -354,6 +368,10 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb-sheet .atk-btn { grid-template-columns: minmax(0, 1fr) auto; }
   .cb .atk-damage { grid-column: 1 / -1; }
   .vit-cell.open { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+/* Wide layout, but still under the width where the app's bar is fixed to the foot of the screen. */
+@media (min-width: 700px) and (max-width: 719px) {
+  .coach-in { box-sizing: border-box; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cb, .cb *, .coach { animation: none !important; transition: none !important; }

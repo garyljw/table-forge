@@ -16,7 +16,9 @@ import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
-import { CardGroup } from "./builder/Cards.js";
+import { CardGroup, Choice } from "./builder/Cards.js";
+import { NextBar } from "./builder/NextBar.js";
+import { reveal } from "./builder/reveal.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { Coach, loadCoachHidden, saveCoachHidden } from "./builder/Coach.js";
 import { closeAllPopups } from "./builder/Popup.js";
@@ -31,7 +33,7 @@ import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
-import { STEPS, firstUnfinished, nextStep, stepAfter, stepSummary, stepsDone, toolChoicesDone, type StepId } from "./builderSteps.js";
+import { STEPS, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
@@ -157,6 +159,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     toolsDone: toolChoicesDone(choices, checked),
     skills: skillsProgress(choices, checked),
     equipment: { ...equipment.progress, complete: equipment.complete },
+    left: {
+      class: toolsLeft(choices, checked, "class"),
+      race: toolsLeft(choices, checked, "race"),
+      background: toolsLeft(choices, checked, "background"),
+      skills: skillsLeft(choices, checked),
+      equipment: equipmentLeft(equipment, equipmentData, sel.gold.roll),
+    },
   };
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
@@ -311,10 +320,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     subclass: c.secondary ?? undefined,
   });
   const racePatch = (c: Card): ParamPatch => (c.primary === race?.summary.id ? { race: c.primary } : { race: c.primary, subrace: undefined, abc: undefined });
-  const subracePatch = (c: Card): ParamPatch => ({
-    subrace: c.secondary ?? "none",
-    abc: undefined,
-  });
+  const subracePatch = (c: Card): ParamPatch => ((c.secondary === null ? subraceNone : c.secondary === subrace?.summary.id) ? { subrace: c.secondary ?? "none" } : { subrace: c.secondary ?? "none", abc: undefined });
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
@@ -338,12 +344,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setOpenId(closing ? null : id);
     if (narrow && !closing) setPhoneView("choose");
   };
-  /** After a pick the step stays open (its Next button leads on). On a phone, a finished step shows the sheet. */
+  /** After a pick the step stays open (the bar at its foot leads on). On a phone, a finished step shows the sheet. */
   const after = (id: PickerId, stillOpen: boolean) => {
     setOpenId(id);
     if (!stillOpen && narrow) setPhoneView("sheet");
   };
-  /** Opens another step from the foot of a panel, moving focus into it. */
+  /** Opens another step from the foot of the coach, moving focus into it. */
   const goTo = (n: StepId) => {
     focusPanel.current = true;
     setOpenId(n);
@@ -370,14 +376,17 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (narrow) setPhoneView("sheet");
     else btn.current?.focus();
   };
-  const nextTo = (n: StepId) => (
-    <button type="button" className="b-btn b-next" onClick={() => goTo(n)}>
-      Next: {STEPS.find((s) => s.id === n)!.label} {"\u2192"}
-    </button>
-  );
-  const nextButton = (id: StepId) => {
-    const n = stepAfter(id);
-    return n === null ? null : nextTo(n);
+  /** Brings a choice of the open step into view and moves focus to it. */
+  const showTodo = (target: string) => {
+    const all = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])];
+    const el = all.find((x) => x.dataset.todo === target) ?? panelRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    reveal(el, el);
+  };
+  const backToSheet = () => {
+    setOpenId(null);
+    setPhoneView("sheet");
   };
 
   // The three names in the sentence, as picked and as a preview would leave them.
@@ -398,8 +407,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const steps = <StepBar open={openId} done={done} summaries={summaries} next={next} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
   const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: next === id });
   const nextUnfinished = nextStep(done, null);
-  // Equipment is the last step: its foot leads back to anything still unfinished.
-  const leftOver = nextStep(done, "equipment");
+  // Equipment is the last step: the bar leads back from it to anything still unfinished.
+  const onFrom = openId === null ? null : (stepAfter(openId) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;
 
   return (
@@ -498,27 +507,26 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <h2>Choose a class</h2>
               {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
-              <CardGroup label="Class" name="class" cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || stylePendingAfter(classPatch(c)) || toolsPendingAfter(classPatch(c), "class")))} />
+              <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
+                <CardGroup label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || stylePendingAfter(classPatch(c)) || toolsPendingAfter(classPatch(c), "class")))} />
+              </div>
               {cls && clsSubs.length > 0 && (
-                <>
-                  <h3 className="b-step-title">Subclass</h3>
-                  <p className="b-hint">{cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.</p>
-                  <CardGroup label="Subclass" name="subclass" heading="h4" cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", stylePendingAfter(subclassPatch(c)) || toolsPendingAfter(subclassPatch(c), "class")))} />
-                </>
+                <Choice todo="subclass" title="Subclass" hint={`${cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.`}>
+                  <CardGroup label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", stylePendingAfter(subclassPatch(c)) || toolsPendingAfter(subclassPatch(c), "class")))} />
+                </Choice>
               )}
               {cls && styleChoice && (
-                <>
-                  <h3 className="b-step-title">Fighting Style</h3>
-                  <p className="b-hint">{cls.summary.name} picks a Fighting Style at level 1, so pick one to finish this step.</p>
+                <Choice todo="style" title="Fighting Style" hint={`${cls.summary.name} picks a Fighting Style at level 1, so pick one to finish this step.`}>
                   <CardGroup
                     label="Fighting Style"
                     name="fightingStyle"
                     heading="h4"
+                    fold={toolPicks("class") !== null ? "Fighting Style" : undefined}
                     cards={fightingStyleCards(cls.summary.id, styleChoice)}
                     isSelected={(c) => sel.fightingStyle === c.secondary}
                     {...cardProps(stylePatch, (c) => after("class", clsSubs.length > 0 && subclass === null ? true : toolsPendingAfter(stylePatch(c), "class")))}
                   />
-                </>
+                </Choice>
               )}
               {toolPicks("class")}
               <div className="b-foot">
@@ -527,7 +535,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     Clear class
                   </button>
                 )}
-                {nextButton("class")}
               </div>
             </section>
           )}
@@ -535,19 +542,21 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
               <h2>Choose a race</h2>
               {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
-              <CardGroup label="Race" name="race" cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0 || toolsPendingAfter(racePatch(c), "race")))} />
+              <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
+                <CardGroup label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0 || toolsPendingAfter(racePatch(c), "race")))} />
+              </div>
               {race && raceSubs.length > 0 && (
-                <>
-                  <h3 className="b-step-title">Subrace</h3>
+                <Choice todo="subrace" title="Subrace">
                   <CardGroup
                     label="Subrace"
                     name="subrace"
                     heading="h4"
+                    fold={toolPicks("race") !== null ? "subrace" : undefined}
                     cards={withAlone(races.subs, aloneCard(options, ranking, race))}
                     isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
                     {...cardProps(subracePatch, (c) => after("race", toolsPendingAfter(subracePatch(c), "race")))}
                   />
-                </>
+                </Choice>
               )}
               {toolPicks("race")}
               <div className="b-foot">
@@ -566,7 +575,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     Clear race
                   </button>
                 )}
-                {nextButton("race")}
               </div>
             </section>
           )}
@@ -574,7 +582,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
               <h2>Choose a background</h2>
               {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
-              <CardGroup label="Background" name="background" cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, (c) => after("background", toolsPendingAfter(backgroundPatch(c), "background")))} />
+              <div role="group" aria-label="Backgrounds" data-todo="cards" tabIndex={-1}>
+                <CardGroup label="Background" name="background" fold={toolPicks("background") !== null ? "background" : undefined} cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, (c) => after("background", toolsPendingAfter(backgroundPatch(c), "background")))} />
+              </div>
               {toolPicks("background")}
               <div className="b-foot">
                 {background && (
@@ -582,7 +592,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     Clear background
                   </button>
                 )}
-                {nextButton("background")}
               </div>
             </section>
           )}
@@ -597,7 +606,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <p className="b-hint">Skills and languages you already have are marked as taken.</p>
               )}
               <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
-              <div className="b-foot">{nextButton("skills")}</div>
             </section>
           )}
           {openId === "equipment" && (
@@ -620,22 +628,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               )}
               {cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null)} onSet={(value) => commit({ tk: value })} />}
               {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
-              {narrow ? (
-                <div className="b-foot">
-                  <button
-                    type="button"
-                    className="b-btn b-next"
-                    onClick={() => {
-                      setOpenId(null);
-                      setPhoneView("sheet");
-                    }}
-                  >
-                    Done {"\u2014"} back to the sheet
-                  </button>
-                </div>
-              ) : (
-                leftOver && <div className="b-foot">{nextTo(leftOver)}</div>
-              )}
             </section>
           )}
                 {openId === "abilities" && (
@@ -647,7 +639,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     picks={picks}
                     ranking={ranking}
                     onChange={commit}
-                    footer={nextButton("abilities")}
                     sectionRef={panelRef}
                     id={abilitiesId}
                     shown={display}
@@ -655,6 +646,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   />
                 )}
               </div>
+              {openId !== null && (
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} />
+              )}
             </Coach>
           )}
         {tray && (

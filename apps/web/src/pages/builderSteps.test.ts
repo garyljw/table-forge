@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SpeciesIncreases } from "@table-forge/core";
 import { parseAbilityState } from "./abilityScoreState.js";
-import { toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, stepAfter, stepSummary, stepsDone, type StepInputs } from "./builderSteps.js";
+import { STEPS, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
 
 const state = (qs: string) => {
   const p = new URLSearchParams(qs);
@@ -176,5 +176,74 @@ describe("step summaries", () => {
   it("counts what is left to set for the other methods, and notes an unpicked race bonus", () => {
     expect(stepSummary("abilities", { ...none, abilities: state("abm=array&abs=15,14,13,12,10,_") }, false)).toBe("1 to set");
     expect(stepSummary("abilities", { ...none, abilities: state(SPENT), increases: choice(1) }, false)).toBe("Race bonus to choose");
+  });
+});
+
+describe("what is left in a step", () => {
+  const targets = (id: (typeof STEPS)[number]["id"], i: StepInputs) => outstanding(id, i).map((t) => t.target);
+  const picked = { ...none, className: "Zed", raceName: "Alpha", backgroundName: "Gamma" };
+  const mk = (id: string, step: string, kind: string, count = 1, categories?: string[]) => ({ id, step, kind, count, categories, options: ["x"], ownerName: "O", ownerRole: "class", sourceName: "S" }) as never;
+
+  it("is empty exactly when the step is done", () => {
+    const variants: Partial<StepInputs>[] = [
+      {},
+      { className: "Zed" },
+      { raceName: "Alpha", subracePending: true },
+      { subclassPending: true, stylePending: true },
+      { toolsDone: { class: false, race: false, background: false } },
+      { abilities: state(SPENT), increases: choice(1) },
+      { abilities: state(SPENT), increases: choice(1), picks: [["dexterity"]] },
+      { abilities: state("abm=array&abs=15,14,13,12,10,_") },
+      { skills: { picked: 0, total: 1, complete: false } },
+      { equipment: { picked: 0, total: 1, complete: false } },
+      { left: { class: [{ target: "stale", label: "x" }] } },
+    ];
+    for (const base of [none, picked]) {
+      for (const a of variants) {
+        for (const b of variants) {
+          const i = { ...base, ...a, ...b };
+          for (const s of STEPS) expect(outstanding(s.id, i).length === 0).toBe(stepsDone(i)[s.id]);
+        }
+      }
+    }
+  });
+
+  it("lists the class's choices in the order the panel shows them", () => {
+    const tool = { target: "tool:a", label: "a gaming set" };
+    const i = { ...picked, subclassPending: true, stylePending: true, toolsDone: { class: false, race: true, background: true }, left: { class: [tool] } };
+    expect(targets("class", i)).toEqual(["subclass", "style", "tool:a"]);
+    expect(todoMessage(outstanding("class", i))).toBe("3 more to choose: a subclass, a Fighting Style and 1 more");
+  });
+
+  it("words one thing, two, and many, naming fewer when the names are long", () => {
+    const t = (label: string) => ({ target: label, label });
+    expect(todoMessage([t("a tool or instrument")])).toBe("1 more to choose: a tool or instrument");
+    expect(todoMessage([{ ...t("a subclass"), say: "Choose a subclass" }])).toBe("Choose a subclass");
+    expect(todoMessage([t("Fighting Style"), t("a tool")])).toBe("2 more to choose: Fighting Style, a tool");
+    expect(todoMessage([t("a"), t("b"), t("c"), t("d"), t("e")])).toBe("5 more to choose: a, b and 3 more");
+    expect(todoMessage([t("z".repeat(50)), t("y".repeat(50))])).toBe(`2 more to choose: ${"z".repeat(50)} and 1 more`);
+  });
+
+  it("says what the ability scores still need", () => {
+    const say = (qs: string, increases: SpeciesIncreases | null = null) => todoMessage(outstanding("abilities", { ...none, abilities: state(qs), increases }));
+    expect(say("abp=15,14,13,8,8,8")).toBe("6 points left to spend");
+    expect(say("abm=array&abs=15,14,13,_,_,_")).toBe("3 scores still to set");
+    expect(say(SPENT, choice(1))).toBe("Pick your race's ability bonus");
+    expect(say("", choice(1))).toBe("27 points left to spend · Pick your race's ability bonus");
+    const over = { ...state(""), pointBuy: [15, 15, 15, 15, 15, 15] };
+    expect(todoMessage(outstanding("abilities", { ...none, abilities: over }))).toBe("Fix your point buy scores");
+  });
+
+  it("points a blocked step at the step needed first", () => {
+    expect(outstanding("skills", none)[0]).toMatchObject({ blockedBy: "class", say: "Choose your class first" });
+    expect(outstanding("skills", { ...picked, subracePending: true })[0]).toMatchObject({ blockedBy: "race", say: "Choose your subrace first" });
+    expect(outstanding("equipment", { ...none, className: "Zed" })[0]).toMatchObject({ blockedBy: "background" });
+  });
+
+  it("names unfinished tool and skill choices, an invalid pick included", () => {
+    const choices = [mk("a", "class", "tool", 1, ["artisansTools", "musicalInstrument"]), mk("b", "class", "tool", 1, ["artisansTools"]), mk("c", "skills", "skill", 2), mk("d", "skills", "language")];
+    const checked = { c: { picks: ["x"], problems: [], valid: ["x"], complete: false }, d: { picks: ["x"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: [], complete: false } };
+    expect(toolsLeft(choices, checked, "class").map((t) => t.label)).toEqual(["an artisan's tool or musical instrument", "a type of artisan's tools"]);
+    expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language to fix"]);
   });
 });

@@ -49,7 +49,7 @@ function ToolChoice({ title, choice: c, checked, onChange }: { title: string; ch
   // A stored pick that is not among the options still shows, so it can be seen and removed.
   const shown = [...c.options, ...picks.filter((p) => !c.options.includes(p))];
   return (
-    <div className="tool-pick" role="group" aria-labelledby={headId}>
+    <div className="tool-pick" role="group" aria-labelledby={headId} data-todo={`tool:${c.id}`} tabIndex={-1}>
       <h3 id={headId} className="b-step-title">
         {title}
       </h3>

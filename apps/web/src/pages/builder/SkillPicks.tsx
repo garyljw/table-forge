@@ -53,7 +53,7 @@ function PickGroup({ title, input, choice: c, onChange, onPreview }: { title: st
     />
   );
   return (
-    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[c.ownerRole]]}`} role="group" aria-labelledby={headId}>
+    <div className={`skill-pick ${STEP_CLASS[STEP_OF_ROLE[c.ownerRole]]}`} role="group" aria-labelledby={headId} data-todo={`pick:${c.id}`} tabIndex={-1}>
       <div className="pick-head">
         <h3 id={headId} className="b-step-title">
           <span className="tag pick-tag">{title}</span>
