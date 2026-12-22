@@ -6,9 +6,11 @@
  * NON_RULE_KINDS means "not shown in fact lists and not used by the ability analysis". It does NOT mean "not a rule":
  * `unarmoredArmorClass` and `armorRestriction` ARE rules, read directly from the raw facts by the Armour Class code.
  * That code must not go through `ruleFactsOf` / `classRuleFacts`, which drop them.
+ * `martialArts` is the same: a rule, read from the raw facts by the attacks code (`martialArtsOf`). The ability analysis already gets
+ * its Strength-or-Dexterity from `abilityUse` facts, so rankings do not change.
  * Everything that has to skip these kinds uses `isNonRuleFact` or the `NonRuleKind` type.
  */
-export const NON_RULE_KINDS = ["tagline", "goodFor", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction"] as const;
+export const NON_RULE_KINDS = ["tagline", "goodFor", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction", "martialArts"] as const;
 export type NonRuleKind = (typeof NON_RULE_KINDS)[number];
 
 const NON_RULE: ReadonlySet<string> = new Set(NON_RULE_KINDS);

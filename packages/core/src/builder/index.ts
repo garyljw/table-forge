@@ -38,3 +38,4 @@ export * from "./fightingStyle.js";
 export * from "./armorClass.js";
 export * from "./wearing.js";
 export * from "./attacks.js";
+export * from "./martialArts.js";

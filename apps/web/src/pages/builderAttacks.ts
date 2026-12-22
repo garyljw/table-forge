@@ -1,5 +1,5 @@
 import type { AbilityKey } from "@table-forge/shared";
-import { attackLines, type AttackLine, type AttackPart, type EquipmentWeapon, type FightingStylePick, type StartingEquipment, type WeaponTrainingResult } from "@table-forge/core";
+import { attackLines, type AttackLine, type AttackPart, type EquipmentWeapon, type FightingStylePick, type MartialArts, type StartingEquipment, type WeaponTrainingResult } from "@table-forge/core";
 import { formatModifier } from "./builderLogic.js";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
 
@@ -31,12 +31,13 @@ function explainLine(l: AttackLine, scoresMissing: boolean): string {
   if (!l.recorded) return `${l.name}: its record is not available, so its attack and damage are not recorded.`;
   if (scoresMissing) return `${l.name}: needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.`;
   const bits: string[] = [];
+  const from = (replaced: string | null | undefined, used: string) => (replaced ? ` (${used} from ${l.martialArts!.name}, instead of ${replaced})` : "");
   const detail = l.bonusParts.find((p) => p.detail)?.detail;
   if (l.bonus !== null) bits.push(`${l.name}: ${sumText(l.bonusParts)} = ${formatModifier(l.bonus)}${detail ? ` (${detail})` : ""}`);
   if (l.damage === "Special") bits.push("damage: special (see the weapon's rules)");
   else if (l.damage === null) bits.push(`damage: ${NOT_RECORDED}`);
-  else if (l.dice) bits.push(`damage ${damageSumText(l.dice, l.damageParts)}${damageResultText(l.dice, l.damageParts, l.damage)}`);
-  if (l.twoHandedDice) bits.push(`two-handed: ${damageSumText(l.twoHandedDice, l.damageParts.filter((p) => p.from === "ability"))}`);
+  else if (l.dice) bits.push(`damage ${damageSumText(l.dice, l.damageParts)}${damageResultText(l.dice, l.damageParts, l.damage)}${from(l.martialArts?.replacedDice, l.dice)}`);
+  if (l.twoHandedDice) bits.push(`two-handed: ${damageSumText(l.twoHandedDice, l.damageParts.filter((p) => p.from === "ability"))}${from(l.martialArts?.replacedTwoHandedDice, l.twoHandedDice)}`);
   const text = bits.join("; ");
   return `${text}.${l.notes.length > 0 ? ` ${l.notes.map((n) => (n.endsWith(".") ? n : `${n}.`)).join(" ")}` : ""}`;
 }
@@ -48,6 +49,7 @@ function tagsFor(l: AttackLine, weaponStep: boolean): SourceTag[] {
     if (p.from === "ability") addTag(tags, { text: p.owner, step: "abilities" });
     else if (p.from === "feature") addTag(tags, { text: p.label, step: "class" });
   }
+  if (l.martialArts) addTag(tags, { text: l.martialArts.name, step: "class" });
   return tags;
 }
 
@@ -60,6 +62,9 @@ export interface AttackEnv {
   weaponsFailed: boolean;
   training: WeaponTrainingResult;
   fightingStyle: FightingStylePick | null;
+  martialArts: MartialArts | null;
+  armorWorn: boolean;
+  shieldCarried: boolean;
 }
 
 /** One sheet entry per attack line. `text` is "+5 · 1d8+3 slashing" (or "—" before the scores are set, "Not recorded." for a weapon with no record). */
@@ -67,7 +72,16 @@ export function attackEntries(env: AttackEnv): SheetEntry[] {
   const records = new Map((env.weapons ?? []).map((w) => [w.id, w] as const));
   const weapons = env.equipment.items.flatMap((i) => (i.ref === "weapons" && i.itemId !== null ? [{ id: i.itemId, name: i.name, record: records.get(i.itemId) ?? null }] : []));
   // The weapon list is still loading: no weapon lines yet (the unarmed strike does not need it).
-  const lines = attackLines({ mods: env.mods, proficiencyBonus: env.proficiencyBonus, weapons: env.weapons === null && !env.weaponsFailed ? [] : weapons, training: env.training, fightingStyle: env.fightingStyle });
+  const lines = attackLines({
+    mods: env.mods,
+    proficiencyBonus: env.proficiencyBonus,
+    weapons: env.weapons === null && !env.weaponsFailed ? [] : weapons,
+    training: env.training,
+    fightingStyle: env.fightingStyle,
+    martialArts: env.martialArts,
+    armorWorn: env.armorWorn,
+    shieldCarried: env.shieldCarried,
+  });
   return lines.map((l): SheetEntry => {
     const scoresMissing = l.recorded && l.bonus === null;
     const text = !l.recorded ? NOT_RECORDED : scoresMissing ? "—" : `${formatModifier(l.bonus!)} · ${l.damage ?? NOT_RECORDED}`;

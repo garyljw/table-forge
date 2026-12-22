@@ -33,7 +33,7 @@ import {
   fixedGrants,
   fixedLanguageGrants,
   fixedToolGrants,
-  fightingStyleChoice,
+  fightingStyleChoice, martialArtsOf,
   hitDieSides,
   hitPointBonuses,
   hitPoints,
@@ -382,6 +382,9 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     weaponsFailed: equipmentEnv.failed.weapons,
     training: attackData.weaponTraining,
     fightingStyle: style && pick ? { name: pick.name, effect: pick.effect, owner: style.owner } : null,
+    martialArts: martialArtsOf({ cls: c ? { name: c.summary.name, facts: c.facts } : null, subclass: s.subclass ? { name: s.subclass.summary.name, facts: s.subclass.facts } : null, level: BUILDER_LEVEL }),
+    armorWorn: wearing.armor !== null,
+    shieldCarried: wearing.shield !== null,
   }))
     add(e);
   return m;

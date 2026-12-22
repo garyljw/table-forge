@@ -1,13 +1,15 @@
 import type { AbilityKey } from "@table-forge/shared";
 import { abilityName } from "./describe.js";
 import type { EquipmentWeapon } from "./equipment.js";
+import type { MartialArts } from "./martialArts.js";
 import type { FightingStylePick } from "./armorClass.js";
 import type { WeaponTrainingResult } from "./training.js";
 
 /**
  * Attack lines (2014 rules): to-hit and damage for each weapon the character owns, plus the unarmed strike.
  * Built only from the weapon records' structured fields (category, kind, dice, type, range, property names and the versatile die),
- * the final ability modifiers, the proficiency bonus, the weapon training and the Fighting Style. Never from rules prose.
+ * the final ability modifiers, the proficiency bonus, the weapon training, the Fighting Style and the recorded martial arts feature
+ * (which needs no armour and no shield; what is in each hand is not tracked). Never from rules prose.
  * A piece that is not recorded is "Not recorded." (null), never a guess. Wording beyond that is the caller's job.
  */
 
@@ -50,6 +52,21 @@ export interface AttackInput {
   weapons: readonly { id: string; name: string; record: EquipmentWeapon | null }[];
   training: WeaponTrainingResult;
   fightingStyle: FightingStylePick | null;
+  /** The martial arts feature the character has at their level (`martialArtsOf`), or null. */
+  martialArts: MartialArts | null;
+  /** True when armour is worn (a shield is not armour here). */
+  armorWorn: boolean;
+  shieldCarried: boolean;
+}
+
+/** What the martial arts feature changed on one line. */
+export interface MartialArtsUse {
+  name: string;
+  /** True when Dexterity is used only because of the feature. */
+  dexterity: boolean;
+  /** The die the martial arts die replaced on the one-handed (or only) figure, or null when the line keeps its own. */
+  replacedDice: string | null;
+  replacedTwoHandedDice: string | null;
 }
 
 export interface AttackLine {
@@ -69,6 +86,8 @@ export interface AttackLine {
   /** The two-handed die and its figure, when the weapon is versatile and the die is recorded. */
   twoHandedDice: string | null;
   notes: string[];
+  /** What the martial arts feature changed, or null when it changed nothing or does not apply to this line. */
+  martialArts: MartialArtsUse | null;
   /** False when the weapon's record is not loaded or not usable: the line is just the name and "Not recorded.". */
   recorded: boolean;
 }
@@ -91,7 +110,31 @@ function trainedIn(training: WeaponTrainingResult, w: EquipmentWeapon): boolean 
 }
 
 function unrecorded(name: string, weaponId: string | null): AttackLine {
-  return { name, weaponId, bonus: null, damage: null, bonusParts: [], damageParts: [], dice: null, twoHandedDice: null, notes: [], recorded: false };
+  return { name, weaponId, bonus: null, damage: null, bonusParts: [], damageParts: [], dice: null, twoHandedDice: null, notes: [], martialArts: null, recorded: false };
+}
+
+const average = (dice: string): number | null => {
+  if (FLAT.test(dice)) return Number(dice);
+  if (!DICE.test(dice)) return null;
+  const [n, sides] = dice.split("d").map(Number);
+  return (n! * (sides! + 1)) / 2;
+};
+
+/** The martial arts die when its average beats the weapon's own; a tie, or dice that can't be read, keeps the weapon's own. */
+function betterDice(own: string, martial: string): string {
+  const a = average(own);
+  const b = average(martial);
+  return a !== null && b !== null && b > a ? martial : own;
+}
+
+/** Whether the feature covers this weapon: named by id, or a simple melee weapon without an excluded property. */
+function covers(feature: MartialArts, w: EquipmentWeapon): boolean {
+  if (feature.weaponIds.includes(w.id)) return true;
+  const rule = feature.simpleMelee;
+  if (!rule || w.category !== "simple" || w.kind !== "melee") return false;
+  if (rule.exceptProperties.length === 0) return true;
+  // With properties not recorded the exclusions can't be checked, so it does not count.
+  return !!w.properties && !rule.exceptProperties.some((p) => w.properties!.includes(p));
 }
 
 /** The attack lines: each owned weapon in the order given, then the unarmed strike. */
@@ -99,6 +142,11 @@ export function attackLines(input: AttackInput): AttackLine[] {
   const { mods, proficiencyBonus: pb, training, fightingStyle } = input;
   const style = fightingStyle?.effect ?? null;
   const featurePart = (label: string, value: number): AttackPart => ({ label, value, from: "feature", owner: fightingStyle!.owner });
+  const feature = input.martialArts;
+  const blockers = [input.armorWorn ? "wearing armour" : null, input.shieldCarried ? "carrying a shield" : null].filter(Boolean);
+  const active = blockers.length === 0 ? feature : null;
+  const offNote = feature && blockers.length > 0 ? `${feature.name} is off: you're ${blockers.join(" and ")}` : null;
+  const featureDetail = active ? `${active.name}: your higher of Strength and Dexterity` : "";
   const out: AttackLine[] = [];
   const seen = new Set<string>();
 
@@ -122,6 +170,16 @@ export function attackLines(input: AttackInput): AttackLine[] {
       if (mods) ability = mods.dexterity > mods.strength ? "dexterity" : "strength";
       detail = "finesse: your higher of Strength and Dexterity";
     }
+    const covered = feature !== null && covers(feature, w);
+    const martial = covered ? active : null;
+    let featureDexterity = false;
+    if (martial && melee && !props.has("finesse")) {
+      if (mods && mods.dexterity > mods.strength) {
+        ability = "dexterity";
+        featureDexterity = true;
+      }
+      detail = featureDetail;
+    }
     const mod = mods ? mods[ability] : null;
     const abilityPart = (value: number): AttackPart => ({ label: abilityName(ability), value, from: "ability", owner: abilityName(ability), ...(detail ? { detail } : {}) });
 
@@ -142,21 +200,29 @@ export function attackLines(input: AttackInput): AttackLine[] {
     let damage: string | null = null;
     const damageParts: AttackPart[] = [];
     let twoHandedDice: string | null = null;
+    let usedDice = dice;
+    let replacedDice: string | null = null;
+    let replacedTwoHandedDice: string | null = null;
     if (dice === "" || dice === "0") {
       damage = "Special";
     } else if (mod !== null) {
       const dueling = style === "dueling" && melee && !props.has("two-handed");
       const oneHand = mod + (dueling ? 2 : 0);
-      const base = figure(dice, oneHand);
+      if (martial) usedDice = betterDice(dice, martial.die);
+      const base = figure(usedDice, oneHand);
       if (base !== null) {
+        if (usedDice !== dice) replacedDice = dice;
         const type = w.damageType ? ` ${w.damageType}` : "";
         damageParts.push(abilityPart(mod));
         if (dueling) damageParts.push(featurePart(fightingStyle!.name, 2));
-        const two = props.has("versatile") && w.versatileDice && DICE.test(w.versatileDice) ? figure(w.versatileDice, mod) : null;
-        if (two !== null) twoHandedDice = w.versatileDice ?? null;
+        const ownTwo = props.has("versatile") && w.versatileDice && DICE.test(w.versatileDice) ? w.versatileDice : null;
+        const usedTwo = ownTwo !== null && martial ? betterDice(ownTwo, martial.die) : ownTwo;
+        const two = usedTwo !== null ? figure(usedTwo, mod) : null;
+        if (two !== null) twoHandedDice = usedTwo;
+        if (usedTwo !== ownTwo) replacedTwoHandedDice = ownTwo;
         damage = `${base}${type}${two !== null ? ` (${two} two-handed)` : ""}`;
         const lowest = (d: string, m: number) => (FLAT.test(d) ? Number(d) : Number(d.split("d")[0])) + m;
-        if (lowest(dice, oneHand) < 0 || (two !== null && lowest(w.versatileDice!, mod) < 0)) notes.push("Damage is never below 0");
+        if (lowest(usedDice, oneHand) < 0 || (two !== null && lowest(usedTwo!, mod) < 0)) notes.push("Damage is never below 0");
         if (dueling) notes.push("Dueling +2 only with no other weapon in hand");
       }
     }
@@ -175,21 +241,31 @@ export function attackLines(input: AttackInput): AttackLine[] {
     if (props.has("loading")) notes.push("loading");
     if (props.has("heavy")) notes.push("heavy");
     if (props.has("special")) notes.push("special rules");
+    if (covered && offNote) notes.push(offNote);
 
-    out.push({ name: owned.name, weaponId: owned.id, bonus, damage, bonusParts, damageParts: damage === "Special" ? [] : damageParts, dice: dice === "" ? null : dice, twoHandedDice, notes, recorded: true });
+    const use: MartialArtsUse | null =
+      martial && (featureDexterity || replacedDice !== null || replacedTwoHandedDice !== null)
+        ? { name: martial.name, dexterity: featureDexterity, replacedDice, replacedTwoHandedDice }
+        : null;
+    out.push({ name: owned.name, weaponId: owned.id, bonus, damage, bonusParts, damageParts: damage === "Special" ? [] : damageParts, dice: usedDice === "" ? null : usedDice, twoHandedDice, notes, martialArts: use, recorded: true });
   }
 
-  // The unarmed strike: Strength, always proficient, 1 + Strength bludgeoning.
-  const str = mods?.strength ?? null;
-  const unarmed: AttackLine = { ...unrecorded(UNARMED_NAME, null), recorded: true, dice: "1", notes: [] };
-  if (str !== null) {
-    const ab: AttackPart = { label: abilityName("strength"), value: str, from: "ability", owner: abilityName("strength") };
+  // The unarmed strike: always proficient, 1 + Strength bludgeoning, unless martial arts changes the ability and the die.
+  const ability: AbilityKey = active && mods && mods.dexterity > mods.strength ? "dexterity" : "strength";
+  const mod = mods?.[ability] ?? null;
+  const die = active ? betterDice("1", active.die) : "1";
+  const unarmed: AttackLine = { ...unrecorded(UNARMED_NAME, null), recorded: true, dice: die, notes: [] };
+  if (mod !== null) {
+    const ab: AttackPart = { label: abilityName(ability), value: mod, from: "ability", owner: abilityName(ability), ...(active ? { detail: featureDetail } : {}) };
     unarmed.bonusParts = [ab, { label: "Proficiency", value: pb, from: "proficiency", owner: "Proficiency bonus" }];
-    unarmed.bonus = str + pb;
+    unarmed.bonus = mod + pb;
     unarmed.damageParts = [ab];
-    unarmed.damage = `${figure("1", str)} bludgeoning`;
-    if (1 + str < 0) unarmed.notes.push("Damage is never below 0");
+    unarmed.damage = `${figure(die, mod)} bludgeoning`;
+    if (active && (ability === "dexterity" || die !== "1")) unarmed.martialArts = { name: active.name, dexterity: ability === "dexterity", replacedDice: die !== "1" ? "1" : null, replacedTwoHandedDice: null };
+    if ((FLAT.test(die) ? Number(die) : Number(die.split("d")[0])) + mod < 0) unarmed.notes.push("Damage is never below 0");
   }
+  if (active?.bonusUnarmedStrike) unarmed.notes.push(`One extra unarmed strike as a bonus action after you take the Attack action with this or a ${active.name} weapon`);
+  if (offNote) unarmed.notes.push(offNote);
   out.push(unarmed);
   return out;
 }

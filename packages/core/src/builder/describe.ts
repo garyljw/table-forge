@@ -95,6 +95,8 @@ export function describeClassFact(fact: ClassFact): string {
       return `Armour Class without armour: ${[String(fact.base), ...fact.abilities.map(abilityName)].join(" + ")}; ${fact.shield === "allowed" ? "a shield still counts" : "not with a shield"}`;
     case "armorRestriction":
       return fact.shields === "nonMetalOnly" ? "Won't wear metal armour; shields must not be metal" : fact.shields === "forbidden" ? "Won't wear metal armour or use shields" : "Won't wear metal armour; shields are fine";
+    case "martialArts":
+      return `Without armour or a shield: Dexterity can be used for unarmed strikes and some weapons, with a damage die of ${fact.dice.map((d) => (d.level === fact.level ? d.dice : `${d.dice} from level ${d.level}`)).join(", ")}${fact.bonusUnarmedStrike ? "; one extra unarmed strike as a bonus action" : ""}`;
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;

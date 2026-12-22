@@ -414,3 +414,40 @@ describe("Armour Class and the Fighting Style on the sheet model", () => {
     expect(unset.armorClass!.explain).toContain("ability scores");
   });
 });
+
+describe("martial arts on the sheet model", () => {
+  const MA = {
+    classes: [
+      {
+        summary: cls("zz_fister", "Zorp-fister"),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [{ kind: "martialArts", dice: [{ level: 1, dice: "1d4" }], weaponIds: [], simpleMelee: null, bonusUnarmedStrike: true, level: 1, source: src("Zorp Fists") }],
+      },
+    ],
+    species: [],
+    backgrounds: [],
+    packs: [],
+  } as unknown as BuilderOptionsResponse;
+
+  it("changes the unarmed strike, and putting on armour turns it off", () => {
+    const sel = deriveSelection(MA, draft("class=zz_fister&abp=8,15,8,8,8,8"));
+    const mail = { id: "zz_mail", name: "Zorp mail", category: "heavy", acBase: 16, addsDexModifier: false, dexModifierCap: null, strengthRequired: null, stealthDisadvantage: false };
+    const base = buildSheetModel(sel)["attack.unarmed"]!;
+    expect(base.text).toBe("+4 · 1d4+2 bludgeoning");
+    const env = {
+      weapons: [],
+      armors: new Map([["zz_mail", mail]]),
+      packs: new Map(),
+      groups: new Map(),
+      shop: { items: [], failed: false },
+      failed: { weapons: false, armors: false, packs: false, groups: false },
+    } as never;
+    const owned = { ...sel, cls: { ...sel.cls!, facts: [...sel.cls!.facts!, { kind: "startingEquipment", options: [{ entries: [{ kind: "item", ref: "armor", itemId: "zz_mail", name: "Zorp mail", quantity: 1 }] }], level: 1, source: src("Equipment") }] as never } };
+    expect(buildSheetModel({ ...owned, wearing: { armorId: "none", shield: null } }, undefined, env)["attack.unarmed"]!.text).toBe("+4 · 1d4+2 bludgeoning");
+    const on = buildSheetModel({ ...owned, wearing: { armorId: "zz_mail", shield: null } }, undefined, env)["attack.unarmed"]!;
+    expect(on.text).toBe("+1 · 0 bludgeoning");
+    expect(on.explain).toContain("Zorp Fists is off: you're wearing armour.");
+  });
+});

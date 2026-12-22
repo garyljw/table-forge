@@ -458,3 +458,37 @@ describe("starting equipment facts", () => {
     });
   });
 });
+
+describe("martialArts fact", () => {
+  const fact = {
+    kind: "martialArts",
+    dice: [{ level: 1, dice: "1d4" }, { level: 6, dice: "1d6" }],
+    weaponIds: ["zz_blade"],
+    simpleMelee: { exceptProperties: ["two-handed", "heavy"] },
+    bonusUnarmedStrike: true,
+    level: 1,
+    source: src,
+  };
+  const file = (facts: unknown[]) => RecordFacts.safeParse({ table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts }).success;
+  it("accepts a valid fact, with or without named weapons and simple melee", () => {
+    expect(file([fact])).toBe(true);
+    expect(file([{ ...fact, weaponIds: [], simpleMelee: null }])).toBe(true);
+  });
+  it.each([
+    { dice: [] },
+    { dice: [{ level: 1, dice: "1d4" }, { level: 1, dice: "1d6" }] },
+    { dice: [{ level: 6, dice: "1d6" }, { level: 1, dice: "1d4" }] },
+    { dice: [{ level: 2, dice: "1d4" }] },
+    { dice: [{ level: 1, dice: "d4" }] },
+    { dice: [{ level: 1, dice: "4" }] },
+    { weaponIds: ["zz_blade", "zz_blade"] },
+    { simpleMelee: { exceptProperties: ["heavy", "heavy"] } },
+    { simpleMelee: { exceptProperties: ["finesse"] } },
+    { bonusUnarmedStrike: undefined },
+  ])("rejects %j", (bad) => {
+    expect(file([{ ...fact, ...bad }])).toBe(false);
+  });
+  it("rejects two per record", () => {
+    expect(file([fact, fact])).toBe(false);
+  });
+});

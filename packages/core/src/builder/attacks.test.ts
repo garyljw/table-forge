@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AbilityKey } from "@table-forge/shared";
-import { attackLines, normaliseWeaponProperties, type AttackInput, type EquipmentWeapon, type WeaponTrainingResult } from "./index.js";
+import type { AbilityKey, ClassFact } from "@table-forge/shared";
+import { attackLines, martialArtsOf, normaliseWeaponProperties, type AttackInput, type EquipmentWeapon, type WeaponTrainingResult } from "./index.js";
 
 const MODS = (o: Partial<Record<AbilityKey, number>> = {}): Record<AbilityKey, number> => ({ strength: 3, dexterity: 1, constitution: 0, intelligence: 0, wisdom: 0, charisma: 0, ...o });
 const w = (id: string, name: string, o: Partial<EquipmentWeapon> = {}): EquipmentWeapon => ({ id, name, category: "martial", kind: "melee", damageDice: "1d8", damageType: "slashing", properties: [], ...o });
@@ -8,7 +8,7 @@ const owned = (rec: EquipmentWeapon) => ({ id: rec.id, name: rec.name, record: r
 const TRAIN_ALL: WeaponTrainingResult = { categories: [{ category: "simple", sources: [] }, { category: "martial", sources: [] }], specific: [] };
 const TRAIN_NONE: WeaponTrainingResult = { categories: [], specific: [] };
 const style = (effect: "archery" | "dueling" | "greatWeaponFighting" | "twoWeaponFighting" | "protection" | "defense") => ({ name: "Zorp Style", effect, owner: "Zorper" });
-const base = (weapons: AttackInput["weapons"], o: Partial<AttackInput> = {}): AttackInput => ({ mods: MODS(), proficiencyBonus: 2, weapons, training: TRAIN_ALL, fightingStyle: null, ...o });
+const base = (weapons: AttackInput["weapons"], o: Partial<AttackInput> = {}): AttackInput => ({ mods: MODS(), proficiencyBonus: 2, weapons, training: TRAIN_ALL, fightingStyle: null, martialArts: null, armorWorn: false, shieldCarried: false, ...o });
 const line = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => attackLines(base([owned(rec)], o))[0]!;
 
 describe("normaliseWeaponProperties", () => {
@@ -209,7 +209,7 @@ describe("lines", () => {
   it("the unarmed strike has no figures before the scores are set", () => {
     expect(attackLines(base([], { mods: null }))[0]).toMatchObject({ bonus: null, damage: null, recorded: true });
   });
-  it("a Monk is not special-cased (Martial Arts is not a recorded fact)", () => {
+  it("without a martial arts feature the unarmed strike is the plain one", () => {
     expect(attackLines(base([], { fightingStyle: null }))[0]!.damage).toBe("4 bludgeoning");
   });
 });
@@ -253,5 +253,106 @@ describe("review fixes", () => {
     expect(l.notes).toContain("Two-handed damage not recorded.");
     expect(l.damage).toBe("1d8+3 slashing");
     expect(line(w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" })).notes).not.toContain("Two-handed damage not recorded.");
+  });
+});
+
+describe("martial arts", () => {
+  const src = { featureId: null, name: "Zorp Fists" };
+  const fact = (o: Partial<Extract<ClassFact, { kind: "martialArts" }>> = {}): ClassFact => ({
+    kind: "martialArts",
+    dice: [{ level: 1, dice: "1d4" }, { level: 5, dice: "1d6" }, { level: 11, dice: "1d8" }, { level: 17, dice: "1d10" }],
+    weaponIds: ["zz_shortblade"],
+    simpleMelee: { exceptProperties: ["two-handed", "heavy"] },
+    bonusUnarmedStrike: true,
+    level: 1,
+    source: src,
+    ...o,
+  });
+  const at = (level: number, f: ClassFact = fact()) => martialArtsOf({ cls: { name: "Zorper", facts: [f] }, level });
+  const DEX = MODS({ strength: 0, dexterity: 3 });
+  const with_ = (o: Partial<AttackInput> = {}) => ({ martialArts: at(1), mods: DEX, ...o });
+  const unarmed = (o: Partial<AttackInput> = {}) => attackLines(base([], with_(o))).at(-1)!;
+  const mline = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => line(rec, with_(o));
+  const club = w("zz_club", "Zorp club", { category: "simple", damageDice: "1d4", damageType: "bludgeoning" });
+  const staff = w("zz_staff", "Zorp staff", { category: "simple", damageDice: "1d6", damageType: "bludgeoning", properties: ["versatile"], versatileDice: "1d8" });
+
+  it("picks the die for the level, and nothing before the feature is gained", () => {
+    expect([1, 4, 5, 10, 11, 16, 17, 20].map((l) => at(l)!.die)).toEqual(["1d4", "1d4", "1d6", "1d6", "1d8", "1d8", "1d10", "1d10"]);
+    const late = fact({ level: 2, dice: [{ level: 2, dice: "1d4" }] });
+    expect(at(1, late)).toBeNull();
+    expect(at(2, late)).not.toBeNull();
+    expect(martialArtsOf({ subclass: { name: "Zz", facts: [fact()] }, level: 1 })).not.toBeNull();
+    expect(martialArtsOf({ cls: { name: "Zz", facts: [] }, level: 1 })).toBeNull();
+  });
+
+  it("the unarmed strike takes Dexterity and the die", () => {
+    const u = unarmed();
+    expect(u).toMatchObject({ bonus: 5, damage: "1d4+3 bludgeoning", dice: "1d4" });
+    expect(u.bonusParts[0]).toMatchObject({ label: "Dexterity", value: 3 });
+    expect(u.bonusParts[0]!.detail).toBe("Zorp Fists: your higher of Strength and Dexterity");
+    expect(u.martialArts).toEqual({ name: "Zorp Fists", dexterity: true, replacedDice: "1", replacedTwoHandedDice: null });
+    expect(u.notes.join()).toMatch(/extra unarmed strike/);
+  });
+  it("keeps Strength when it is higher, and on a tie", () => {
+    expect(unarmed({ mods: MODS({ strength: 4, dexterity: 1 }) })).toMatchObject({ bonus: 6, damage: "1d4+4 bludgeoning" });
+    const tie = unarmed({ mods: MODS({ strength: 2, dexterity: 2 }) });
+    expect(tie.bonusParts[0]!.label).toBe("Strength");
+    expect(tie.martialArts!.dexterity).toBe(false);
+    expect(mline(club, { mods: MODS({ strength: 2, dexterity: 2 }) }).bonusParts[0]!.label).toBe("Strength");
+  });
+  it("the die replaces the weapon's own only when it is better", () => {
+    expect(mline(w("zz_stick", "Zorp stick", { category: "simple", damageDice: "1d2" }))).toMatchObject({ dice: "1d4", damage: "1d4+3 slashing" });
+    const equal = mline(club);
+    expect(equal.damage).toBe("1d4+3 bludgeoning");
+    expect(equal.martialArts).toMatchObject({ dexterity: true, replacedDice: null });
+    expect(mline(w("zz_mace", "Zorp mace", { category: "simple", damageDice: "1d6" })).dice).toBe("1d6");
+    expect(mline(club, { martialArts: at(11) })).toMatchObject({ dice: "1d8", martialArts: { replacedDice: "1d4" } });
+  });
+  it("compares the one-handed and two-handed dice separately", () => {
+    expect(mline(staff).damage).toBe("1d6+3 bludgeoning (1d8+3 two-handed)");
+    const l = mline(staff, { martialArts: at(11) });
+    expect(l.damage).toBe("1d8+3 bludgeoning (1d8+3 two-handed)");
+    expect(l.martialArts).toMatchObject({ replacedDice: "1d6", replacedTwoHandedDice: null });
+    expect(mline(staff, { martialArts: at(17) }).martialArts).toMatchObject({ replacedDice: "1d6", replacedTwoHandedDice: "1d8" });
+  });
+  it("covers a named weapon that is martial", () => {
+    const blade = w("zz_shortblade", "Zorp shortblade", { damageDice: "1d6", damageType: "piercing", properties: ["finesse", "light"] });
+    const l = mline(blade);
+    expect(l.bonus).toBe(5);
+    expect(l.bonusParts[0]!.detail).toMatch(/finesse/);
+    expect(l.martialArts).toBeNull();
+    expect(mline(blade, { martialArts: at(11) }).martialArts).toMatchObject({ dexterity: false, replacedDice: "1d6" });
+  });
+  it("leaves other weapons exactly as they were", () => {
+    const others = [
+      w("zz_big", "Big", { category: "simple", properties: ["two-handed"] }),
+      w("zz_hvy", "Heavy", { category: "simple", properties: ["heavy"] }),
+      w("zz_sword", "Sword"),
+      w("zz_sling", "Sling", { category: "simple", kind: "ranged", damageDice: "1d2" }),
+      w("zz_odd", "Unknown", { category: "simple", damageDice: "1d2", properties: null }),
+    ];
+    for (const rec of others) {
+      for (const armorWorn of [false, true]) expect(mline(rec, { armorWorn })).toEqual(line(rec, { mods: DEX }));
+    }
+    expect(mline(others[4]!).notes.join()).toMatch(/not recorded/);
+  });
+  it("a damage-less weapon stays Special", () => {
+    expect(mline(w("zz_net", "Net", { category: "simple", damageDice: "0" })).damage).toBe("Special");
+  });
+  it.each([
+    [{ armorWorn: true }, "Zorp Fists is off: you're wearing armour"],
+    [{ shieldCarried: true }, "Zorp Fists is off: you're carrying a shield"],
+    [{ armorWorn: true, shieldCarried: true }, "Zorp Fists is off: you're wearing armour and carrying a shield"],
+  ])("is off with %j", (worn, note) => {
+    const u = unarmed(worn);
+    expect(u).toMatchObject({ bonus: 2, damage: "1 bludgeoning", martialArts: null });
+    expect(u.notes).toEqual([note]);
+    const c = mline(club, worn);
+    expect(c).toMatchObject({ bonus: 2, damage: "1d4 bludgeoning", martialArts: null });
+    expect(c.notes).toContain(note);
+  });
+  it("has no figures before the scores are set", () => {
+    expect(unarmed({ mods: null })).toMatchObject({ bonus: null, damage: null, martialArts: null });
+    expect(mline(club, { mods: null })).toMatchObject({ bonus: null, damage: null });
   });
 });
