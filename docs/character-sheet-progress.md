@@ -32,7 +32,7 @@ What was settled while building items 1 to 6:
 - **Folding cards** (`builder/Cards.tsx`): a picked card folds the others away only when another choice follows in the same step. Arrow keys don't fold. Scrolling happens only after a press (`builder/reveal.ts`).
 - **Names** for choices: `groupTitles` and `choiceTitles` never give two choices the same title.
 - **Item 3's fact** is `replacesParentAbilityIncreases`, on the Variant Human only (no other PHB subrace needs it). It is in the local database, and in `table-forge-data` it is **not committed yet**. **Import it to staging and production only AFTER the new Worker is live** (an older Worker rejects the whole row).
-- **Known limits, from the last code review, not fixed:** when a list fails to load while other picks are left, the bar's message can run past its length, and pressing it can lead to the group that failed instead of the one still to pick. Two unfinished tool choices of the same kind can show only a count. The doc comment on `checkEquipment` should say that picks saved under another option of a one-option group are dropped.
+- **A list that failed to load** makes the bar say only to reload, whatever else is left, and pressing it leads to that group. Two unfinished tool choices of the same kind can show only a count.
 
 Then redesign piece 2 (the coach). Items 1, 2 and 6 are small fixes to today's coach and carry over into it. Not yet tried: Safari and a real phone.
 
