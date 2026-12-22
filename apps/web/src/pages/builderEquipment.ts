@@ -83,16 +83,17 @@ export const optionText = (c: CheckedGroup, data: EquipmentData): string => join
 type AnyOf = Extract<BackgroundEquipmentEntry, { kind: "anyOf" }>["of"];
 
 /** "a martial weapon", "2 simple weapons". */
-export const anyOfText = (of: AnyOf, quantity: number, data: EquipmentData): string => describeEntry({ kind: "anyOf", of, quantity }, data);
+const anyOfText = (of: AnyOf, quantity: number, data: EquipmentData): string => describeEntry({ kind: "anyOf", of, quantity }, data);
 
 export interface SlotsLeft {
   /** The selects and rolls still empty, named for that number. */
   label: string;
   count: number;
   /** Set when they are all one kind of thing, so that groups asking for the same kind can be added up. */
-  of?: AnyOf;
-  /** Two entries read the same and cannot be added up: the group has to be named instead. */
-  clash: boolean;
+  kind?: string;
+  plural?: (n: number) => string;
+  /** Two entries read the same and cannot be added up, so none is named. */
+  unnamed: boolean;
   /** A list or table did not load, so there is no control to pick from. */
   failed: boolean;
 }
@@ -118,7 +119,8 @@ export function slotsLeft(c: CheckedGroup, data: EquipmentData): SlotsLeft {
   });
   const names = [...[...kinds].map(([of, n]) => anyOfText(of, n, data)), ...others];
   const of = kinds.size === 1 && others.length === 0 ? [...kinds.keys()][0] : undefined;
-  return { label: joinAnd(names), count, ...(of ? { of } : {}), clash: new Set(names).size < names.length, failed };
+  const same = of ? { kind: of, plural: (n: number) => anyOfText(of, n, data) } : {};
+  return { label: joinAnd(names), count, ...same, unnamed: new Set(names).size < names.length, failed };
 }
 
 /** "3 × Zorp rope", or just the name for one. */

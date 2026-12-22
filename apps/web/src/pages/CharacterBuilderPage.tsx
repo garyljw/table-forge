@@ -164,7 +164,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       race: toolsLeft(choices, checked, "race"),
       background: toolsLeft(choices, checked, "background"),
       skills: skillsLeft(choices, checked),
-      equipment: equipmentLeft(equipment, equipmentData, sel.gold.roll),
+      equipment: equipmentLeft(equipment, equipmentData, sel.gold.roll, shop.failed),
     },
   };
   const done = stepsDone(stepInputs);

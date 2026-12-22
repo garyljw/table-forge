@@ -366,11 +366,14 @@ export interface CheckedGroup {
 export function checkEquipment(groups: readonly EquipmentGroup[], picks: EquipmentPicks, data: EquipmentData): Record<string, CheckedGroup> {
   const out: Record<string, CheckedGroup> = {};
   for (const group of groups) {
-    const stored = picks[group.id];
+    const saved = picks[group.id];
+    // With one option there is nothing to choose, so it is in force whatever number was stored. Picks saved under another number
+    // belonged to another option: they are dropped, so that an old roll is never read against a new table.
+    const one = group.options.length === 1;
+    const stored = one && saved && saved.option !== null && saved.option !== 0 ? undefined : saved;
     const availability = group.options.map((o) => optionAvailability(o, data));
     const problems: EquipmentProblem[] = [];
-    // With one option there is nothing to choose, whatever number was stored: it is in force, and the stored sub-picks still count.
-    let option: number | null = group.options.length === 1 ? 0 : (stored?.option ?? null);
+    let option: number | null = one ? 0 : (stored?.option ?? null);
     if (option !== null && (option < 0 || option >= group.options.length)) {
       problems.push({ reason: "noSuchOption", option });
       option = null;

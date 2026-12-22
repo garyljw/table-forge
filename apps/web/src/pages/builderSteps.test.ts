@@ -291,13 +291,13 @@ describe("what is left in a step", () => {
   });
 
   it("leads with the total picks left and never says a number twice", () => {
-    const skills = { target: "pick:a", label: "2 skills", count: 2 };
+    const skills = { target: "pick:a", label: "2 skills", count: 2, kind: "skill", plural: (n: number) => `${n} skills` };
     const languages = { target: "pick:b", label: "2 languages", count: 2 };
     const fix = { target: "pick:c", label: "a skill pick", fix: true };
     expect(todoMessage([skills])).toBe("Choose 2 skills");
     expect(todoMessage([{ target: "group:a", label: "Zorp axes", count: 2 }])).toBe("2 more to choose: Zorp axes");
     expect(todoMessage([skills, languages])).toBe("4 more to choose: 2 skills, 2 languages");
-    expect(todoMessage([skills, languages, skills])).toBe("6 more to choose: 2 skills and 4 more");
+    expect(todoMessage([skills, languages, skills])).toBe("6 more to choose: 4 skills, 2 languages");
     expect(todoMessage([fix])).toBe("Fix a skill pick");
     expect(todoMessage([fix, { ...fix, label: "a language pick" }])).toBe("2 to fix: a skill pick, a language pick");
     expect(todoMessage([skills, fix])).toBe("2 more to choose: 2 skills · 1 to fix");
@@ -346,16 +346,14 @@ describe("what is left in the equipment step", () => {
     expect(todos.map((t) => t.fix)).toEqual([true]);
   });
 
-  it("has nothing left for a one-option group whose stored number is stale but whose picks are good", () => {
-    expect(left([{ entries: [weapon(1)] }], (id) => ({ [id]: { option: 7, subs: [{ slot: 0, value: "axe", at: 0 }] } }))).toEqual([]);
-    expect(todoMessage(left([{ entries: [weapon(2)] }], (id) => ({ [id]: { option: 7, subs: [] } })))).toBe("Choose 2 martial weapons");
+  it("asks again for a one-option group's picks saved under another number", () => {
+    expect(todoMessage(left([{ entries: [weapon(2)] }], (id) => ({ [id]: { option: 7, subs: [{ slot: 0, value: "axe", at: 0 }] } })))).toBe("Choose 2 martial weapons");
   });
 
   it("adds up entries and groups that ask for the same kind of thing", () => {
     expect(todoMessage(left([{ entries: [weapon(1), weapon(1)] }]))).toBe("Choose 2 martial weapons");
     const sources = { cls: { id: "zz", name: "Zorp-knight", facts: [1, 2].map(() => ({ kind: "startingEquipment", options: [{ entries: [weapon(1)] }], level: 1, source: src })) } as never, background: null };
     const todos = equipmentLeft(startingEquipment(sources, data, {}, 1), data, null);
-    expect(todos).toHaveLength(1);
     expect(todoMessage(todos)).toBe("Choose 2 martial weapons");
   });
 
@@ -363,6 +361,31 @@ describe("what is left in the equipment step", () => {
     const failed = { ...data, weapons: null, loadFailed: { weapons: true, groups: new Set<string>() } } as EquipmentData;
     const todos = equipmentLeft(startingEquipment({ cls: cls([{ entries: [weapon(1)] }]), background: null }, failed, {}, 1), failed, null);
     expect(todoMessage(todos)).toBe("Reload: a list did not load");
+    expect(todos.some((t) => t.fix)).toBe(false);
+  });
+
+  it("keeps the count of what can still be picked beside a list that did not load", () => {
+    const failed = { ...data, weapons: null, loadFailed: { weapons: true, groups: new Set<string>() } } as EquipmentData;
+    const two = [{ entries: [weapon(1)] }, { entries: [{ kind: "item", ref: "items", itemId: null, name: "Zorp rope", quantity: 1 }] }];
+    const facts = [[{ entries: [weapon(1)] }], two].map((options) => ({ kind: "startingEquipment", options, level: 1, source: src }));
+    const sources = { cls: { id: "zz", name: "Zorp-knight", facts } as never, background: null };
+    const message = todoMessage(equipmentLeft(startingEquipment(sources, failed, {}, 1), failed, null));
+    expect(message).toMatch(/^1 more .* · reload for the rest$/);
+    expect(message).not.toContain("to fix");
+  });
+
+  it("says to reload for a failed item list in gold mode, and only waits while it loads", () => {
+    const equipment = { complete: false, mode: "gold", wealth: { dice: 4, sides: 4, multiplier: 10 }, shop: null, groups: [], problems: [] } as never;
+    const roll = { kind: "typed", total: 11 } as never;
+    expect(todoMessage(equipmentLeft(equipment, data, roll, true))).toBe("Reload: the item list did not load");
+    expect(todoMessage(equipmentLeft(equipment, data, roll, false))).toBe("No item list yet");
+  });
+
+  it("gives only the count when two names are alike and cannot be added up", () => {
+    const t = (target: string) => ({ target, label: "a holy symbol", count: 1 });
+    expect(todoMessage([t("group:a"), t("group:b")])).toBe("2 more things to choose");
+    expect(todoMessage([{ ...t("group:a"), fix: true }, { ...t("group:b"), fix: true }])).toBe("2 things to fix");
+    expect(todoMessage([{ target: "group:a", label: "a holy symbol and a holy symbol", count: 2, unnamed: true }])).toBe("2 more things to choose");
   });
 
   it("treats a stale saved option as a pick to make, not a fix", () => {
