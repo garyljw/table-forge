@@ -46,9 +46,15 @@ Any change touching these needs Sonnet and a `/security-review`:
 - **Durable Object message handling**: validating client messages and checking each action against the sender's permissions.
 
 ### Reviews
-- Run **`/code-review`** on every change before reporting it as done.
+- Run **`/code-review`** once per piece of work, before reporting it as done. Run it **only when everything is built, every known problem is fixed and all checks pass**, never after each small step.
+- **At most 3 code reviews per piece of work**, counting the first:
+  - Fix real bugs. **Ignore nits**: they are not fixed, and never cause another review.
+  - Review again only if real bugs were fixed, and review only those fixes.
+  - After the third review, fix any real bugs it found, run the tests, and stop. Don't review again. Tell the owner what was fixed after the last review, and anything left.
+  - If a second review finds more bugs in the same code, simplify that code rather than adding special cases.
 - Run **`/security-review`** on every change that touches a high-security area. Run it on the whole branch before any PR is proposed.
-- Fix findings, or explain to the owner why a finding doesn't apply, before saying the work is finished.
+- Fix real bugs, or explain to the owner why a finding doesn't apply, before saying the work is finished.
+- **The cap never leaves a security problem open.** A real security finding is always fixed and that fix checked with `/security-review`, however many reviews there have been.
 - Progress notes never trigger a review (see "Progress notes" below).
 
 ### Progress notes
