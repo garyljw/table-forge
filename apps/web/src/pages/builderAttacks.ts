@@ -1,7 +1,9 @@
 import type { AbilityKey } from "@table-forge/shared";
-import { abilityName, attackLines, type AttackLine, type OwnedWeapon, type AttackPart, type EquipmentWeapon, type FightingStylePick, type MartialArts, type StartingEquipment, type WeaponTrainingResult } from "@table-forge/core";
+import { abilityName, attackLines, type AttackLine, type OwnedWeapon, type AttackPart, type EquipmentWeapon, type FightingStylePick, type MartialArts, type StartingEquipment, type TrainingRole, type WeaponTrainingResult } from "@table-forge/core";
 import { formatModifier } from "./builderLogic.js";
 import type { SheetEntry, SourceTag } from "./builderSheet.js";
+import type { StepId } from "./builderSteps.js";
+import { originStepsOf } from "./builderOrigins.js";
 
 /**
  * The sheet entries for the Attacks box, one per line (the main hand, the off hand, the unarmed strike, then the other weapons owned).
@@ -68,9 +70,21 @@ function explainLine(l: AttackLine, scoresMissing: boolean): string {
   return `${text}.${l.bonusAttack ? ` ${bonusAttackText(l.bonusAttack)}` : ""}${l.notes.length > 0 ? ` ${l.notes.map((n) => (n.endsWith(".") ? n : `${n}.`)).join(" ")}` : ""}`;
 }
 
-function tagsFor(l: AttackLine, weaponStep: boolean): SourceTag[] {
+const TRAINING_STEP: Record<TrainingRole, StepId> = { class: "class", subclass: "class", race: "race", subrace: "race" };
+/** The records that give training with this weapon, by its whole category or by name; empty when the weapon's record is not known. */
+function trainingOf(training: WeaponTrainingResult, w: EquipmentWeapon | undefined) {
+  if (!w) return [];
+  const name = w.name.trim().toLowerCase();
+  return [
+    ...training.categories.filter((c) => c.category === w.category).flatMap((c) => c.sources),
+    ...training.specific.filter((x) => (x.weaponId !== null ? x.weaponId === w.id : x.name.trim().toLowerCase() === name)).flatMap((x) => x.sources),
+  ];
+}
+
+function tagsFor(l: AttackLine, origins: readonly StepId[], trainedBy: ReturnType<typeof trainingOf>): SourceTag[] {
   const tags: SourceTag[] = [];
-  if (weaponStep) addTag(tags, { text: l.name, step: "equipment" });
+  for (const step of origins) addTag(tags, { text: l.name, step });
+  if (l.bonusParts.some((p) => p.from === "proficiency")) for (const s of trainedBy) addTag(tags, { text: s.owner, step: TRAINING_STEP[s.role] });
   for (const p of [...l.bonusParts, ...l.damageParts]) {
     if (p.from === "ability") addTag(tags, { text: p.owner, step: "abilities" });
     else if (p.from === "feature") addTag(tags, { text: p.label, step: "class" });
@@ -110,7 +124,13 @@ export function attackEntries(env: AttackEnv): SheetEntry[] {
     shieldCarried: env.shieldCarried,
     held: env.held ?? null,
   });
+  const records = new Map((env.weapons ?? []).map((w) => [w.id, w] as const));
   return lines.map((l): SheetEntry => {
+    // The unarmed strike is no item, so it has no origin (an item with no id must not match it).
+    const origins = l.weaponId === null ? [] : originStepsOf(env.equipment.items, "weapons", l.weaponId);
+    const trainedBy = trainingOf(env.training, l.weaponId === null ? undefined : records.get(l.weaponId));
+    // The unarmed strike is everyone's, so no step gave its proficiency.
+    const trainedStep = trainedBy[0] ? TRAINING_STEP[trainedBy[0].role] : undefined;
     const scoresMissing = l.recorded && l.bonus === null;
     const text = !l.recorded ? NOT_RECORDED : scoresMissing ? "—" : `${formatModifier(l.bonus!)} · ${l.damage ?? NOT_RECORDED}`;
     return {
@@ -118,8 +138,12 @@ export function attackEntries(env: AttackEnv): SheetEntry[] {
       label: l.name,
       kind: "text",
       text,
-      tags: tagsFor(l, l.weaponId !== null),
+      tags: tagsFor(l, origins, trainedBy),
       explain: explainLine(l, scoresMissing),
+      // The parts of the attack bonus (to hit); the damage sum is in `explain`.
+      // On the unarmed strike (always there): whether any weapon is owned at all, loaded or not.
+      noWeapons: l.weaponId === null ? ownedWeaponsOf(env.equipment, env.weapons).length === 0 : undefined,
+      parts: l.bonus === null ? undefined : l.bonusParts.map((p) => ({ value: formatModifier(p.value), label: p.from === "proficiency" ? "trained with it" : p.label, step: p.from === "ability" ? ("abilities" as const) : p.from === "proficiency" ? trainedStep : ("class" as const) })),
       attack: { bonus: l.bonus === null ? null : formatModifier(l.bonus), damage: l.damage, notes: l.notes, hand: l.hand, state: !l.recorded ? "unrecorded" : scoresMissing ? "scores" : "ok" },
     };
   });

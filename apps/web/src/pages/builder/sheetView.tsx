@@ -1,8 +1,6 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { diffEntry, diffSheets, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
-import { Popup, usePopup } from "./Popup.js";
 import { STEP_CLASS } from "./StepBar.js";
-import { hintForKey } from "./skillHints.js";
 
 /** What the sheet needs to show a preview, a glow and an explanation: the committed sheet to compare against, and the interaction state. */
 export interface SheetView {
@@ -35,64 +33,54 @@ export function useEntryView(e: SheetEntry | undefined) {
   };
 }
 
-/** Clicking anywhere on a sheet box explains it, unless the click was on something interactive in it. */
-function explainOnClick(explain: () => void) {
-  return (ev: React.MouseEvent) => {
-    if ((ev.target as HTMLElement).closest("button, a, input, select, summary, label")) return;
-    // Someone selecting text to copy it is not asking for the pop-up.
-    if (window.getSelection()?.toString()) return;
-    explain();
-  };
+/**
+ * What a preview does to a list: which of the shown items are new (by position) and which of the current ones would go.
+ * A repeated item counts each time.
+ */
+export function useListDiff(e: SheetEntry | undefined) {
+  const v = useContext(SheetViewContext);
+  const added = new Set<number>();
+  let removed: string[] = [];
+  if (e && v.previewing && v.committed !== null) {
+    removed = [...(v.committed[e.key]?.items ?? [])];
+    (e.items ?? []).forEach((t, i) => {
+      const at = removed.indexOf(t);
+      if (at >= 0) removed.splice(at, 1);
+      else added.add(i);
+    });
+  }
+  return { added, removed, changed: added.size > 0 || removed.length > 0 };
+}
+
+/** The items a preview would take away, struck through, with words for screen readers. */
+export function RemovedItems({ items }: { items: string[] }) {
+  return items.map((t, i) => (
+    <li key={`gone-${i}`} className="is-removed">
+      <span className="sr-only">removed: </span>
+      <s>{t}</s>
+    </li>
+  ));
 }
 
 /**
- * Everything a sheet box needs to explain itself in the shared pop-up: `view` (see useEntryView), the box's class (with `is-explained`
- * while the pop-up is open), `boxProps` for the box element (a click anywhere in it opens or closes the pop-up), `buttonProps` for its
- * "Where from?" button (the keyboard route), and `pop`, the pop-up to render inside the box. The text is from the committed sheet.
+ * The names of where a value came from, for screen readers only: on screen, pointing at the sentence at the top of the sheet shows it instead.
+ * The CSS puts ", from " before each one, so they read as part of a sentence without changing the text of the line.
  */
-export function useExplain(entry: SheetEntry | undefined) {
-  const view = useEntryView(entry);
-  const v = useContext(SheetViewContext);
-  const popup = usePopup<HTMLButtonElement>();
-  const className = [view.className, popup.open ? "is-explained" : ""].filter(Boolean).join(" ");
-  const text = entry ? (v.committed?.[entry.key]?.explain ?? entry.explain) : "";
-  // Skills and saving throws lead with their beginner hint (phones have no hover).
-  const hint = entry ? hintForKey(entry.key) : undefined;
-  const pop: ReactNode = entry ? (
-    <Popup popup={popup} label={`Where ${entry.label.toLowerCase()} comes from`} className="explain-pop">
-      {hint && <p className="ab-pop-text ab-pop-hint">{hint.text}</p>}
-      <p className="ab-pop-text">{text}</p>
-    </Popup>
-  ) : null;
-  return {
-    view,
-    className,
-    popup,
-    pop,
-    // The pop-up sits under the "Where from?" button (a tall box would put it below the fold); a click on the box opens it there too.
-    boxProps: { ref: popup.hostRef as React.RefObject<never>, onClick: entry ? explainOnClick(() => popup.toggle(null)) : undefined },
-    buttonProps: {
-      ref: popup.anchorRef as React.RefObject<never>,
-      "aria-expanded": popup.open,
-      "aria-controls": popup.open ? popup.id : undefined,
-      onClick: (e: React.MouseEvent<HTMLButtonElement>) => popup.toggle(e.currentTarget),
-    },
-  };
-}
-
-/** The small coloured tags saying where a value came from. */
-export function Tags({ entry, isNew }: { entry: SheetEntry | undefined; isNew: (t: SourceTag) => boolean }) {
-  if (!entry || entry.tags.length === 0) return null;
+export function SourceNames({ tags, isNew }: { tags: readonly SourceTag[] | undefined; isNew?: (t: SourceTag) => boolean }) {
+  if (!tags || tags.length === 0) return null;
   return (
     <span className="tags">
-      {entry.tags.map((t) => (
-        <span key={`${t.step}:${t.text}`} className={`tag ${STEP_CLASS[t.step]}${isNew(t) ? " tnew" : ""}`}>
+      {tags.map((t) => (
+        <span key={`${t.step}:${t.text}`} className={`tag src ${STEP_CLASS[t.step]}${isNew?.(t) ? " tnew" : ""}`}>
           {t.text}
         </span>
       ))}
     </span>
   );
 }
+
+/** How long a changed value stays washed; the same as the `cb-wash` animation in builder.css. */
+const GLOW_MS = 2400;
 
 /** Notes which entries just changed so they can glow for a moment. Nothing glows on first show. Each new change flips the variant so the animation plays again. */
 export function useGlow(model: SheetModel, quietOn?: unknown): ReadonlyMap<string, "a" | "b"> {
@@ -114,7 +102,7 @@ export function useGlow(model: SheetModel, quietOn?: unknown): ReadonlyMap<strin
     const variant = count.current % 2 === 1 ? "a" : "b";
     setGlow(new Map(keys.map((k) => [k, variant])));
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setGlow(new Map()), 1600);
+    timer.current = setTimeout(() => setGlow(new Map()), GLOW_MS);
   });
   useEffect(() => () => clearTimeout(timer.current), []);
   return glow;

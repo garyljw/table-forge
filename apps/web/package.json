@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource/grenze": "5.3.1",
     "@table-forge/core": "workspace:*",
     "@table-forge/shared": "workspace:*",
     "react": "19.3.1",

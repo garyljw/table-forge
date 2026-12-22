@@ -178,3 +178,11 @@ describe("unrecorded and unresolved", () => {
     expect(run(null, { wear: SHIELD, choice: { off: "none" } })).toMatchObject({ shield: false });
   });
 });
+
+describe("a weapon list that is not loaded", () => {
+  it("does not fill in the shield when the off hand was given a weapon", () => {
+    expect(run(null, { wear: SHIELD, choice: { off: "zz_dirk" } })).toMatchObject({ shield: false, ac: 12, resolved: false });
+    expect(run(null, { wear: SHIELD, choice: { off: "none" } })).toMatchObject({ shield: false });
+    expect(run(null, { wear: SHIELD })).toMatchObject({ shield: true, ac: 14 });
+  });
+});

@@ -1,0 +1,361 @@
+/*
+ * The character builder: a white sheet and a deep red coach beside it (docs/character-sheet-redesign.md).
+ * Everything here is scoped to the builder (.cb, or a :has(.cb) rule for the page around it), so other pages look unchanged.
+ */
+body:has(.cb) { background: light-dark(#ffffff, #1b1517); }
+main:has(.cb) { max-width: none; padding: 0; }
+main:has(.cb) > .crumbs { margin: 0; padding: 0 clamp(16px, 2.6vw, 40px); font-size: 0.8rem; opacity: 0.85; }
+main:has(.cb) > .crumbs a { min-height: 34px; }
+.app:has(.cb) .site-footer { max-width: none; font-size: 0.7rem; padding-block: 8px; }
+.cb-note { margin: 16px; }
+
+.cb {
+  --paper: light-dark(#ffffff, #1b1517);
+  --ink: light-dark(#1d1416, #f6eeee);
+  --soft: light-dark(#6b5c5f, #b9a8ab);
+  --line: light-dark(#e6dfe0, #3a2e31);
+  --wash: light-dark(#f7f3f3, #251d1f);
+  --hot: light-dark(#bd2a14, #ff8a74);
+  --hotwash: light-dark(#ffe9e3, #47211b);
+  --coach: light-dark(#4a1420, #350d16);
+  --coach2: light-dark(#5e1f2d, #4a1722);
+  --cink: #fff4f2;
+  --csoft: #e3bfc1;
+  --pink: #ffcfc4;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --head: "Grenze", Georgia, serif;
+  /* The names the shared controls use. */
+  --surface: var(--paper);
+  --text: var(--ink);
+  --muted: var(--soft);
+  --border: var(--line);
+  --accent: var(--hot);
+  --accent-text: var(--paper);
+  --link: var(--hot);
+  --parchment-border: var(--line);
+  --rule: var(--ink);
+  --bg: var(--wash);
+  --tag-bg: var(--wash);
+  --focus: var(--hot);
+  /* The coach gives up a little on a laptop, so the sheet keeps six ability columns. */
+  --coach-w: clamp(340px, calc(100vw - 940px), 392px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--coach-w);
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.45 "Hanken Grotesk Variable", system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  transition: grid-template-columns 0.5s var(--ease);
+}
+.cb.coach-hidden { grid-template-columns: minmax(0, 1fr) 0px; }
+.cb :where(*) { min-width: 0; }
+.cb :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+
+/* The sheet */
+.cb-sheet { container-type: inline-size; padding: 2px clamp(16px, 2.6vw, 40px) 32px; grid-column: 1; }
+.cb-sheet:focus { outline: none; }
+.cb-sheet > * { max-width: 1180px; margin-inline: auto; }
+/* A word on the sheet is never split, whatever the shared styles allow elsewhere. */
+.cb .cb-sheet :where(*) { overflow-wrap: normal; word-break: normal; }
+.cb-sheet :where(h2, h3, h4, p, ul) { margin: 0; padding: 0; }
+.cb-sheet :where(ul) { list-style: none; }
+.cb-sheet :where(.slot, .vit-btn, .ab-head-btn, .prof-btn, .atk-btn, .box-btn, .todo, .quiet-btn) { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.cb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--soft); margin-bottom: 6px; }
+.cb-top > * { margin: 0; }
+.cb-top .b-quiet { font-size: 13px; }
+.cb-top .builder-note { flex-basis: 100%; color: var(--hot); }
+.cb-space { flex: 1; }
+.cb-top .quiet-btn { padding: 6px 10px; border-radius: 8px; min-height: 32px; }
+.cb-top .quiet-btn:hover { background: var(--wash); color: var(--ink); }
+.cb .src { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cb .src::before { content: ", from "; }
+.cb .tags { display: contents; }
+
+/* Name and sentence */
+.who { position: relative; }
+.who .name { font: 600 clamp(34px, 3.2vw, 44px)/1 var(--head); width: 100%; padding: 0; border: 0; background: none; color: var(--ink); }
+.who .name::placeholder { color: var(--soft); opacity: 1; }
+.cb-sheet .sentence { font-size: 18px; color: var(--soft); margin: 0 0 8px; line-height: 1.9; }
+.cb-sheet .slot { color: var(--ink); font-weight: 600; padding: 3px 9px; margin: 0 1px; border-radius: 8px; box-shadow: inset 0 -2px var(--line); transition: background 0.2s; }
+.cb-sheet .slot:hover, .cb-sheet .slot.on { background: var(--wash); }
+.cb-sheet .slot:not(.empty) { box-shadow: inset 0 -2px var(--soft); }
+.cb-sheet .slot.empty { color: var(--soft); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
+.cb-sheet .slot.next { color: var(--hot); box-shadow: inset 0 0 0 1.5px var(--hot); }
+
+/* Numbers and marks shared by every value */
+.cb .big { font-family: var(--head); font-weight: 600; white-space: nowrap; }
+.cb .blank { color: var(--soft); }
+.cb .was { display: inline; font: 500 12px/1.2 "Hanken Grotesk Variable", system-ui, sans-serif; font-style: normal; color: var(--hot); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb .dim { opacity: 0.22; }
+.cb [data-key], .cb .vit-btn, .cb .vit-after, .cb .sheet-box, .cb .sheet-tagline-group, .cb li { transition: opacity 0.25s; }
+.cb .slot.is-preview, .cb .is-preview .big, .cb .is-preview .prof-total, .cb .is-preview .atk-bonus, .cb .is-preview .atk-damage, .cb .is-preview .ab-score, .cb .is-preview > .sheet-value, .cb .is-preview > b { color: var(--hot); opacity: 1; }
+.cb .is-preview:not(:has(.was)) { outline: 1.5px dashed var(--hot); outline-offset: -1px; }
+.cb .glow-a { animation: cb-wash-a 2.4s ease-out; }
+.cb .glow-b { animation: cb-wash-b 2.4s ease-out; }
+@keyframes cb-wash-a { 0%, 35% { background-color: var(--hotwash); } 100% { background-color: transparent; } }
+@keyframes cb-wash-b { 0%, 35% { background-color: var(--hotwash); } 100% { background-color: transparent; } }
+
+/* Opening in place */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.38s var(--ease); }
+.fold.o { grid-template-rows: 1fr; }
+.fold > div { overflow: hidden; }
+.why { font-size: 13.5px; line-height: 1.4; padding: 4px 4px 10px; animation: cb-in 0.4s var(--ease); }
+.cb-sheet .why p + p, .cb-sheet .why p + ul, .cb-sheet .why ul + p { margin-top: 6px; }
+.cb-sheet .why ul, .cb-sheet .why ol { list-style: disc; padding-left: 18px; }
+.cb-sheet .sum { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+.sum .chip { padding: 1px 8px; border-radius: 7px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; }
+@keyframes cb-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Vital numbers */
+.vit { display: flex; border-block: 1.5px solid var(--ink); }
+.vit-cell { flex: 1 1 0; padding: 8px 8px 8px 12px; border-left: 1px solid var(--line); transition: flex-grow 0.45s var(--ease), background-color 0.3s, opacity 0.25s; }
+.vit-cell:first-child { border-left: 0; padding-left: 4px; }
+.vit-cell.open { flex-grow: 3.4; background: var(--wash); display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 14px; }
+.cb-sheet .vit-btn { display: block; width: 100%; }
+.vit-lab { display: block; font-size: 13px; color: var(--soft); line-height: 1.3; }
+.vit-num { display: flex; align-items: baseline; gap: 0 6px; }
+/* A preview's "was" stacks its words beside the number, so no line is added under it. */
+.cb .vit-num .was { flex: 1 1 0; align-self: center; white-space: normal; overflow: visible; line-height: 12px; }
+.vit .big { font-size: 36px; line-height: 1.1; display: inline-block; }
+.vit .big.blank { font: 500 12px/1.3 "Hanken Grotesk Variable", system-ui, sans-serif; white-space: normal; opacity: 1; padding: 6px 0; }
+.vit .blank .b-quiet { font-size: 12px; }
+.vit-small { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0 4px; font-size: 12.5px; color: var(--soft); border-radius: 4px; }
+.cb .vit-small .was { flex: 1 1 0; align-self: center; white-space: normal; overflow: visible; font-size: 9px; line-height: 9px; }
+.vit-small b { color: var(--ink); font-weight: 600; }
+.vit-cell .why { padding: 0; }
+.vit-cell .fold { align-self: center; }
+.cb .ac-messages { font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.cb .ac-warn { color: light-dark(#8a4b00, #ffc27a); }
+
+/* Ability columns */
+.abs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1.5px solid var(--ink); }
+.ab { padding: 8px 4px 6px; border-left: 1px solid var(--line); }
+.ab:first-child { border-left: 0; }
+.ab-head { border-radius: 8px; margin-bottom: 4px; }
+.cb-sheet .ab-head-btn { display: block; width: 100%; padding: 0 4px; border-radius: 8px; }
+.cb-sheet .ab-head-btn:hover { background: var(--wash); }
+.ab .ab-name { display: block; font-size: 15px; font-weight: 700; color: var(--ink); }
+.ab .ab-mod { font-size: 42px; font-weight: 600; line-height: 1.05; display: inline-block; }
+.ab .ab-score { display: inline-block; margin-left: 8px; font-size: 14px; color: var(--soft); padding: 0; border: 0; background: none; min-width: 0; }
+.ab-head-btn .was { display: inline; margin-left: 6px; }
+.prof-row { border-radius: 7px; }
+.cb-sheet .prof-btn { display: flex; width: 100%; align-items: center; gap: 5px; padding: 1px 2px; border-radius: 7px; font-size: 13.5px; line-height: 1.3; min-height: 24px; }
+.cb-sheet .prof-btn:hover { background: var(--wash); }
+.cb .prof-name { flex: 1; font-weight: 400; }
+.cb .prof-row.is-prof .prof-name, .cb .prof-row.is-save .prof-name { font-weight: 600; }
+.cb .prof-total { font-weight: 700; text-align: right; }
+/* The total and its "was" share a column no taller than the row, so a preview never moves or overlaps anything. */
+.cb .prof-num { flex: none; width: 1.8em; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 22px; }
+.cb .prof-num .prof-total { line-height: 12.5px; }
+/* A "was" wider than the number reaches back into the gap rather than squeezing the name onto another line. */
+.cb .prof-num .was { flex: none; width: max-content; font-size: 9.5px; line-height: 9.5px; overflow: visible; }
+.cb .prof-dot.unknown { border-style: dashed; }
+.sheet-caveat { color: var(--ink); font-weight: 600; }
+.prof-row.is-save { border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; margin-bottom: 3px; padding-bottom: 3px; }
+.cb .prof-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--soft); background: none; margin: 0; }
+.cb .prof-dot.on { background: var(--ink); border-color: var(--ink); }
+.cb .prof-dot.expert { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink); }
+.cb .prof-ex { font-size: 12px; font-weight: 700; color: var(--hot); }
+.cb-sheet .ab-also { font-size: 12.5px; color: var(--soft); padding: 4px; line-height: 1.35; }
+.ab-notes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px; }
+.cb .dot-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 12px; color: var(--soft); }
+.dot-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.cb .prof-pending { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0; border: 0; }
+.cb .prof-pending h4 { font-size: 12.5px; font-weight: 500; color: var(--soft); }
+.cb .prof-pending ul { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 0; }
+.cb-sheet .todo { color: var(--hot); font-weight: 600; padding: 3px 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; min-height: 26px; }
+
+/* Attacks, equipment, training */
+.low { display: grid; grid-template-columns: 1.35fr 1.2fr 1fr; }
+.low-col { padding: 8px 14px; border-left: 1px solid var(--line); }
+.low-col:first-child { border-left: 0; padding-left: 4px; }
+.cb-sheet h2 { font: 600 21px/1.15 var(--head); color: var(--ink); margin-bottom: 4px; }
+.cb .sheet-box { padding: 0; background: none; border: 0; border-radius: 8px; }
+.box-head { display: flex; align-items: baseline; gap: 0 8px; }
+.cb .box-head .was { flex: 1 1 0; white-space: normal; }
+/* A previewed list colours only what is new, and strikes through what would go. */
+.cb .is-preview.is-list > .sheet-value { color: var(--ink); }
+.cb .is-preview.is-list:not(:has(.was)) { outline: none; }
+.cb .is-list li.is-added, .cb .is-list .tool-list li.is-added { color: var(--hot); font-weight: 600; }
+.cb .is-list li.is-added::before { content: "+ " / ""; }
+.cb .is-list li.is-removed { color: var(--soft); }
+.cb-sheet .box-btn { border-radius: 6px; font: inherit; letter-spacing: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; min-height: 24px; }
+.cb-sheet .box-btn:hover { text-decoration-color: var(--hot); }
+.cb-sheet h3 { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.cb .sheet-value { font-size: 14px; }
+.cb .vit .sheet-value { font-size: 36px; }
+.cb .vit .sheet-value.blank { font-size: 12px; }
+.cb .sheet-value .b-quiet { font-size: 13px; }
+.low-col > .sheet-box + .sheet-box { margin-top: 5px; }
+.cb .tool-list { padding: 0; margin: 0; list-style: none; }
+.cb .low .tool-list:not(.equip-list) { display: flex; flex-wrap: wrap; }
+.cb .low .tool-list:not(.equip-list) li:not(:last-child)::after { content: ",\00a0"; }
+.cb .equip-list li { padding: 1px 0; line-height: 1.35; }
+.cb .eq-stat { font-size: 12.5px; }
+.cb .tool-list .is-covered { opacity: 1; color: var(--soft); }
+.cb .is-preview .tool-list .is-covered { color: var(--soft); }
+.cb .tool-list .dim { opacity: 0.22; }
+.atk-list li { border-top: 1px solid var(--line); border-radius: 6px; }
+.cb-sheet .atk-btn { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(2.6em, auto) minmax(0, 1.2fr); gap: 0 12px; align-items: baseline; width: 100%; padding: 4px; line-height: 1.35; }
+.cb-sheet .atk-btn:hover { background: var(--wash); }
+.atk-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; min-height: 14px; line-height: 14px; }
+.atk-hand { font-size: 11px; color: var(--soft); text-transform: uppercase; letter-spacing: 0.05em; }
+.cb .atk-top .was { margin-left: auto; font-size: 10.5px; line-height: 14px; white-space: normal; text-align: right; }
+.cb .atk-name { font-weight: 600; }
+/* A line with no hand label (the unarmed strike) has no line above it, so its "was" tucks under the name, inside the height the bonus already takes. */
+.cb .atk-name .was { display: block; font-size: 9.5px; line-height: 9.5px; text-overflow: ellipsis; }
+.cb .atk-name:has(.was) { align-self: center; line-height: 12.5px; }
+.cb .atk-bonus { font: 600 22px/1 var(--head); }
+.cb .atk-bonus .b-quiet { font: 500 12px/1.3 "Hanken Grotesk Variable", system-ui, sans-serif; }
+.cb .atk-damage { font-size: 14px; }
+.cb .atk-notes { grid-column: 1 / -1; font-size: 12px; color: var(--soft); }
+
+/* About */
+.sheet-about { margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--ink); }
+.sheet-taglines { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; color: var(--soft); }
+.cb-sheet .sheet-rules { font-size: 13px; color: var(--soft); margin: 4px 0; }
+.sheet-rules a { display: inline-block; min-height: 24px; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 20px; align-items: start; }
+.about-grid > .sheet-box { border-top: 1px solid var(--line); border-radius: 0; padding: 8px 4px; }
+.sheet-bg-group h4 { font-size: 12.5px; color: var(--soft); margin-top: 4px; }
+
+/* The coach */
+.coach {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  background: var(--coach);
+  color: var(--cink);
+  overflow-x: clip;
+  --surface: var(--coach);
+  --text: var(--cink);
+  --muted: var(--csoft);
+  --border: #8d5560;
+  --accent: var(--pink);
+  --accent-text: #3a0f18;
+  --link: var(--pink);
+  --parchment-border: #8d5560;
+  --rule: var(--pink);
+  --bg: var(--coach2);
+  --tag-bg: var(--coach2);
+  --focus: var(--pink);
+  --hot: var(--pink);
+}
+/* Only hiding waits for the fold; showing is at once, so focus can move straight in. */
+.coach-hidden .coach { visibility: hidden; transition: visibility 0.5s; }
+.coach-in { position: sticky; top: 0; width: var(--coach-w); height: 100vh; display: flex; flex-direction: column; }
+.coach [class*="st-"] { --c: var(--pink); --c-ink: #3a0f18; }
+.coach .b-quiet, .coach .b-hint { color: var(--csoft); }
+/* Options that can't be pressed still say why, so they stay readable (4.5:1); the dashed edge and the cursor mark them. */
+.coach .pick-btn[aria-disabled="true"], .coach .pick-btn.is-taken[aria-disabled="true"] { opacity: 0.8; border-style: dashed; }
+.coach .pick-btn[aria-disabled="true"] .pick-sub { opacity: 1; }
+.coach .ab-step:disabled, .coach .ab-pick:disabled, .coach .tool-btn:disabled { opacity: 0.7; border-style: dashed; }
+.coach-body { flex: 1; overflow-y: auto; padding: 4px 16px 24px; overscroll-behavior: contain; }
+.coach-none { padding: 16px 4px; }
+.coach .sheet-select { margin: 0; padding: 8px 0; background: none; border: 0; border-radius: 0; animation: cb-in 0.4s var(--ease); }
+.coach .sheet-select > h2 { font: 600 28px/1.1 var(--head); color: var(--cink); margin: 0 0 6px; text-wrap: balance; }
+.coach .b-grid, .coach .pick-options { grid-template-columns: minmax(0, 1fr); }
+.coach .b-grid { gap: 4px; }
+.coach .b-card { border-color: transparent; background: none; }
+.coach .b-card:hover, .coach .b-card:focus-within { background: var(--coach2); }
+.coach .b-card.is-selected { background: var(--cink); border-color: var(--cink); box-shadow: none; --text: #3a0f18; --muted: #6b3a42; --accent: #a82a17; --accent-text: #fff; --link: #a82a17; --bg: #fff; --tag-bg: #ffe0d9; --border: #d8b0b4; color: #3a0f18; }
+.coach .b-card.is-selected .b-quiet { color: #6b3a42; }
+.coach .b-card-main { padding: 10px 12px 6px; gap: 6px; }
+.coach .tier-good { background: var(--csoft); color: #3a0f18; }
+.coach .b-btn { background: none; color: var(--cink); }
+.coach .b-btn:hover { background: var(--coach2); }
+.coach .b-btn.b-next { background: var(--pink); border-color: var(--pink); color: #3a0f18; font-weight: 700; }
+.coach .b-btn.b-next:hover { background: #fff; }
+.coach .tool-btn[aria-pressed="true"], .coach .ab-pick[aria-pressed="true"], .coach .ab-method-btn[aria-pressed="true"] { background: var(--cink); border-color: var(--cink); color: #3a0f18; font-weight: 700; }
+.coach select, .coach input[type="number"], .coach input[type="text"], .coach input[type="search"], .coach input:not([type]) { background: var(--coach2); color: var(--cink); border: 1px solid #8d5560; border-radius: 8px; }
+.coach .b-reset-confirm, .coach .shop-total { background: var(--coach2); }
+.coach .tool-problems, .coach .tool-btn.is-bad, .coach .shop-total.is-over, .coach .ac-warn { color: #ffd9a0; border-color: #ffd9a0; }
+/* A pressed button is pale, so a problem on it is marked in dark red instead. */
+.coach .tool-btn[aria-pressed="true"].is-bad { color: #7a1408; border-color: #a82a17; }
+/* Pressed and also unavailable: it keeps the pale fill, or its dark text would sit on the red. */
+.coach .tool-btn.pick-btn[aria-pressed="true"][aria-disabled="true"] { background: var(--cink); }
+.coach .b-btn:is(.tool-btn, .ab-pick)[aria-pressed="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
+.coach .ac-note, .coach .eq-stat { color: var(--csoft); }
+.coach [aria-pressed="true"] .eq-stat, .coach .is-selected .eq-stat { color: inherit; }
+.coach .pack-toggle { color: inherit; }
+.coach .ab-rows { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.coach .ab-row { flex-direction: row; align-items: center; gap: 8px; }
+.coach .ab-row-name { flex: 0 0 6.6em; color: var(--cink); }
+.coach .ab-row-total { flex: 0 0 4.4em; color: var(--csoft); font-size: 13px; }
+.coach .ab-row .ab-ctl { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+.coach .ab-die, .coach .ab-roll { background: var(--coach2); }
+
+/* The six steps: in the coach on a wide screen, above the page on a phone */
+.stepbar-wrap { margin: 0; padding: 12px 12px 4px; }
+.stepbar { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
+.step-item { flex: 1 1 auto; display: flex; }
+.step { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 14px 2px 4px; min-height: 48px; font: inherit; font-size: 12.5px; white-space: nowrap; color: var(--soft); background: none; border: 0; border-top: 3px solid var(--line); cursor: pointer; }
+.step.is-done { border-top-color: var(--soft); }
+.step.is-current { border-top-color: var(--hot); color: var(--ink); font-weight: 700; }
+.step-num { font-size: 11px; line-height: 1.3; }
+.step-next { position: absolute; top: 1px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hot); }
+.cb .step-count { display: none; margin: 4px 0 0; font-size: 12.5px; color: var(--soft); }
+.coach .step { color: var(--csoft); border-top-color: var(--coach2); }
+.coach .step.is-done { border-top-color: var(--csoft); }
+.coach .step.is-current { border-top-color: var(--pink); color: var(--cink); }
+.coach .step-next { color: var(--pink); }
+
+/* With room to spare, the small top line shares the breadcrumb's row, so the sheet starts higher.
+   `beside` is set only when both are measured to fit (useCrumbsBeside); otherwise they stack. */
+main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-content; }
+.cb.beside { margin-top: -34px; }
+.cb.beside .cb-top { flex-wrap: nowrap; justify-content: flex-end; min-height: 34px; margin-bottom: 4px; padding-left: var(--crumbs); }
+.cb.beside .cb-space { display: none; }
+
+.phone-switch { display: flex; gap: 8px; margin-bottom: 10px; }
+.phone-switch .b-btn { flex: 1; }
+.phone-switch .b-btn[aria-pressed="true"] { border-width: 2px; border-color: var(--ink); font-weight: 700; }
+.cb:has(.tray) { padding-bottom: 45vh; }
+
+@media (max-width: 1180px) {
+  /* The hint takes its own line, so the buttons stay together on the first. */
+  .cb-top .explain-hint { order: 1; flex-basis: 100%; }
+  .cb { --coach-w: 330px; }
+  .low { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .low > .low-col:first-child { grid-column: 1 / -1; padding-right: 4px; }
+  .low > .low-col:nth-child(2) { border-left: 0; padding-left: 4px; }
+  .vit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
+  .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
+  .vit-cell.open { grid-column: 1 / -1; border-left: 0; }
+  .coach .ab-row { flex-wrap: wrap; }
+}
+/* Ability columns follow the sheet's own width: six only while the longest skill name fits whole. */
+@container (max-width: 844px) {
+  .abs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ab:nth-child(4) { border-left: 0; }
+  .ab:nth-child(n + 4) { border-top: 1px solid var(--line); }
+}
+/* A sheet squeezed by the coach: two abilities across. */
+@container (max-width: 520px) {
+  .abs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ab { border-left: 0; border-top: 1px solid var(--line); }
+  .ab:nth-child(even) { border-left: 1px solid var(--line); }
+  .ab:nth-child(-n + 2) { border-top: 0; }
+  .low { grid-template-columns: minmax(0, 1fr); }
+  .low > .low-col { border-left: 0; padding-inline: 4px; border-top: 1px solid var(--line); }
+  .low > .low-col:first-child { border-top: 0; }
+}
+@media (max-width: 699px) {
+  .cb, .cb.coach-hidden { display: block; min-height: 0; }
+  .cb-sheet { padding: 6px 12px 24px; }
+  .coach-in { position: static; width: auto; height: auto; }
+  .coach-body { overflow: visible; padding-top: 12px; }
+  .step-item { flex: 1 1 auto; }
+  .step { font-size: 11.5px; }
+  .cb .step-count { display: block; }
+  .vit-cell .big { font-size: 30px; }
+  .cb-sheet .prof-btn { min-height: 38px; }
+  .cb-sheet .atk-btn { grid-template-columns: minmax(0, 1fr) auto; }
+  .cb .atk-damage { grid-column: 1 / -1; }
+  .vit-cell.open { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb, .cb *, .coach { animation: none !important; transition: none !important; }
+  .cb .glow-a, .cb .glow-b { background-color: var(--hotwash); }
+}

@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeAllPopups } from "./Popup.js";
 import { Why } from "./Why.js";
-import { Box } from "./parts.js";
 
 afterEach(() => {
   cleanup();
@@ -84,22 +83,5 @@ describe("pop-up keyboard order", () => {
     expect(popup()).toBeNull();
     expect(notPrevented).toBe(true);
     expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Before" }));
-  });
-});
-
-describe("explaining a box by clicking it", () => {
-  it("does nothing while text is selected, and opens when it is not", () => {
-    render(
-      <Box title="Hit die" entry={{ key: "hitDie", label: "Hit die", text: "d10", tags: [], explain: "Hit die d10." } as never}>
-        d10
-      </Box>,
-    );
-    const box = screen.getByRole("region", { name: "Hit die" });
-    vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "d1" } as Selection);
-    fireEvent.click(box);
-    expect(popup()).toBeNull();
-    vi.restoreAllMocks();
-    fireEvent.click(box);
-    expect(popup()).not.toBeNull();
   });
 });

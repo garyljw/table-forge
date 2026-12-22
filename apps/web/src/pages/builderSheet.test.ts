@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { encodePicks } from "@table-forge/core";
+import { armorClassEntry } from "./builderArmor.js";
 import { NONE, buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch, type SheetEntry } from "./builderSheet.js";
 
 // Invented records only (no book text).
@@ -478,5 +479,71 @@ describe("changes that are not in the value or the tags", () => {
     expect(lines({ messages: [] }, { text: "+2", messages: [warn("Too zorpy.")] })).toEqual(["Zorp blade: +1 → +2; new warning: Too zorpy"]);
     expect(lines({}, { text: "+2" })).toEqual(["Zorp blade: +1 → +2"]);
     expect(lines({ messages: [] }, { messages: [warn("Too zorpy.")], tags: [{ text: "Zorp", step: "class" }] })).toEqual(["Zorp blade: new warning: Too zorpy; now also from Zorp"]);
+  });
+});
+
+describe("initiative and the parts behind each number", () => {
+  const model = (q: string) => buildSheetModel(deriveSelection(OPTIONS as unknown as BuilderOptionsResponse, (k) => new URLSearchParams(q).get(k)));
+  const num = (t: string) => Number(t.replace("−", "-").replace(/[^-0-9]/g, ""));
+  const CHARACTERS = [
+    "",
+    "class=zz_brawler&race=zz_rockfolk&abp=8,14,12,10,13,8",
+    "class=zz_zealot&subclass=zz_flameheart&race=zz_drifter&abm=manual&abn=3,4,1,18,7,16&abc=wisdom&pk=",
+    "class=zz_mystic&race=zz_drifter&abm=standardArray&abs=8,15,14,13,12,10",
+  ];
+
+  it("has initiative as the Dexterity modifier, tagged and explained", () => {
+    expect(model("abm=manual").initiative).toMatchObject({ text: NONE });
+    const e = model("abm=manual&abn=10,7,10,10,10,10").initiative!;
+    expect(e).toMatchObject({ label: "Initiative", text: "−2", tags: [{ text: "Dexterity", step: "abilities" }], parts: [{ value: "−2", label: "Dexterity" }] });
+    expect(e.explain).toContain("Dexterity");
+  });
+
+  it.each(CHARACTERS)("adds the parts up to what is shown (%s)", (q) => {
+    const withParts = Object.values(model(q)).filter((e) => e.parts !== undefined);
+    expect(withParts.length).toBeGreaterThan(0);
+    for (const e of withParts) {
+      const shown = e.attack ? e.attack.bonus! : e.text;
+      expect([e.key, e.parts!.reduce((n, p) => n + num(p.value), 0)]).toEqual([e.key, num(shown)]);
+    }
+  });
+
+  it("gives parts to every number that has a value", () => {
+    const m = model(CHARACTERS[1]!);
+    for (const key of ["ability.strength", "save.strength", "skill.athletics", "armorClass", "hp", "initiative", "passivePerception", "profBonus", "attack.unarmed"]) expect([key, m[key]?.parts !== undefined]).toEqual([key, true]);
+  });
+});
+
+describe("training that changes while the number cannot", () => {
+  const row = (proficient: boolean, extra: Partial<SheetEntry> = {}): SheetEntry => ({ key: "zz", label: "Zorping", kind: "number", text: NONE, tags: proficient ? [{ text: "Zorper", step: "class" }] : [], explain: "", proficient, ...extra });
+  const lines = (before: SheetEntry, after: SheetEntry) => diffSheets({ zz: before }, { zz: after }).map(describeChange);
+
+  it("words a gain and a loss of training directly, never as 'also from'", () => {
+    expect(lines(row(false), row(true))).toEqual(["Zorping: now trained (from Zorper)"]);
+    expect(lines(row(true), row(false))).toEqual(["Zorping: no longer trained"]);
+    expect(lines(row(true), row(true, { expert: true }))).toEqual(["Zorping: now expertise, so it counts twice"]);
+    expect(lines(row(true, { expert: true }), row(true))).toEqual(["Zorping: no longer expertise"]);
+  });
+
+  it("does not report it twice when the number moves too", () => {
+    expect(lines(row(false, { text: "+1" }), row(true, { text: "+3" }))).toEqual(["Zorping +1 → +3"]);
+    expect(lines(row(true, { text: "+3" }), row(false, { text: "+1" }))).toEqual(["Zorping +3 → +1"]);
+  });
+});
+
+describe("where worn armour came from", () => {
+  const wearing = { armor: { id: "zz_coat", name: "Zorp coat", stats: null }, shield: { id: "zz_disc", name: "Zorp disc", stats: null }, result: { total: 14, missing: null, basis: null, speedPenalty: null, messages: [], parts: [{ label: "Zorp coat", value: 12, from: "armor" }, { label: "Zorp disc", value: 2, from: "shield" }] } } as never;
+  const item = (itemId: string, role: string) => ({ ref: "armor", itemId, name: itemId, quantity: 1, origin: { role, owner: "Zorp", feature: "Equipment" } }) as never;
+
+  it("tags armour and shield with the step each item was got in", () => {
+    const e = armorClassEntry(wearing, [item("zz_coat", "class"), item("zz_disc", "background")]);
+    expect(e.tags).toEqual([{ text: "Zorp coat", step: "class" }, { text: "Zorp disc", step: "background" }]);
+    expect(e.parts!.map((p) => p.step)).toEqual(["class", "background"]);
+  });
+
+  it("uses Equipment for bought pieces, and no step for one nothing records", () => {
+    const e = armorClassEntry(wearing, [item("zz_coat", "gold")]);
+    expect(e.tags).toEqual([{ text: "Zorp coat", step: "equipment" }]);
+    expect(e.parts!.map((p) => p.step)).toEqual(["equipment", undefined]);
   });
 });

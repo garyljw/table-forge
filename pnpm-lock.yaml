@@ -44,6 +44,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/hanken-grotesk':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/grenze':
+        specifier: 5.3.1
+        version: 5.3.1
       '@table-forge/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -441,6 +447,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/hanken-grotesk@5.3.1':
+    resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
+
+  '@fontsource/grenze@5.3.1':
+    resolution: {integrity: sha512-aNJCs+fzZiSLve0jN+mqbVTNSYVIPbYHLeVJ96y+lQutDOC658vwRxyUG/a/tj7OPWASu23UpTCc7parA9GE+g==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2500,6 +2512,10 @@ snapshots:
       levn: 0.4.1
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource-variable/hanken-grotesk@5.3.1': {}
+
+  '@fontsource/grenze@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

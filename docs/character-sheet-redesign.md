@@ -23,7 +23,14 @@
 - Everything the builder can do today stays: subclasses, Fighting Style, tools, languages, all four score methods, gold shop, packs, trinket, hands and armour, warnings and notes.
 
 ## Pieces (each shown working and approved before the next)
-- [ ] **1. The sheet.** New layout, look and in-place explanations. The current step panels move into the coach panel mostly as they are. Phone keeps its Choose / Sheet switch.
+- [ ] **1. The sheet.** New layout, look and in-place explanations. The current step panels move into the coach panel mostly as they are. Phone keeps its Choose / Sheet switch. **Built 2026-12-22, waiting for the owner's approval.**
+  - Code: `apps/web/src/pages/builder/` (`Who`, `Vitals`, `Abilities`, `Attacks`, `EquipmentBox`, `Training`, `About`, `Coach`, `Panel`, `sheetUi`, `builder.css`). Styles are scoped to the builder. Fonts load from the builder page only.
+  - Every number's `parts` add up to its total and show as chips; `caveat` holds what is unknown and is always shown when the value is opened. One value open at a time; Escape or a second press closes it.
+  - Source highlighting uses recorded origins only (`builderOrigins.ts` for items, the training record for proficiency). An item with no recorded origin gets no step.
+  - List previews mark added items with "+" and strike removed ones; items already covered stay plain.
+  - The coach's Hide setting is `table-forge.builder.coach` in localStorage; only its button writes it.
+  - Ability columns: six from 845px of sheet width, three below that (container query), two on a phone. The top line shares the breadcrumb row only when both fit (`useCrumbsBeside.ts`).
+  - Known limits: pointing at the race does not light numbers it feeds only through an ability score (same as the mockup); several "Still to choose" links share a label ("Fighter: choose one"), to be named better in piece 2; not tried in Safari or on a real phone.
 - [ ] **2. The coach.** Questions in plain English, options as light rows, "what that changed", Next, hide and show.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.

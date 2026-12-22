@@ -56,8 +56,8 @@ function best(candidates: readonly OwnedWeapon[], key: (w: OwnedWeapon) => numbe
 export function resolveHands(input: HandsInput): { wearing: Wearing; hands: Hands } {
   const { choice, wearables, weapons, armorInput, training, martialArts } = input;
   const wear = (shield: boolean | null) => resolveWearing({ armorId: choice.armorId, shield }, wearables, armorInput);
-  // With no weapon list a picked weapon can't be checked, but a picked empty off hand needs no checking: no shield.
-  if (weapons === null) return { wearing: wear(choice.off === "none" ? false : choice.shield), hands: { resolved: false, main: null, off: null, mainChosen: false, offChosen: false } };
+  // With no weapon list a picked weapon can't be checked, but any off-hand pick (a weapon, or empty) rules out filling in the shield.
+  if (weapons === null) return { wearing: wear(choice.off ? false : choice.shield), hands: { resolved: false, main: null, off: null, mainChosen: false, offChosen: false } };
 
   const style: FightingStylePick["effect"] | null = armorInput.fightingStyle?.effect ?? null;
   const mods = armorInput.mods;
