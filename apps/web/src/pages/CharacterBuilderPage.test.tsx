@@ -3823,7 +3823,8 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     // Scores are all 8 (modifier -1). Leather 11 - 1 + shield 2 + Defense 1 = 13; the heavy plate is untrained.
     await waitFor(() => expect(acValue()).toContain("13"));
     expect((panel.getByLabelText("Armour") as HTMLSelectElement).value).toBe("zz_zorp-leather");
-    expect((panel.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect((panel.getByLabelText("Off hand") as HTMLSelectElement).value).toBe("__shield");
+    expect(panel.queryByLabelText("Main hand")).toBeNull();
     expect(panel.getByText(/Chosen for you/)).toBeTruthy();
     expect(boxOf("Armour Class").textContent).not.toContain("Not trained");
   });
@@ -3836,8 +3837,9 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     expect(stored().wa).toBe("none");
     // No armour: 10 - 1 Dexterity + shield 2 (Defense needs armour).
     await waitFor(() => expect(acValue()).toContain("11"));
-    fireEvent.click(panel.getByRole("checkbox"));
-    expect(stored().ws).toBe("0");
+    fireEvent.change(panel.getByLabelText("Off hand"), { target: { value: "none" } });
+    expect(stored().ws).toBeUndefined();
+    expect(stored().ho).toBe("none");
     await waitFor(() => expect(acValue()).toContain("9"));
   });
 
@@ -3920,7 +3922,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     await screen.findByLabelText("Character name");
     fireEvent.click(stepBtn("Equipment"));
     await screen.findByRole("region", { name: "Choose equipment" });
-    expect(screen.queryByRole("region", { name: "What you're wearing" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "What you're wearing and holding" })).toBeNull();
   });
 });
 
@@ -3976,7 +3978,7 @@ describe("Attacks (step 6, piece 3)", () => {
     await screen.findByLabelText("Character name");
     await waitFor(() => expect(rowOf("Zorp blade")).toBeTruthy());
     const names = [...boxOf("Attacks").querySelectorAll(".atk-name")].map((n) => n.textContent);
-    expect(names).toEqual(["Zorp blade", "Zorp bow", "Zorp net", "Unarmed strike"]);
+    expect(names).toEqual(["Zorp blade", "Unarmed strike", "Zorp bow", "Zorp net"]);
     expect(rowOf("Zorp blade").querySelector(".atk-damage")!.textContent).toMatch(/^1d8[+-]?\d* slashing \(1d10[+-]?\d* two-handed\)$/);
     expect(rowOf("Zorp bow").querySelector(".atk-notes")!.textContent).toBe("range 80/320 ft · ammunition");
     expect(rowOf("Zorp net").querySelector(".atk-damage")!.textContent).toBe("Special");
@@ -4030,5 +4032,158 @@ describe("Attacks (step 6, piece 3)", () => {
     for (const li of boxOf("Attacks").querySelectorAll("li.sheet-attack")) {
       expect(li.classList.contains("glow-a") || li.classList.contains("glow-b")).toBe(false);
     }
+  });
+});
+
+describe("Weapons in hand", () => {
+  const item = (name: string, ref: string, itemId: string) => ({ kind: "item", ref, itemId, name, quantity: 1 });
+  const page = (items: unknown[]) => ({ items, page: 1, pageSize: 100, total: items.length, totalPages: 1 });
+  const weapon = (id: string, name: string, damageDice: string, properties: string[]) => ({ id, documentKey: "phb-2014", name, category: "martial", kind: "melee", damageDice, damageType: "slashing", range: null, properties: properties.map((p) => ({ name: p, detail: null })) });
+  const WEAPONS = page([weapon("zz_short", "Zorp shortblade", "1d6", ["Light"]), weapon("zz_dirk", "Zorp dirk", "1d4", ["Light"]), weapon("zz_maul", "Zorp maul", "2d6", ["Two-Handed"])]);
+  const ARMOR = page([{ dmOnly: false, id: "zz_buckler", documentKey: "phb-2014", name: "Zorp buckler", category: "shield", acBase: 2, addsDexModifier: false, dexModifierCap: null, strengthRequired: null, stealthDisadvantage: false, acDisplay: "" }]);
+  const gear = { kind: "startingEquipment", options: [{ entries: [item("Zorp shortblade", "weapons", "zz_short"), item("Zorp dirk", "weapons", "zz_dirk"), item("Zorp maul", "weapons", "zz_maul"), item("Zorp buckler", "armor", "zz_buckler")] }], level: 1, source: src("Equipment") };
+  const DATA = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_duellist", "Zorp-duellist", { hitDice: "D10" }),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [{ kind: "weaponTraining", category: "martial", level: 1, source: src("Proficiencies") }, { kind: "armorTraining", armor: "shields", level: 1, source: src("Proficiencies") }, gear],
+      },
+    ],
+  };
+  const hauler = { kind: "startingEquipment", options: [{ entries: [item("Zorp maul", "weapons", "zz_maul"), item("Zorp buckler", "armor", "zz_buckler")] }], level: 1, source: src("Equipment") };
+  DATA.classes.push({ ...DATA.classes.at(-1)!, summary: cls("zz_hauler", "Zorp-hauler", { hitDice: "D10" }), facts: [...(DATA.classes.at(-1)!.facts as unknown[]).slice(0, 2), hauler] } as never);
+  const BASE = "/builder?class=zz_duellist&race=zz_skyfolk&background=zz_hermit";
+  const failWeapons = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/weapons")) return new Response("{}", { status: 500 });
+        if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
+        return new Response(JSON.stringify(DATA));
+      }),
+    );
+  const stored = () => (JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{\"values\":{}}") as { values: Record<string, string> }).values;
+  const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
+  const acValue = () => boxOf("Armour Class").querySelector(".sheet-value")!.textContent!;
+  const rows = () => [...boxOf("Attacks").querySelectorAll("li.sheet-attack")].map((li) => `${li.querySelector(".atk-hand")?.textContent ?? "-"}: ${li.querySelector(".atk-name")!.textContent}`);
+  const openPanel = async () => {
+    await screen.findByLabelText("Character name");
+    if (stepBtn("Equipment").getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn("Equipment"));
+    return within(await screen.findByRole("region", { name: "What you're wearing and holding" }));
+  };
+  const select = (panel: ReturnType<typeof within>, name: string) => panel.getByLabelText(name) as HTMLSelectElement;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/weapons")) return new Response(JSON.stringify(WEAPONS));
+        if (u.startsWith("/api/rules/armor")) return new Response(JSON.stringify(ARMOR));
+        return new Response(JSON.stringify(DATA));
+      }),
+    );
+  });
+
+  it("fills in a weapon and shield, and lets the player put a second weapon in the off hand", async () => {
+    renderAt(BASE);
+    const panel = await openPanel();
+    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
+    expect(select(panel, "Main hand").value).toBe("zz_short");
+    expect(select(panel, "Off hand").value).toBe("__shield");
+    expect([...select(panel, "Off hand").options].map((o) => o.textContent)).toEqual(["Empty", "Zorp dirk — Martial melee · 1d4 slashing", "Zorp buckler — Shield · +2 AC"]);
+    expect(panel.getByText(/Chosen for you/)).toBeTruthy();
+    fireEvent.change(select(panel, "Off hand"), { target: { value: "zz_dirk" } });
+    expect(stored().ho).toBe("zz_dirk");
+    expect(stored().ws).toBeUndefined();
+    await waitFor(() => expect(acValue()).toContain("9"));
+    expect(rows()).toEqual(["Main hand: Zorp shortblade", "Off hand: Zorp dirk", "-: Unarmed strike", "Carried: Zorp maul"]);
+    expect(panel.queryByText(/Chosen for you/)).toBeNull();
+    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    expect(stored().ws).toBe("1");
+    expect(stored().ho).toBeUndefined();
+    await waitFor(() => expect(acValue()).toContain("11"));
+  });
+
+  it("a two-handed main hand takes both hands and the shield off the Armour Class, and changing back restores them", async () => {
+    renderAt(`${BASE}&ws=1`);
+    const panel = await openPanel();
+    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
+    expect(acValue()).toContain("11");
+    fireEvent.change(select(panel, "Main hand"), { target: { value: "zz_maul" } });
+    expect(stored()).toMatchObject({ hm: "zz_maul", ws: "1" });
+    await waitFor(() => expect(acValue()).toContain("9"));
+    expect(select(panel, "Off hand").disabled).toBe(true);
+    expect(panel.getByText("Both hands are on the Zorp maul.")).toBeTruthy();
+    expect(rows()[0]).toBe("Main hand: Zorp maul");
+    fireEvent.change(select(panel, "Main hand"), { target: { value: "zz_short" } });
+    await waitFor(() => expect(acValue()).toContain("11"));
+    expect(select(panel, "Off hand").value).toBe("__shield");
+  });
+
+  it("'Start again' clears the hand picks", async () => {
+    renderAt(`${BASE}&hm=zz_maul&ho=none`);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    expect(stored().hm).toBeUndefined();
+    expect(stored().ho).toBeUndefined();
+  });
+
+  it("explains the off-hand attack", async () => {
+    renderAt(`${BASE}&ho=zz_dirk&ws=0`);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(await waitFor(() => within(boxOf("Attacks")).getByRole("button", { name: "Where zorp dirk off hand attack comes from" })));
+    expect(document.querySelector(".explain-pop")!.textContent).toContain(
+      "Zorp dirk (off hand): Strength −1 + proficiency +2 = +1; damage 1d4 − Strength 1 = 1d4-1 slashing. Strength is added to this damage because it is a penalty, which always counts. Bonus action, after you attack with your main hand.",
+    );
+  });
+
+  it("while the weapons cannot be loaded, choosing the shield replaces the stored off-hand weapon", async () => {
+    failWeapons();
+    renderAt(`${BASE}&ho=zz_dirk&ws=0`);
+    const panel = await openPanel();
+    await waitFor(() => expect(panel.getByText(/could not be loaded/)).toBeTruthy());
+    expect(select(panel, "Off hand").value).toBe("none");
+    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    expect(stored().ws).toBe("1");
+    expect(stored().ho).toBeUndefined();
+  });
+
+  it("while the weapons cannot be loaded, choosing Empty keeps the stored off-hand weapon", async () => {
+    failWeapons();
+    renderAt(`${BASE}&ho=zz_dirk`);
+    const panel = await openPanel();
+    await waitFor(() => expect(panel.getByText(/could not be loaded/)).toBeTruthy());
+    // The stored weapon can't be checked, so the shield is still filled in until the player says otherwise.
+    await waitFor(() => expect(select(panel, "Off hand").value).toBe("__shield"));
+    fireEvent.change(select(panel, "Off hand"), { target: { value: "none" } });
+    expect(stored()).toMatchObject({ ws: "0", ho: "zz_dirk" });
+  });
+
+  it("says nowhere for a weapon line while the weapons cannot be loaded", async () => {
+    failWeapons();
+    renderAt(BASE);
+    await screen.findByLabelText("Character name");
+    await waitFor(() => expect(rows()).toContain("-: Zorp maul"));
+    expect(boxOf("Attacks").querySelectorAll(".atk-hand")).toHaveLength(0);
+  });
+
+  it("does not lock the off hand for a two-handed weapon that was only filled in", async () => {
+    renderAt("/builder?class=zz_hauler&race=zz_skyfolk&background=zz_hermit");
+    const panel = await openPanel();
+    await waitFor(() => expect(panel.getByLabelText("Main hand")).toBeTruthy());
+    expect(select(panel, "Main hand").value).toBe("zz_maul");
+    expect(select(panel, "Off hand").disabled).toBe(false);
+    expect(panel.getByText("Both hands are on the Zorp maul. Choose something here to put it away.")).toBeTruthy();
+    expect(panel.getByText(/shield left off because your weapons need both hands/)).toBeTruthy();
+    fireEvent.change(select(panel, "Off hand"), { target: { value: "__shield" } });
+    await waitFor(() => expect(acValue()).toContain("11"));
+    expect(select(panel, "Main hand").value).toBe("none");
   });
 });

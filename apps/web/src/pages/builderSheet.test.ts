@@ -387,6 +387,7 @@ describe("Armour Class and the Fighting Style on the sheet model", () => {
     expect(sel("class=zz_scout&fs=zz_scout:Zz%2520Guarding").fightingStyle).toBeNull();
     expect(sel("class=zz_scout&fs=zz_guardian:Zz%2520Guarding").fightingStyle).toBeNull();
     expect(sel("wa=none&ws=1").wearing).toEqual({ armorId: "none", shield: true });
+    expect(sel("hm=zz_axe&ho=none").wearing).toEqual({ armorId: null, shield: null, main: "zz_axe", off: "none" });
     expect(sel("wa=&ws=maybe").wearing).toEqual({ armorId: null, shield: null });
   });
 

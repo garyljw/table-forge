@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -31,8 +31,8 @@ import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`). */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", ...ABILITY_PARAMS] as const;
+/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`). */
+const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -233,11 +233,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       return { gb: encodeBasket(withQuantity(parseBasket(cur.gb), itemId, now + delta)) || undefined };
     });
   const clearBasket = () => commit({ gb: undefined });
-  /** What is worn, as chosen by the player or (until then) the best choice. A pick changes only what it names. */
+  /** What is worn and held, as chosen by the player or (until then) filled in. A pick changes only what it names. */
   const setWearing = (patch: Partial<WearingChoice>) =>
     commit((cur) => {
-      const now = { armorId: cur.wa ?? null, shield: cur.ws === "1" ? true : cur.ws === "0" ? false : null };
-      return encodeWearing({ ...now, ...patch });
+      return encodeWearing({ ...parseWearing(cur.wa, cur.ws, cur.hm, cur.ho), ...patch });
     });
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
@@ -597,7 +596,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
-              {cls && background && <WearingPanel owned={wearing.owned} wearing={wearing.wearing} ac={committedModel.armorClass} onChange={setWearing} />}
+              {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} />}
               {narrow && (
                 <div className="b-foot">
                   <button

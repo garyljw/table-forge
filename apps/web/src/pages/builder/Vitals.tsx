@@ -85,12 +85,15 @@ export function VitalsRow({ display }: { display: SheetModel }) {
   );
 }
 
+const HAND_LABEL = { main: "Main hand", off: "Off hand", carried: "Carried" } as const;
+
 /** One attack line, with its own tags, preview, glow and "Where from?". */
 function AttackRow({ entry }: { entry: SheetEntry }) {
   const { view, className, boxProps, buttonProps, pop } = useExplain(entry);
   const a = entry.attack;
   return (
     <li className={`sheet-attack${className ? ` ${className}` : ""}`} {...boxProps}>
+      {a?.hand && <span className="atk-hand">{HAND_LABEL[a.hand]}</span>}
       <span className="atk-name">{entry.label}</span>
       <span className="atk-bonus" aria-label="Attack bonus">
         {a?.state === "ok" ? a.bonus : a?.state === "unrecorded" ? <Prompt>{NOT_RECORDED}</Prompt> : <Prompt>—</Prompt>}
@@ -101,7 +104,7 @@ function AttackRow({ entry }: { entry: SheetEntry }) {
       {a && a.notes.length > 0 && <span className="atk-notes">{a.notes.join(" · ")}</span>}
       {view.was !== null && <span className="was">was {view.was}</span>}
       <Tags entry={entry} isNew={view.isNewTag} />
-      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()} attack comes from`} {...buttonProps}>
+      <button type="button" className="b-why-btn" aria-label={`Where ${entry.label.toLowerCase()}${a?.hand === "off" ? " off hand" : ""} attack comes from`} {...buttonProps}>
         Where from?
       </button>
       {pop}
@@ -109,7 +112,7 @@ function AttackRow({ entry }: { entry: SheetEntry }) {
   );
 }
 
-/** The Attacks box: one line per weapon the character owns, then the unarmed strike. Lines are the sheet's `attack.*` entries. */
+/** The Attacks box: the main and off hand, the unarmed strike, then the other weapons owned. Lines are the sheet's `attack.*` entries, in model order. */
 export function AttacksBox({ display }: { display: SheetModel }) {
   const headId = useId();
   const tip = useHint("Attacks", VITAL_HINTS.attacks);

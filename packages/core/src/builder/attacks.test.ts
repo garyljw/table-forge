@@ -9,7 +9,7 @@ const TRAIN_ALL: WeaponTrainingResult = { categories: [{ category: "simple", sou
 const TRAIN_NONE: WeaponTrainingResult = { categories: [], specific: [] };
 const style = (effect: "archery" | "dueling" | "greatWeaponFighting" | "twoWeaponFighting" | "protection" | "defense") => ({ name: "Zorp Style", effect, owner: "Zorper" });
 const base = (weapons: AttackInput["weapons"], o: Partial<AttackInput> = {}): AttackInput => ({ mods: MODS(), proficiencyBonus: 2, weapons, training: TRAIN_ALL, fightingStyle: null, martialArts: null, armorWorn: false, shieldCarried: false, ...o });
-const line = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => attackLines(base([owned(rec)], o))[0]!;
+const line = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => attackLines(base([owned(rec)], o)).find((l) => l.weaponId === rec.id)!;
 
 describe("normaliseWeaponProperties", () => {
   it("lowercases, ignores unknown names, dedupes and reads a strict versatile die", () => {
@@ -117,7 +117,7 @@ describe("fighting styles", () => {
   it("Dueling adds 2 damage to a melee weapon that is not two-handed, with a note", () => {
     const l = line(w("zz_sword", "Zorp sword"), { fightingStyle: style("dueling") });
     expect(l.damage).toBe("1d8+5 slashing");
-    expect(l.notes).toContain("Dueling +2 only with no other weapon in hand");
+    expect(l.notes).toEqual([]);
     expect(l.damageParts.at(-1)).toMatchObject({ value: 2, from: "feature" });
     expect(l.bonus).toBe(5);
   });
@@ -145,12 +145,11 @@ describe("fighting styles", () => {
     expect(line(w("zz_dagger", "Zorp dagger"), { fightingStyle: style("greatWeaponFighting") }).notes).toEqual([]);
     expect(line(bow, { fightingStyle: style("greatWeaponFighting") }).notes.join()).not.toMatch(/Reroll/);
   });
-  it("Two-Weapon Fighting is a note on light melee weapons", () => {
+  it("Two-Weapon Fighting changes nothing on a weapon that is not the off-hand attack, and adds no note", () => {
     const dagger = w("zz_dagger", "Zorp dagger", { damageDice: "1d4", properties: ["light", "finesse"] });
     const l = line(dagger, { fightingStyle: style("twoWeaponFighting") });
-    expect(l.notes).toContain("Add your modifier to the off-hand attack's damage");
+    expect(l.notes).toEqual([]);
     expect(l.damage).toBe("1d4+3 slashing");
-    expect(line(w("zz_sword", "Zorp sword"), { fightingStyle: style("twoWeaponFighting") }).notes).toEqual([]);
   });
   it("Protection and Defense change nothing on attacks", () => {
     const a = line(w("zz_sword", "Zorp sword"));
@@ -192,11 +191,11 @@ describe("lines", () => {
   it("one line per distinct weapon, then the unarmed strike", () => {
     const a = owned(w("zz_a", "A"));
     const lines = attackLines(base([a, a, owned(w("zz_b", "B"))]));
-    expect(lines.map((l) => l.name)).toEqual(["A", "B", "Unarmed strike"]);
+    expect(lines.map((l) => l.name)).toEqual(["Unarmed strike", "A", "B"]);
   });
   it("a weapon whose record is not loaded is not recorded", () => {
     const lines = attackLines(base([{ id: "zz_gone", name: "Gone", record: null }]));
-    expect(lines[0]).toMatchObject({ name: "Gone", weaponId: "zz_gone", bonus: null, damage: null, recorded: false });
+    expect(lines[1]).toMatchObject({ name: "Gone", weaponId: "zz_gone", bonus: null, damage: null, recorded: false });
   });
   it("the unarmed strike is Strength plus proficiency, 1 + Strength bludgeoning, even untrained", () => {
     const l = attackLines(base([], { training: TRAIN_NONE }))[0]!;
@@ -231,7 +230,7 @@ describe("review fixes", () => {
     const l = line(w("zz_pin", "Zorp pin", { damageDice: "1", damageType: "piercing" }), { mods: MODS({ strength: -2 }) });
     expect(l.damage).toBe("0 piercing");
     expect(l.notes).toContain("Damage is never below 0");
-    const unarmed = attackLines(base([], { mods: MODS({ strength: -2 }) })).at(-1)!;
+    const unarmed = attackLines(base([], { mods: MODS({ strength: -2 }) }))[0]!;
     expect(unarmed.damage).toBe("0 bludgeoning");
     expect(unarmed.notes).toContain("Damage is never below 0");
   });
@@ -271,7 +270,7 @@ describe("martial arts", () => {
   const at = (level: number, f: ClassFact = fact()) => martialArtsOf({ cls: { name: "Zorper", facts: [f] }, level });
   const DEX = MODS({ strength: 0, dexterity: 3 });
   const with_ = (o: Partial<AttackInput> = {}) => ({ martialArts: at(1), mods: DEX, ...o });
-  const unarmed = (o: Partial<AttackInput> = {}) => attackLines(base([], with_(o))).at(-1)!;
+  const unarmed = (o: Partial<AttackInput> = {}) => attackLines(base([], with_(o)))[0]!;
   const mline = (rec: EquipmentWeapon, o: Partial<AttackInput> = {}) => line(rec, with_(o));
   const club = w("zz_club", "Zorp club", { category: "simple", damageDice: "1d4", damageType: "bludgeoning" });
   const staff = w("zz_staff", "Zorp staff", { category: "simple", damageDice: "1d6", damageType: "bludgeoning", properties: ["versatile"], versatileDice: "1d8" });
@@ -354,5 +353,90 @@ describe("martial arts", () => {
   it("has no figures before the scores are set", () => {
     expect(unarmed({ mods: null })).toMatchObject({ bonus: null, damage: null, martialArts: null });
     expect(mline(club, { mods: null })).toMatchObject({ bonus: null, damage: null });
+  });
+});
+
+describe("what is in each hand", () => {
+  const dagger = w("zz_dagger", "Zorp dagger", { category: "simple", damageDice: "1d4", damageType: "piercing", properties: ["light", "finesse"] });
+  const short = w("zz_short", "Zorp shortblade", { damageDice: "1d6", damageType: "piercing", properties: ["light", "finesse"] });
+  const sword = w("zz_sword", "Zorp sword", { properties: ["versatile"], versatileDice: "1d10" });
+  const great = w("zz_great", "Zorp greatsword", { damageDice: "2d6", properties: ["heavy", "two-handed"] });
+  const hold = (weapons: EquipmentWeapon[], main: string | null, off: string | null, o: Partial<AttackInput> = {}) => attackLines(base(weapons.map(owned), { held: { main, off }, ...o }));
+  const offLine = (mods: Partial<Record<AbilityKey, number>>, o: Partial<AttackInput> = {}) => hold([short, dagger], "zz_short", "zz_dagger", { mods: MODS(mods), ...o })[1]!;
+  const BONUS = "Bonus action, after you attack with your main hand";
+
+  it("orders the lines: main, off, unarmed strike, then carried", () => {
+    const lines = hold([sword, short, dagger], "zz_short", "zz_dagger");
+    expect(lines.map((l) => [l.name, l.hand])).toEqual([["Zorp shortblade", "main"], ["Zorp dagger", "off"], ["Unarmed strike", null], ["Zorp sword", "carried"]]);
+  });
+
+  it("says nowhere for a weapon while the hands are not known", () => {
+    for (const held of [null, undefined]) expect(attackLines(base([owned(sword)], { held })).map((l) => l.hand)).toEqual([null, null]);
+    expect(hold([sword], null, null)[1]!.hand).toBe("carried");
+  });
+  it("leaves a positive modifier out of the off-hand damage, but not out of the attack bonus", () => {
+    const l = offLine({ strength: 1, dexterity: 3 });
+    expect(l).toMatchObject({ bonus: 5, damage: "1d4 piercing", damageParts: [], bonusAttack: { ability: "dexterity", modifier: "leftOut", styleName: null } });
+    expect(l.notes).toContain(BONUS);
+  });
+  it("adds nothing with a zero modifier", () => {
+    expect(offLine({ strength: 0, dexterity: 0 })).toMatchObject({ damage: "1d4 piercing", bonusAttack: { modifier: "leftOut" } });
+  });
+  it("keeps a negative modifier, with or without the style", () => {
+    for (const fightingStyle of [null, style("twoWeaponFighting")]) {
+      expect(offLine({ strength: -1, dexterity: -1 }, { fightingStyle })).toMatchObject({ damage: "1d4-1 piercing", bonusAttack: { modifier: "negative" } });
+    }
+  });
+  it("adds the modifier with the Two-Weapon Fighting style, naming it", () => {
+    const l = offLine({ strength: 1, dexterity: 3 }, { fightingStyle: style("twoWeaponFighting") });
+    expect(l).toMatchObject({ bonus: 5, damage: "1d4+3 piercing", bonusAttack: { modifier: "style", styleName: "Zorp Style" } });
+    expect(l.damageParts.map((p) => p.value)).toEqual([3]);
+  });
+  it("accepts a second copy of the same weapon, and lists no carried line for it", () => {
+    const lines = attackLines(base([{ ...owned(dagger), quantity: 2 }], { held: { main: "zz_dagger", off: "zz_dagger" } }));
+    expect(lines.map((l) => l.hand)).toEqual(["main", "off", null]);
+    expect(lines[1]!.notes).toContain(BONUS);
+  });
+  it("lists a carried line for a spare of the off-hand weapon, but not for a weapon whose only copy is held", () => {
+    const lines = attackLines(base([owned(short), { ...owned(dagger), quantity: 2 }], { held: { main: "zz_short", off: "zz_dagger" } }));
+    expect(lines.map((l) => [l.weaponId, l.hand])).toEqual([["zz_short", "main"], ["zz_dagger", "off"], [null, null], ["zz_dagger", "carried"]]);
+  });
+  it("gives no bonus action attack unless both weapons are light melee", () => {
+    const [main, off] = hold([sword, dagger], "zz_sword", "zz_dagger", { mods: MODS({ strength: 3 }) });
+    expect(off).toMatchObject({ damage: "1d4+3 piercing", bonusAttack: null });
+    expect(off!.notes).toContain("No bonus action attack: each hand needs a light melee weapon");
+    expect(main!.damage).toBe("1d8+3 slashing");
+  });
+  it("Dueling applies only when the weapon is the only one held, in one hand", () => {
+    const o = { fightingStyle: style("dueling") };
+    expect(hold([sword], "zz_sword", null, o)[0]!.damage).toBe("1d8+5 slashing (1d10+3 two-handed)");
+    expect(hold([sword], "zz_sword", null, { ...o, shieldCarried: true })[0]!.damage).toBe("1d8+5 slashing");
+    for (const l of hold([short, dagger], "zz_short", "zz_dagger", o).slice(0, 2)) expect(l.damageParts.map((p) => p.from)).not.toContain("feature");
+    expect(hold([dagger], null, "zz_dagger", o)[0]!.damage).toBe("1d4+5 piercing");
+  });
+  it("shows the two-handed figure only when the off hand is empty", () => {
+    expect(hold([sword], "zz_sword", null)[0]!.damage).toBe("1d8+3 slashing (1d10+3 two-handed)");
+    expect(hold([sword], "zz_sword", null, { shieldCarried: true })[0]).toMatchObject({ damage: "1d8+3 slashing", twoHandedDice: null });
+    expect(hold([sword, dagger], "zz_sword", "zz_dagger")[0]!.damage).toBe("1d8+3 slashing");
+    expect(hold([sword], "zz_sword", null, { shieldCarried: true, fightingStyle: style("greatWeaponFighting") })[0]!.notes.join()).not.toContain("Reroll");
+  });
+  it("works a carried two-handed weapon out normally and says what to put away", () => {
+    const shield = hold([sword, great], "zz_sword", null, { shieldCarried: true })[2]!;
+    expect(shield).toMatchObject({ hand: "carried", damage: "2d6+3 slashing" });
+    expect(shield.notes).toContain("Needs both hands: put away your shield first");
+    const offHand = hold([short, dagger, great], "zz_short", "zz_dagger")[3]!;
+    expect(offHand.notes).toContain("Needs both hands: put away your Zorp dagger first");
+    expect(hold([sword, great], "zz_sword", null)[2]!.notes.join()).not.toContain("Needs both hands");
+  });
+  it("turns martial arts off when a held weapon is not covered, and works out a carried weapon as if swapped in", () => {
+    const feature = martialArtsOf({ cls: { name: "Zorper", facts: [{ kind: "martialArts", dice: [{ level: 1, dice: "1d4" }], weaponIds: [], simpleMelee: { exceptProperties: ["two-handed"] }, bonusUnarmedStrike: true, level: 1, source: { featureId: null, name: "Zorp Fists" } }] }, level: 1 });
+    const club = w("zz_club", "Zorp club", { category: "simple", damageDice: "1d4", damageType: "bludgeoning" });
+    const o = { martialArts: feature, mods: MODS({ strength: 0, dexterity: 3 }) };
+    const [main, unarmed, carried] = hold([great, club], "zz_great", null, o);
+    expect(unarmed).toMatchObject({ damage: "1 bludgeoning", martialArts: null });
+    expect(unarmed!.notes).toEqual(["Zorp Fists is off: you're holding your Zorp greatsword"]);
+    expect(main!.notes.join()).not.toContain("Zorp Fists");
+    expect(carried).toMatchObject({ name: "Zorp club", damage: "1d4+3 bludgeoning" });
+    expect(hold([great], "zz_great", null, { ...o, armorWorn: true })[1]!.notes).toEqual(["Zorp Fists is off: you're wearing armour and holding your Zorp greatsword"]);
   });
 });

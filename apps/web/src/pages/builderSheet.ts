@@ -16,9 +16,11 @@ import {
   parseEquipmentPicks,
   parseWearing,
   pickedFightingStyle,
-  resolveWearing,
+  resolveHands,
   wearablesOf,
+  type Hands,
   type FightingStylePick,
+  type OwnedWeapon,
   type Wearables,
   type Wearing,
   type WearingChoice,
@@ -84,7 +86,7 @@ import type { StepId } from "./builderSteps.js";
 import { choiceTitle, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
-import { attackEntries } from "./builderAttacks.js";
+import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -113,7 +115,7 @@ export interface Selection {
   gold: { on: boolean; roll: GoldRoll | null; basket: BasketLine[] };
   /** The Fighting Style the player picked, by name: only a style the class offers now, otherwise null. */
   fightingStyle: string | null;
-  /** What the player picked to wear (draft keys `wa`, `ws`). Not checked against what is owned here: `wearingOf` does that. */
+  /** What the player picked to wear and hold (draft keys `wa`, `ws`, `hm`, `ho`). Not checked against what is owned here: `wearingOf` does that. */
   wearing: WearingChoice;
 }
 
@@ -160,7 +162,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
     // A stored style that the class does not offer (the class changed, or the draft was edited) is ignored.
     fightingStyle: pickedFightingStyle(fightingStyleChoice(cls ? { name: cls.summary.name, facts: cls.facts } : null, BUILDER_LEVEL), parseFightingStylePick(get("fs"), cls?.summary.id))?.name ?? null,
-    wearing: parseWearing(get("wa"), get("ws")),
+    wearing: parseWearing(get("wa"), get("ws"), get("hm"), get("ho")),
   };
 }
 
@@ -215,7 +217,7 @@ export interface SheetEntry {
   /** Armour Class only: the warnings and notes about what is worn. Display only (a change in them does not make the sheet glow). */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
   /** Attack lines only: the pieces the Attacks box shows. Display only (the entry's `text` is what is compared). */
-  attack?: { bonus: string | null; damage: string | null; notes: string[]; state: "ok" | "scores" | "unrecorded" };
+  attack?: { bonus: string | null; damage: string | null; notes: string[]; hand?: "main" | "off" | "carried" | null; state: "ok" | "scores" | "unrecorded" };
 }
 export type SheetModel = Record<string, SheetEntry>;
 
@@ -363,7 +365,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   }
   for (const e of proficiencyEntries(s, finalModifiers(m))) add(e);
   const equipment = equipmentOf(s, equipmentEnv);
-  const wearing = wearingOf(s, equipmentEnv, m, equipment).wearing;
+  const { wearing, hands } = wearingOf(s, equipmentEnv, m, equipment);
   for (const e of vitalEntries(s, m, wearing.result.speedPenalty)) add(e);
   add(toolsEntry(s));
   for (const e of trainingEntries(s, weaponCategories)) add(e);
@@ -385,6 +387,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     martialArts: martialArtsOf({ cls: c ? { name: c.summary.name, facts: c.facts } : null, subclass: s.subclass ? { name: s.subclass.summary.name, facts: s.subclass.facts } : null, level: BUILDER_LEVEL }),
     armorWorn: wearing.armor !== null,
     shieldCarried: wearing.shield !== null,
+    held: hands.resolved ? { main: hands.main?.id ?? null, off: hands.off?.id ?? null } : null,
   }))
     add(e);
   return m;
@@ -424,10 +427,10 @@ export function equipmentOf(s: Selection, env: EquipmentEnv): StartingEquipment 
 }
 
 /**
- * What the character owns that can be worn, and what is worn: the player's picks where they are valid, otherwise the best combination
- * that raises no warning. `model` must already hold the ability entries (the modifiers and the Strength score come from it).
+ * What the character owns that can be worn or held, what is worn and what is in each hand: the player's picks where they are valid,
+ * otherwise filled in (see core `resolveHands`). `model` must already hold the ability entries (the modifiers and the Strength score come from it).
  */
-export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, equipment: StartingEquipment = equipmentOf(s, env)): { owned: Wearables; wearing: Wearing } {
+export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, equipment: StartingEquipment = equipmentOf(s, env)): { owned: Wearables; weapons: OwnedWeapon[]; wearing: Wearing; hands: Hands } {
   const owned = wearablesOf(
     equipment.items,
     (id) => env.armors.get(id),
@@ -439,7 +442,8 @@ export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, eq
   const option = pickedFightingStyle(style, s.fightingStyle);
   const fightingStyle: FightingStylePick | null = style && option ? { name: option.name, effect: option.effect, owner: style.owner } : null;
   const strength = Number(model[abilityKey("strength")]?.text);
-  const wearing = resolveWearing(s.wearing, owned, {
+  const weapons = ownedWeaponsOf(equipment, env.weapons);
+  const armorInput = {
     mods: finalModifiers(model),
     strength: Number.isFinite(strength) ? strength : null,
     training: armorTraining(trainingSources(s), BUILDER_LEVEL),
@@ -448,8 +452,16 @@ export function wearingOf(s: Selection, env: EquipmentEnv, model: SheetModel, eq
     level: BUILDER_LEVEL,
     fightingStyle,
     noSpeedPenalty: heavyArmorNoSpeedPenalty(s.race ? { name: s.race.summary.name, facts: s.race.facts } : null, s.subrace ? { name: s.subrace.summary.name, facts: s.subrace.facts } : null) !== null,
+  };
+  const { wearing, hands } = resolveHands({
+    choice: s.wearing,
+    wearables: owned,
+    weapons: env.weapons === null ? null : weapons,
+    armorInput,
+    training: equipmentDataOf(s, env).weaponTraining,
+    martialArts: martialArtsOf({ cls: asSet(s.cls), subclass: asSet(s.subclass), level: BUILDER_LEVEL }),
   });
-  return { owned, wearing };
+  return { owned, weapons, wearing, hands };
 }
 
 const feet = (n: number) => `${n} ft`;

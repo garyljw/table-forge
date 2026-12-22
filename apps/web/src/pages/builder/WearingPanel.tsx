@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { armorStatLine, type ArmorStats, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
+import { armorStatLine, isTwoHanded, weaponStatLine, type ArmorStats, type Hands, type OwnedWeapon, type Wearables, type Wearing, type WearingChoice } from "@table-forge/core";
 import type { SheetEntry } from "../builderSheet.js";
 
 /** Messages (warnings and notes) about what is worn, shown calmly: a warning has a ⚠ and a note is muted. */
@@ -18,20 +18,40 @@ export function AcMessages({ messages }: { messages: NonNullable<SheetEntry["mes
   );
 }
 
+/** The off-hand option for the shield (never a weapon record's id). */
+const SHIELD_VALUE = "__shield";
+
+const weaponLabel = (w: OwnedWeapon): string => {
+  const line = w.record ? weaponStatLine(w.record) : null;
+  return line ? `${w.name} — ${line}` : w.name;
+};
+
 /**
- * "What you're wearing": the armour (from what the character owns) and whether a shield is carried, with the Armour Class that gives and any
- * warnings. Nothing here blocks anything; it does not affect whether the Equipment step is done. Until the player picks, the best Armour Class
- * without any warning is shown.
+ * "What you're wearing and holding": the armour, the weapon in the main hand and the off hand (a one-handed weapon or the shield), from what
+ * the character owns, with the Armour Class that gives and any warnings. Nothing here blocks anything; it does not affect whether the
+ * Equipment step is done. Until the player picks, the choice is filled in for them.
  */
-export function WearingPanel({ owned, wearing, ac, onChange }: { owned: Wearables; wearing: Wearing; ac: SheetEntry | undefined; onChange: (patch: Partial<WearingChoice>) => void }) {
+export function WearingPanel({ owned, weapons, wearing, hands, weaponsFailed, ac, onChange }: { owned: Wearables; weapons: readonly OwnedWeapon[]; wearing: Wearing; hands: Hands; weaponsFailed: boolean; ac: SheetEntry | undefined; onChange: (patch: Partial<WearingChoice>) => void }) {
   const id = useId();
-  if (owned.armors.length === 0 && owned.shields.length === 0 && owned.unknown.length === 0) return null;
+  if (owned.armors.length === 0 && owned.shields.length === 0 && owned.unknown.length === 0 && weapons.length === 0) return null;
   const shield = owned.shields[0] ?? null;
-  const chosen = wearing.armorChosen || wearing.shieldChosen;
+  const chosen = wearing.armorChosen || wearing.shieldChosen || hands.mainChosen || hands.offChosen;
+  // While the weapon list is not there, only the shield can be chosen.
+  const listed = hands.resolved ? weapons : [];
+  // Only a picked two-handed weapon locks the off hand. A filled-in one gives way to whatever is chosen there.
+  const bothHands = isTwoHanded(hands.main?.record ?? null) ? hands.main : null;
+  const locked = bothHands !== null && hands.mainChosen;
+  const offWeapons = listed.filter((w) => !isTwoHanded(w.record) && w.quantity > (hands.main?.id === w.id ? 1 : 0));
+  const offValue = bothHands ? "none" : wearing.shield ? SHIELD_VALUE : (hands.off?.id ?? "none");
+  // A weapon or Empty is stored as the off-hand pick alone (it keeps the shield off by itself). While the hands are unresolved, Empty only
+  // puts the shield down, so a stored off-hand weapon is not lost.
+  const setOff = (value: string) => onChange(value === SHIELD_VALUE ? { shield: true, off: null } : hands.resolved ? { shield: null, off: value } : { shield: false });
+  // The shield was left off only because no weapon leaves a hand free for it.
+  const shieldLeftOff = shield !== null && !wearing.shield && listed.length > 0 && listed.every((w) => isTwoHanded(w.record));
   return (
-    <section className="eq-wear" aria-label="What you're wearing">
-      <h3 className="b-step-title">What you&apos;re wearing</h3>
-      <p className="b-hint">{chosen ? "Your choice. Your Armour Class is on the sheet." : "Chosen for you: the best Armour Class with no penalties. Change it if you like."}</p>
+    <section className="eq-wear" aria-label="What you're wearing and holding">
+      <h3 className="b-step-title">What you&apos;re wearing and holding</h3>
+      <p className="b-hint">{chosen ? "Your choice. The results are on the sheet." : shieldLeftOff ? "Chosen for you: your best weapons, with the shield left off because your weapons need both hands. Change it if you like." : "Chosen for you: the best Armour Class with no penalties, and your best weapons. Change it if you like."}</p>
       {owned.armors.length > 0 && (
         <div className="eq-sub">
           <label htmlFor={`${id}-armor`}>Armour</label>
@@ -45,13 +65,39 @@ export function WearingPanel({ owned, wearing, ac, onChange }: { owned: Wearable
           </select>
         </div>
       )}
-      {shield && (
+      {listed.length > 0 && (
         <div className="eq-sub">
-          <label>
-            <input type="checkbox" checked={wearing.shield !== null} onChange={(e) => onChange({ shield: e.target.checked })} /> Carry a shield ({shieldLabel(shield)})
-          </label>
+          <label htmlFor={`${id}-main`}>Main hand</label>
+          <select id={`${id}-main`} value={hands.main?.id ?? "none"} onChange={(e) => onChange({ main: e.target.value })}>
+            <option value="none">Empty</option>
+            {listed.map((w) => (
+              <option key={w.id} value={w.id}>
+                {weaponLabel(w)}
+              </option>
+            ))}
+          </select>
         </div>
       )}
+      {(shield || listed.length > 0) && (
+        <div className="eq-sub">
+          <label htmlFor={`${id}-off`}>Off hand</label>
+          <select id={`${id}-off`} value={offValue} disabled={locked} aria-describedby={bothHands ? `${id}-both` : undefined} onChange={(e) => setOff(e.target.value)}>
+            <option value="none">Empty</option>
+            {offWeapons.map((w) => (
+              <option key={w.id} value={w.id}>
+                {weaponLabel(w)}
+              </option>
+            ))}
+            {shield && <option value={SHIELD_VALUE}>{shieldLabel(shield)}</option>}
+          </select>
+          {bothHands && (
+            <span id={`${id}-both`} className="b-quiet">
+              Both hands are on the {bothHands.name}.{!locked && (shield || offWeapons.length > 0) ? " Choose something here to put it away." : ""}
+            </span>
+          )}
+        </div>
+      )}
+      {!hands.resolved && weapons.length > 0 && <p className="b-quiet">{weaponsFailed ? "Your weapons could not be loaded. Reload the page to try again." : "Your weapons are still loading."}</p>}
       {owned.unknown.length > 0 && <p className="b-quiet">{owned.unknown.join(", ")} cannot be worn yet: its details are not loaded.</p>}
       <p className="eq-wear-ac" aria-live="polite">
         Armour Class: <strong>{ac && ac.text !== "—" ? ac.text : "Not recorded."}</strong>
@@ -61,7 +107,7 @@ export function WearingPanel({ owned, wearing, ac, onChange }: { owned: Wearable
   );
 }
 
-/** The shield checkbox detail: "Shield · +2 AC" when the record is just called "Shield", otherwise "<name> — <stat line>". */
+/** The shield option's wording: "Shield · +2 AC" when the record is just called "Shield", otherwise "<name> — <stat line>". */
 export function shieldLabel(shield: { name: string; stats?: ArmorStats | null }): string {
   if (!shield.stats) return shield.name;
   const line = armorStatLine(shield.stats);
