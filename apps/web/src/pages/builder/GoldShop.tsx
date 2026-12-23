@@ -286,13 +286,14 @@ function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }
     refocus.current = true;
     setConfirming(false);
   };
-  const asking = confirming && !empty;
+  // A basket emptied another way takes its question with it: it must not come back unasked at the next purchase.
+  if (empty && confirming) setConfirming(false);
   return (
     <>
-      <button type="button" ref={btnRef} className="b-btn shop-empty" style={empty || asking ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
+      <button type="button" ref={btnRef} className="b-btn shop-empty" style={empty || confirming ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
         Empty basket
       </button>
-      {asking && (
+      {confirming && !empty && (
         <Confirm
           label="Confirm empty basket"
           question="Put everything back?"

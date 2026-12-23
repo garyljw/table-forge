@@ -4089,6 +4089,20 @@ describe("equipment step", () => {
       expect(panel.queryByRole("button", { name: "Empty basket" })).toBeNull();
     });
 
+    it("an Empty basket question does not come back once the last item is removed another way", async () => {
+      renderAt(`${BASE}${GOLD}&gr=t.11`);
+      const panel = await openEquipment();
+      const buy = await panel.findByRole("button", { name: "Buy one more Zorp axe" });
+      fireEvent.click(buy);
+      fireEvent.click(await panel.findByRole("button", { name: "Empty basket" }));
+      expect(panel.getByText("Put everything back?")).toBeTruthy();
+      fireEvent.click(panel.getByRole("button", { name: "Buy one fewer Zorp axe" }));
+      expect(panel.queryByText("Put everything back?")).toBeNull();
+      fireEvent.click(buy);
+      expect(await panel.findByRole("button", { name: "Empty basket" })).toBeTruthy();
+      expect(panel.queryByText("Put everything back?")).toBeNull();
+    });
+
     it("disables + at the quantity cap and says why", async () => {
       renderAt(`${BASE}${GOLD}&gr=t.11&gb=zz_glow-pebble:99`);
       const panel = await openEquipment();
