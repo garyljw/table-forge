@@ -143,6 +143,21 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb .ac-messages { font-size: 12px; line-height: 1.35; margin-top: 2px; }
 .cb .ac-warn { color: light-dark(#8a4b00, #ffc27a); }
 
+/* A pressed button's heavier edge is there all along, so pressing it grows nothing. */
+.coach .b-btn:is(.pick-btn, .tool-btn, .ab-pick) { border-width: 2px; }
+/* A row for each score, in the coach. */
+.ab-rows { display: grid; gap: 4px; margin: 8px 0; }
+.ab-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.9em 136px; align-items: center; gap: 6px; height: 44px; }
+.ab-row-name { font-size: 14px; font-weight: 700; line-height: 1.2; }
+.ab-row .ab-key { position: static; margin-left: 4px; }
+.ab-row-total { font-size: 14px; color: var(--csoft); white-space: nowrap; }
+.ab-row .ab-set { height: 44px; margin: 0; }
+.cb .ab-row .ab-set .ab-step { width: 44px; height: 44px; min-height: 44px; }
+.cb .ab-row .ab-set .ab-select, .cb .ab-row .ab-set .ab-input { height: 44px; min-height: 44px; }
+.coach .ab-set .ab-select, .coach .ab-set .ab-input { background: var(--coach2); color: var(--cink); border-color: #8d5560; }
+.coach .ab-set .ab-wait { color: var(--csoft); }
+.coach .star-key { margin: 4px 0; }
+
 /* Ability columns */
 .abs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1.5px solid var(--ink); }
 .ab { padding: 8px 4px 6px; border-left: 1px solid var(--line); }
@@ -405,6 +420,33 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .ab-suggestion .ab-use { flex: none; height: 44px; line-height: 1.2; padding: 2px 8px; overflow: hidden; }
 .coach .ab-suggestion p { height: 40px; margin: 0; line-height: 20px; overflow: hidden; }
 .coach .ab-die, .coach .ab-roll { background: var(--coach2); }
+/*
+ * The Ability scores step on a wide screen is packed close, so that the method, what is left, the suggestion and a row for each score show
+ * without scrolling. The words and the rolls share one place (once rolled, the rolls are there instead), so nothing below moves.
+ */
+@media (min-width: 700px) {
+  .coach .st-abil { padding-top: 0; }
+  .coach .st-abil > h2 { font-size: 24px; margin-bottom: 2px; }
+  .coach .st-abil > .b-hint { margin: 0 0 4px; }
+  .coach .st-abil .ab-method { margin-bottom: 0; }
+  .coach .st-abil .ab-methods { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .coach .st-abil .ab-method-btn { height: 38px; min-height: 38px; padding: 2px; font-size: 13px; line-height: 1.15; }
+  .coach .st-abil .ab-text { display: grid; align-content: center; height: 44px; margin-top: 4px; }
+  .coach .st-abil .ab-text > * { grid-area: 1 / 1; min-width: 0; margin: 0; }
+  .coach .st-abil .ab-text .b-hint { font-size: 13px; line-height: 1.35; }
+  .coach .st-abil .has-rolls .b-hint, .coach .st-abil .no-rolls .ab-rolls { visibility: hidden; }
+  .coach .st-abil .ab-actrow { height: 36px; }
+  .coach .st-abil .ab-actrow .b-btn { min-height: 34px; }
+  .coach .st-abil .ab-status strong { font-size: 24px; vertical-align: -2px; }
+  .coach .st-abil .ab-suggestion { height: 56px; gap: 2px; margin-top: 2px; }
+  .coach .st-abil .ab-suggestion .ab-use { height: 36px; min-height: 36px; margin: 0; }
+  .coach .st-abil .ab-suggestion p { height: 18px; font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+  .coach .st-abil .ab-rows { gap: 2px; margin: 4px 0 8px; }
+  .coach .st-abil .ab-row { height: 38px; }
+  .coach .st-abil .ab-row .ab-set { height: 36px; }
+  .cb .coach .st-abil .ab-row .ab-set .ab-step { width: 36px; height: 36px; min-height: 36px; }
+  .cb .coach .st-abil .ab-row .ab-set :is(.ab-select, .ab-input) { height: 36px; min-height: 36px; }
+}
 
 /* The six steps: in the coach on a wide screen, above the page on a phone */
 .stepbar-wrap { margin: 0; padding: 12px 12px 4px; }
@@ -493,19 +535,6 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   /* A picked bonus is bolder with a heavier edge: fixed columns keep it from pushing the others along. */
   .coach .st-abil .ab-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .coach .st-abil .ab-pick { width: 100%; padding: 0 2px; font-size: 13.5px; }
-  /* A pressed button's heavier edge is there all along, so pressing it grows nothing. */
-  .coach .b-btn:is(.pick-btn, .tool-btn, .ab-pick) { border-width: 2px; }
-  .ab-rows { display: grid; gap: 4px; margin: 8px 0; }
-  .ab-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.9em 136px; align-items: center; gap: 6px; height: 44px; }
-  .ab-row-name { font-size: 14px; font-weight: 700; line-height: 1.2; }
-  .ab-row .ab-key { position: static; margin-left: 4px; }
-  .ab-row-total { font-size: 14px; color: var(--csoft); white-space: nowrap; }
-  .ab-row .ab-set { height: 44px; margin: 0; }
-  .cb .ab-set .ab-step { width: 44px; height: 44px; min-height: 44px; }
-  .cb .ab-set .ab-select, .cb .ab-set .ab-input { height: 44px; min-height: 44px; }
-  .coach .ab-set .ab-select, .coach .ab-set .ab-input { background: var(--coach2); color: var(--cink); border-color: #8d5560; }
-  .coach .ab-set .ab-wait { color: var(--csoft); }
-  /* Tabbing to a control low on the screen brings it clear of the bars. */
   .coach .ab-set :where(button, select, input) { scroll-margin-bottom: calc(var(--nav-h) + 170px); }
   .coach .sheet-select > h2 { font-size: 24px; }
   .coach .b-more-btn { height: 44px; }
@@ -543,20 +572,22 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb-sheet .prof-row[data-pick] .prof-btn { outline: 1px solid ButtonText; outline-offset: -2px; }
   .cb-sheet .prof-row[data-pick="picked"] .prof-btn { outline: 3px solid Highlight; outline-offset: -3px; }
 }
-.sk-coach { margin-bottom: 14px; }
-.sk-choices { display: grid; gap: 6px; }
-.coach .sk-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 6px 10px; text-align: left; border-width: 2px; }
-.coach .sk-choice[aria-pressed="true"] { border-color: var(--pink); background: var(--coach2); }
-.sk-single { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 8px; margin: 0; }
-.sk-choices .pick-count, .sk-single .pick-count { font-size: 13px; font-weight: 500; }
-/* One height, whatever it says. */
-.coach .sk-about { height: 84px; overflow: hidden; margin: 10px 0 6px; font-size: 14px; line-height: 1.4; color: var(--csoft); }
-.sk-about b { color: var(--cink); }
-.sk-stack { display: grid; }
-.sk-stack > * { grid-area: 1 / 1; align-content: start; min-width: 0; }
-.coach .sk-best { margin: 0 0 4px; font-size: 14px; color: var(--csoft); }
-/* Every row is one height (the longest hint takes three lines), so the list's room is known before its rows are. */
-.coach .sk-row { width: 100%; height: 88px; min-height: 0; margin: 0 0 4px; padding: 5px 10px; justify-content: flex-start; overflow: hidden; border-width: 2px; border-color: transparent; }
-.sk-gap { height: 88px; margin-bottom: 4px; }
-.coach .sk-row .pick-sub { font-size: 12.5px; line-height: 1.3; }
-.coach .sk-remove { min-height: 28px; padding: 0 8px; }
+/* The sheet's own tools, while the coach is hidden. Each line keeps its height whatever it holds. */
+.sheet-tools { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+.st-methods, .st-choice { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb .st-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; font-weight: 500; border-width: 2px; }
+.cb .st-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.st-state { flex-wrap: nowrap; height: 44px; }
+.st-state .ab-status { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
+.st-state .ab-action { flex: none; margin-left: 0; }
+.st-state .b-again > .b-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; }
+.st-state .ab-rolls { flex: 0 1 27em; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.st-state .ab-roll { justify-content: center; gap: 0; height: 40px; padding: 0; font-size: 12px; line-height: 1.2; }
+.st-state .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
+.ab-bonus { display: flex; justify-content: center; gap: 4px; height: 32px; margin-bottom: 4px; }
+.cb .ab-bonus .ab-plus { min-width: 40px; min-height: 30px; height: 30px; margin: 0; padding: 0 6px; font-size: 13px; border-width: 2px; }
+.cb .ab-bonus .ab-plus[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.cb .ab-bonus .ab-plus:disabled { opacity: 0.4; border-style: dashed; }
+/* A skill picked for another choice: a press goes to that choice. */
+.cb-sheet .prof-row[data-pick="other"] .prof-btn { box-shadow: none; outline: 1.5px dotted var(--hot); outline-offset: -2px; }

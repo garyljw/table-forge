@@ -655,7 +655,7 @@ describe("ability scores on the sheet", () => {
     expect(cha.text).toBe("6");
     expect(cha.modifier).toBe(-2);
     expect(cha.tags.map((t) => t.text)).toEqual(["Base 8", "\u22122 Grump"]);
-    render(<AbilityScores race={race as never} subrace={null} increases={inc as never} onChange={() => {}} />);
+    render(<AbilityScores shown={{}} race={race as never} subrace={null} increases={inc as never} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: /Why\? about ability bonuses/ }));
     expect(screen.getByText("\u22122 Charisma")).toBeTruthy();
     expect(screen.getByText(/Grump: Surly/)).toBeTruthy();
@@ -668,7 +668,7 @@ describe("ability scores on the sheet", () => {
     const sub = { summary: sp("zz_b", "Beta", "zz_a"), facts: facts(1) };
     const inc = { fixed: [{ ability: "strength", amount: 3, sources: [src("Ability Score Increase"), src("Ability Score Increase")] }], choices: [] };
     expect(entriesFor(r, sub, inc).strength!.tags.map((t) => t.text)).toEqual(["Base 8", "+2 Alpha", "+1 Beta"]);
-    render(<AbilityScores race={r as never} subrace={sub as never} increases={inc as never} onChange={() => {}} />);
+    render(<AbilityScores shown={{}} race={r as never} subrace={sub as never} increases={inc as never} onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: /Why\? about ability bonuses/ }));
     expect(screen.getByText(/from Alpha: Ability Score Increase/)).toBeTruthy();
     expect(screen.getByText(/from Beta: Ability Score Increase/)).toBeTruthy();
@@ -934,10 +934,11 @@ describe("ability score methods", () => {
     await waitFor(() => expect(lastUrl()).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
   });
 
-  it("puts one control in each column on the sheet, under the score and above the save, for every method", async () => {
+  it("puts one control in each column on the sheet, under the score and above the save, for every method, with the coach hidden", async () => {
     mockDice([6, 5, 4, 3]);
     renderAt("/builder");
     await openAbilities();
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
     for (const m of ["Point buy", "Standard array", "Roll", "Manual"]) {
       method(m);
       if (m === "Roll") fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
@@ -1776,7 +1777,7 @@ describe("phone layout", () => {
     await chooseCard("Skyfolk");
     expect(onChoose()).toBe(true);
     expect(onChoose()).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Use the suggestion for a Mystic" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not sure? Fill these in for me" }));
     expect(onChoose()).toBe(true);
     fireEvent.click(main());
     await chooseCard("Hermit");
@@ -2523,7 +2524,7 @@ describe("skills and languages step", () => {
   const BASE = "/builder?class=zz_brawler&race=zz_keenfolk&background=zz_wayfarer&abp=14,8,12,8,10,8";
   const DUP = "Wayfarer and Keenfolk both give Insight: choose another skill";
   const boxOf = (title: string) => sheet().getByRole("region", { name: title }) as HTMLElement;
-  const names = (group: HTMLElement) => within(group).getAllByRole("button").map((b) => b.querySelector(".pick-name")!.textContent);
+  const names = (group: HTMLElement) => within(group).getAllByRole("button").map((b) => b.querySelector(".pick-name")!.firstChild!.textContent);
   const opt = (group: HTMLElement, name: string) => within(group).getByRole("button", { name: new RegExp(`^${name}`) }) as HTMLButtonElement;
   const summary = (label: string) => stepBtn(label).querySelector(".step-sum")!.textContent!;
   beforeEach(() => {
@@ -2705,133 +2706,149 @@ describe("skills and languages step", () => {
     });
   });
 
-  describe("on a wide screen, on the sheet's rows", () => {
+  describe("on a wide screen: the coach while it shows, otherwise the sheet's rows", () => {
     const BRAWLER = "Brawler: choose 2 skills";
+    const onSheet = () => document.querySelector(".cb-sheet") as HTMLElement;
     const rowBtn = (name: string) => rowOf("Skills", name).querySelector("button")!;
-    const marked = () => [...document.querySelectorAll(".cb-sheet [data-pick]")].map((r) => `${r.getAttribute("data-key")!.slice(6)}:${r.getAttribute("data-pick")}`).sort();
-    const choiceBtn = (title: string) => within(screen.getByRole("group", { name: "Which choice you are picking" })).getByRole("button", { name: new RegExp(`^${title}`) });
-    const activeTitle = () => within(screen.getByRole("group", { name: "Which choice you are picking" })).getByRole("button", { pressed: true }).querySelector(".pick-tag")!.textContent;
-    const about = () => document.querySelector(".sk-about")!.textContent;
+    const marked = () => [...onSheet().querySelectorAll("[data-pick]")].map((r) => `${r.getAttribute("data-key")!.slice(6)}:${r.getAttribute("data-pick")}`).sort();
+    const choiceBtn = (title: string) => within(onSheet()).getByRole("button", { name: new RegExp(`^${title}`) });
+    const activeTitle = () => onSheet().querySelector('[data-choice-id][aria-pressed="true"]')!.textContent!.split(" \u00b7")[0];
+    const hide = () => fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+    const hidden = async (path: string) => {
+      renderAt(path);
+      await screen.findByLabelText("Character name");
+      hide();
+    };
 
-    it("lists the skill choices, outlines the first one's rows, and moves to the next when it is complete", async () => {
+    it("lets go of the sheet's held heights when the coach has finished folding", async () => {
+      renderAt(BASE);
+      await openSkills();
+      hide();
+      const low = onSheet().querySelector(".low") as HTMLElement;
+      low.style.minHeight = "999px";
+      fireEvent.transitionEnd(document.querySelector(".cb")!, { propertyName: "opacity" });
+      expect(low.style.minHeight).toBe("999px");
+      fireEvent.transitionEnd(document.querySelector(".cb")!, { propertyName: "grid-template-columns" });
+      expect(low.style.minHeight).toBe("");
+    });
+
+    it("offers every choice in the coach and none on the sheet while the coach shows", async () => {
       renderAt(BASE);
       const panel = within(await openSkills());
-      expect(panel.getByText("Press the outlined skills on the sheet to pick them. What you already have is filled in.")).toBeTruthy();
+      expect(panel.getByRole("group", { name: BRAWLER })).toBeTruthy();
+      expect(panel.getByRole("group", { name: "Keenfolk: choose 1 language" })).toBeTruthy();
+      expect(marked()).toEqual([]);
+      expect(onSheet().querySelector(".sheet-tools, .ab-set, .ab-bonus")).toBeNull();
+      expect(openDetail("athletics")).toBeTruthy();
+    });
+
+    it("stars the best ones once scores are set, without moving any, with words for screen readers", async () => {
+      renderAt(BASE);
+      const panel = within(await openSkills());
+      const group = panel.getByRole("group", { name: BRAWLER });
+      expect(panel.getByText("\u2605 = you would be best at these.")).toBeTruthy();
+      expect(names(group)).toEqual(["Athletics", "History", "Nature"]);
+      expect(opt(group, "Athletics").querySelector(".pick-name")!.textContent).toBe("Athletics \u2605, you would be best at this");
+      cleanup();
+      renderAt("/builder?class=zz_brawler&race=zz_skyfolk&background=zz_wayfarer&abm=array");
+      const bare = within(await openSkills());
+      expect(bare.getByText(/Set your ability scores to see/)).toBeTruthy();
+      expect(bare.getByRole("group", { name: BRAWLER }).textContent).not.toContain("you would be best at this");
+    });
+
+    it("with the coach hidden, the rows pick with no step open, and move on when a choice is complete", async () => {
+      await hidden(BASE);
       expect(activeTitle()).toBe(BRAWLER);
       expect(marked()).toEqual(["athletics:open", "history:open", "nature:open"]);
-      expect(names(panel.getByRole("group", { name: BRAWLER }))).toEqual(["Athletics", "History", "Nature"]);
-      expect(rowBtn("Athletics").getAttribute("aria-pressed")).toBe("false");
       expect(rowBtn("Athletics").textContent).toContain("Press to pick this skill");
-      // Saves and skills not offered still explain themselves.
       expect(openDetail("stealth").querySelector(".ab-pop-hint")).toBeTruthy();
       fireEvent.click(rowBtn("Athletics"));
       expect(rowBtn("Athletics").getAttribute("aria-pressed")).toBe("true");
-      expect(rowBtn("Athletics").textContent).toContain("Your pick: press to remove it");
-      expect(rowOf("Skills", "Athletics").querySelector(".prof-total")!.textContent).toBe("+4");
-      expect(activeTitle()).toBe(BRAWLER);
       fireEvent.click(rowBtn("History"));
       expect(activeTitle()).toBe(DUP);
       expect(stored().pk).toContain("history");
-      // Back to the full choice: only its own picks can be pressed, and a press puts one back.
-      fireEvent.click(choiceBtn(BRAWLER));
+      // Picked for the other choice: a press goes to that choice, where it can be put back.
+      expect(rowOf("Skills", "History").getAttribute("data-pick")).toBe("other");
+      fireEvent.click(rowBtn("History"));
+      expect(activeTitle()).toBe(BRAWLER);
       expect(marked()).toEqual(["athletics:picked", "history:picked"]);
       fireEvent.click(rowBtn("History"));
       expect(marked()).toEqual(["athletics:picked", "history:open", "nature:open"]);
     });
 
-    it("a single pick swaps, and a skill already had says who gave it", async () => {
-      renderAt(`${BASE}${pk({ "dup#insight": ["perception"] })}`);
-      await openSkills();
-      fireEvent.click(choiceBtn(DUP));
-      expect(rowOf("Skills", "Perception").getAttribute("data-pick")).toBe("picked");
+    it("previews a row on hover, and a single pick swaps", async () => {
+      await hidden(`${BASE}${pk({ "dup#insight": ["perception"] })}`);
+      fireEvent.mouseEnter(rowBtn("Athletics"));
+      expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
+      fireEvent.mouseLeave(rowBtn("Athletics"));
+      expect(document.querySelector(".prof-row.is-preview")).toBeNull();
+      fireEvent.click(choiceBtn("Wayfarer and Keenfolk"));
       fireEvent.click(rowBtn("Stealth"));
       expect(rowOf("Skills", "Stealth").getAttribute("data-pick")).toBe("picked");
       expect(rowOf("Skills", "Perception").getAttribute("data-pick")).toBe("open");
       expect(rowOf("Skills", "Insight").hasAttribute("data-pick")).toBe(false);
-      fireEvent.mouseEnter(rowBtn("Insight"));
-      expect(about()).toContain("You already have it from Wayfarer and Keenfolk.");
-      expect(openDetail("insight")).toBeTruthy();
     });
 
-    it("pointing at a row previews it and says what the skill is for, and so does a good pick in the coach", async () => {
+    it("keeps the picks as the coach is toggled, and focus on the toggle", async () => {
       renderAt(BASE);
       const panel = within(await openSkills());
-      expect(about()).toContain("Press an outlined skill on the sheet");
-      for (const target of [rowBtn("Athletics"), opt(panel.getByRole("group", { name: BRAWLER }), "Athletics")]) {
-        fireEvent.mouseEnter(target);
-        expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
-        fireEvent.mouseLeave(target);
-        fireEvent.focus(target);
-        expect(rowOf("Skills", "Athletics").classList.contains("is-preview")).toBe(true);
-        fireEvent.blur(target);
-        expect(document.querySelector(".prof-row.is-preview")).toBeNull();
-      }
-      fireEvent.mouseEnter(rowBtn("Athletics"));
-      expect(about()).toContain("Raw muscle");
-      fireEvent.mouseLeave(rowBtn("Athletics"));
-      expect(stored().pk).toBeUndefined();
+      fireEvent.click(opt(panel.getByRole("group", { name: BRAWLER }), "Athletics"));
+      const toggle = screen.getByRole("button", { name: "Hide coach" });
+      toggle.focus();
+      fireEvent.click(toggle);
+      expect(document.activeElement).toBe(toggle);
+      expect(rowOf("Skills", "Athletics").getAttribute("data-pick")).toBe("picked");
+      fireEvent.click(rowBtn("Nature"));
+      fireEvent.click(toggle);
+      expect(marked()).toEqual([]);
+      const again = within(screen.getByRole("region", { name: "Choose skills and languages" })).getByRole("group", { name: BRAWLER });
+      expect(opt(again, "Athletics").getAttribute("aria-pressed")).toBe("true");
+      expect(opt(again, "Nature").getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("expertise is picked on the rows, with thieves' tools in the coach", async () => {
-      renderAt("/builder?class=zz_shadow&race=zz_skyfolk&background=zz_wayfarer&abp=8,14,8,8,8,8");
-      const panel = within(await openSkills());
-      const group = panel.getByRole("group", { name: "Shadow: choose 2 for expertise" });
+    it("expertise is picked on the rows, with thieves' tools above them", async () => {
+      await hidden("/builder?class=zz_shadow&race=zz_skyfolk&background=zz_wayfarer&abp=8,14,8,8,8,8");
       expect(marked()).toEqual(["insight:open", "sleightOfHand:open", "stealth:open"]);
       fireEvent.click(rowBtn("Stealth"));
       expect(rowOf("Skills", "Stealth").querySelector(".prof-dot")!.classList.contains("expert")).toBe(true);
-      fireEvent.click(opt(group, "Thieves' tools"));
+      fireEvent.click(choiceBtn("Thieves' tools"));
+      expect(choiceBtn("Thieves' tools").getAttribute("aria-pressed")).toBe("true");
       expect(marked()).toEqual(["stealth:picked"]);
-      expect(opt(group, "Thieves' tools").getAttribute("aria-pressed")).toBe("true");
     });
 
-    it("a pick made invalid later is flagged in the coach, with a button to remove it", async () => {
-      renderAt(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
-      const panel = within(await openSkills());
-      expect(panel.getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
-      expect(stepBtn("Skills and languages").textContent).not.toContain("(done)");
-      fireEvent.click(panel.getByRole("button", { name: "Remove Athletics" }));
-      expect(panel.queryByRole("alert")).toBeNull();
+    it("a pick made invalid later can be removed with the coach hidden", async () => {
+      await hidden(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
+      expect(within(onSheet()).getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
+      fireEvent.click(within(onSheet()).getByRole("button", { name: "Remove Athletics" }));
+      expect(within(onSheet()).queryByRole("alert")).toBeNull();
       expect(stored().pk).not.toContain("athletics");
     });
 
-    it("without scores it names no best picks, and the rows still pick", async () => {
-      renderAt("/builder?class=zz_brawler&race=zz_skyfolk&background=zz_wayfarer&abm=array");
-      const panel = within(await openSkills());
-      expect(panel.getByText("Set your ability scores first to see which skills you would be best at.")).toBeTruthy();
-      fireEvent.click(rowBtn("Athletics"));
-      expect(stored().pk).toContain("athletics");
+    it("'Still to choose' leads to the rows without opening the coach, but languages still open it", async () => {
+      await hidden(BASE);
+      fireEvent.click(within(onSheet()).getByRole("button", { name: DUP }));
+      expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
+      expect(activeTitle()).toBe(DUP);
+      expect(document.activeElement!.closest("[data-pick]")).not.toBeNull();
+      // Escape here closes no hidden step.
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      fireEvent.click(within(onSheet()).getByRole("button", { name: "Keenfolk: choose 1 language" }));
+      expect(screen.getByRole("button", { name: "Hide coach" })).toBeTruthy();
     });
 
-    it("the foot bar leads to the choice's rows, and Escape from one closes the step", async () => {
-      renderAt(BASE);
-      await openSkills();
-      fireEvent.click(document.querySelector(".nextbar-main")!);
-      const focused = document.activeElement!;
-      expect(focused.closest("[data-pick]")).not.toBeNull();
-      fireEvent.keyDown(focused, { key: "Escape" });
-      expect(screen.queryByRole("region", { name: "Choose skills and languages" })).toBeNull();
-      expect(document.activeElement).toBe(stepBtn("Skills and languages"));
-    });
-
-    it("leaves the rows as they were with the coach hidden or another step open", async () => {
-      renderAt(BASE);
-      await openSkills();
-      fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+    it("shows nothing to pick before a class is chosen", async () => {
+      await hidden("/builder");
       expect(marked()).toEqual([]);
-      fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
-      expect(marked()).toHaveLength(3);
-      fireEvent.click(stepBtn("Class"));
-      expect(marked()).toEqual([]);
-      expect(openDetail("athletics")).toBeTruthy();
+      expect(onSheet().querySelector("[data-choice-id]")).toBeNull();
     });
 
     it("a phone keeps its own buttons, and its sheet is read-only", async () => {
       phone();
       renderAt(BASE);
       await openOnPhone();
-      expect(document.querySelector(".sk-coach")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
       expect(marked()).toEqual([]);
+      expect(document.querySelector(".sheet-tools")).toBeNull();
     });
   });
 
@@ -5605,49 +5622,77 @@ describe("Finish, once everything is chosen", () => {
   });
 });
 
-describe("setting the scores on the sheet (wide)", () => {
-  const rows = () => [...document.querySelectorAll(".ab-set")];
-  const use = () => screen.queryByRole("button", { name: /^Use the suggestion for/ });
+describe("setting the scores on a wide screen", () => {
+  const onSheet = () => document.querySelector(".cb-sheet") as HTMLElement;
+  const rows = () => [...onSheet().querySelectorAll(".ab-set")];
+  const use = () => screen.queryByRole("button", { name: "Not sure? Fill these in for me" });
   const scores = () => ["STR", "DEX", "CON", "INT", "WIS", "CHA"].map(score);
   const openStep = async (path: string) => {
     renderAt(path);
     await openAbilities();
   };
+  const hidden = async (path: string) => {
+    renderAt(path);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+  };
+  const plus = (ability: string) => within(onSheet()).getByRole("button", { name: new RegExp(`^\\+1 ${ability} from Drifter`) });
   afterEach(() => vi.restoreAllMocks());
 
-  it("keeps the rows whenever the coach shows, fills them only on the step, and drops them when it is hidden", async () => {
-    renderAt("/builder");
-    await screen.findByLabelText("Character name");
-    expect(rows()).toHaveLength(6);
-    expect(document.querySelector(".ab-ctl")).toBeNull();
-    fireEvent.click(stepBtn("Ability scores"));
-    expect(rows().every((r) => r.querySelector(".ab-ctl") !== null)).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+  it("has the controls in the coach's rows and none on the sheet while the coach shows", async () => {
+    await openStep("/builder?race=zz_drifter");
     expect(rows()).toHaveLength(0);
-    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    expect(onSheet().querySelector(".ab-bonus, .sheet-tools")).toBeNull();
+    const panel = within(screen.getByRole("region", { name: "Ability scores" }));
+    expect(panel.getByRole("group", { name: "Scores" }).querySelectorAll(".ab-row")).toHaveLength(6);
+    fireEvent.click(panel.getByRole("button", { name: "Increase Strength" }));
+    expect(score("STR")).toBe("9");
+    fireEvent.click(document.querySelector(".nextbar-main") as HTMLElement);
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("scores");
   });
 
-  it("shows the base score between the buttons, not the total", async () => {
-    await openStep("/builder?race=zz_skyfolk");
-    expect(score("WIS")).toBe("10");
-    expect(screen.getByRole("group", { name: "Wisdom" }).querySelector(".ab-base")!.textContent).toBe("base 8");
+  it("has the controls and the race's +1 toggles on the sheet when the coach is hidden, with no step open", async () => {
+    await hidden("/builder?race=zz_drifter&abp=15,14,13,12,10,8");
+    expect(rows()).toHaveLength(6);
+    expect(rows().every((r) => r.querySelector(".ab-ctl") !== null)).toBe(true);
+    // Charisma is excluded by the choice.
+    expect(within(onSheet()).queryByRole("button", { name: /^\+1 Charisma/ })).toBeNull();
+    fireEvent.click(plus("Strength"));
+    fireEvent.click(plus("Wisdom"));
+    expect(plus("Strength").getAttribute("aria-pressed")).toBe("true");
+    expect(score("STR")).toBe("16");
+    expect((plus("Dexterity") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(plus("Strength"));
+    expect(score("STR")).toBe("15");
+    fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
+    expect(score("WIS")).toBe("11");
   });
 
-  it("previews the suggestion and writes it when pressed, and marks the abilities it leans on", async () => {
+  it("stars the class's abilities on the +1 toggles", async () => {
+    await hidden("/builder?class=zz_brawler&race=zz_drifter");
+    expect(plus("Strength").getAttribute("aria-label")).toBe("+1 Strength from Drifter, suggested for your class");
+    expect(plus("Strength").textContent).toContain("\u2605");
+    expect(plus("Wisdom").textContent).toBe("+1");
+  });
+
+  it("'Still to choose' focuses the sheet's controls without opening the coach", async () => {
+    await hidden("/builder?class=zz_brawler&race=zz_drifter&abm=array");
+    fireEvent.click(within(onSheet()).getByRole("button", { name: "Set your ability scores" }));
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("scores");
+    fireEvent.click(within(onSheet()).getByRole("button", { name: "Pick your race's ability bonus" }));
+    expect((document.activeElement as HTMLElement).dataset.choice).toBe("0");
+    expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
+  });
+
+  it("previews the suggestion and writes it when pressed, and says what the class leans on", async () => {
     await openStep("/builder?class=zz_brawler");
-    const lean = document.querySelector(".ab-suggestion p")!.textContent!;
-    expect(lean).toBe("A Brawler leans on Strength first, then Constitution.");
-    expect([...document.querySelectorAll(".ab-key")].map((k) => k.closest(".ab")!.getAttribute("aria-label"))).toEqual(["Strength", "Constitution"]);
+    expect(document.querySelector(".ab-suggestion p")!.textContent).toBe("A Brawler leans on Strength first, then Constitution.");
     fireEvent.mouseEnter(use()!);
     expect(score("STR")).toBe("15");
     expect(box("STR").textContent).toContain("was 8");
-    expect(draftUrl()).toBe("/builder?class=zz_brawler");
     fireEvent.mouseLeave(use()!);
     expect(score("STR")).toBe("8");
-    fireEvent.focus(use()!);
-    expect(score("STR")).toBe("15");
     fireEvent.click(use()!);
-    expect(score("STR")).toBe("15");
     expect(score("CON")).toBe("14");
     expect(screen.getByText("Points left:").textContent).toContain("0");
   });
@@ -5668,29 +5713,24 @@ describe("setting the scores on the sheet (wide)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Roll dice" }));
     fireEvent.click(use()!);
     expect(score("STR")).toBe("18");
-    expect(screen.getByText("All assigned.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Manual" }));
     expect(use()).toBeNull();
-    expect(screen.getByText("6 scores still to set.")).toBeTruthy();
   });
 
-  it("says a class gives a suggestion when none is picked", async () => {
-    await openStep("/builder");
-    expect(use()).toBeNull();
-    expect(screen.getByText("Pick a class and a suggestion for your scores appears here.")).toBeTruthy();
-    expect(document.querySelector(".ab-key")).toBeNull();
+  it("rolls from the tools above the columns, which the coach-hidden link leads to", async () => {
+    await hidden("/builder?abm=roll");
+    fireEvent.click(within(onSheet()).getByRole("button", { name: "Set your ability scores" }));
+    const roll = within(onSheet()).getByRole("button", { name: "Roll dice" });
+    expect(document.activeElement).toBe(roll);
+    fireEvent.click(roll);
+    expect(within(onSheet()).getByRole("button", { name: "Roll again" })).toBeTruthy();
+    expect(within(onSheet()).getByRole("list", { name: "Your rolls" }).textContent).toContain("=");
   });
 
-  it("leads to the dice in the coach when nothing is rolled", async () => {
-    await openStep("/builder?abm=roll");
-    fireEvent.click(document.querySelector(".nextbar-main") as HTMLElement);
-    expect((document.activeElement as HTMLElement).dataset.todo).toBe("rolls");
-  });
-
-  it("closes the step on Escape from a sheet control, as from the panel", async () => {
+  it("closes the open step on Escape from a control in the coach", async () => {
     await openStep("/builder?abm=array");
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Strength base score" }), { key: "Escape" });
-    expect(screen.queryByRole("combobox", { name: "Strength base score" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Ability scores" })).toBeNull();
     expect(document.activeElement).toBe(stepBtn("Ability scores"));
   });
 });

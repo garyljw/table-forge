@@ -17,7 +17,10 @@
 - **Press any number** and it opens in place: the parts of the sum, then when to roll it. Vitals widen sideways; rows unfold downwards.
 - **Source highlighting:** pointing at a part of the sentence keeps what came from it bright and fades the rest. It replaces the coloured tags and the "Why?" / "Where from?" links.
 - **Preview and change:** pointing at an option previews it on the sheet in the accent colour with "was X"; a choice lights up what it changed, and the coach says what that means.
-- **Scores and skills are set on the sheet itself,** where the numbers live.
+- **Coach on is a novice, coach off is an experienced player (owner, 2026-12-23).** Being offered two ways to enter the same thing confuses beginners, so each choice is made in one place only:
+  - **Coach on:** every choice is made in the coach. The sheet shows the result, and pressing a number explains it.
+  - **Coach off:** every choice is made on the sheet itself, all live at once, in any order, with no coaching.
+  - **Phone:** everything is on the Choose view. It is too small for two ways of working.
 - **At the end,** "Show me how a turn works" walks through a turn using the character's own numbers.
 - Type: Grenze for the name, headings and large numbers; Hanken Grotesk for the rest. Both self-hosted (OFL). Lining, tabular numerals. One accent colour. Works in light and dark.
 - Everything the builder can do today stays: subclasses, Fighting Style, tools, languages, all four score methods, gold shop, packs, trinket, hands and armour, warnings and notes.
@@ -56,13 +59,20 @@
     - **After "Choose X" a phone moves on (owner, 2026-12-23):** to what the step still needs, else to the next unfinished step, with "X chosen" in the foot (`afterPick` in `builderSteps.ts`). Things that commit on one tap (tools, skills, scores, equipment) never move the player on. A laptop stays put.
     - Known: on a phone, some Equipment picks shift the content below by up to about 24px when text above rewraps (that code was not changed here); to fix with piece 4.
     - Not yet tried: Safari on a Mac, a real phone.
-  - [ ] **3b. Skills and Expertise.** Built 2026-12-23 on the same branch (not pushed); waiting for the owner to try it. Then `/code-review` over 3a and 3b together.
+  - [x] **3b. Skills and Expertise.** Built 2026-12-23 on the same branch (not pushed). The owner tried it, liked it, and then asked for 3c.
     - Laptop: one choice at a time (`activeChoice`, `activeAfterPick` in `builderPicks.ts`). The coach lists the choices; the skills the active one offers are outlined on the sheet, and its picks are filled. It moves on when a choice is complete. Which one is active is never stored.
     - Pointing at a skill says what it is for in the coach, which also lists up to five the character would be best at. Languages and thieves' tools stay in the coach.
     - Phone: all of it stays on the Choose view, as before.
     - Known: at 1180px wide, finishing a Rogue's Expertise shortens the "Still to choose" line and moves what is below it up 31px.
     - Not yet tried: Safari.
-- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
+  - [ ] **3c. Two ways of working, scores and skills.** Built 2026-12-23 on the same branch (not pushed); waiting for the owner to try it, then `/code-review` over all of piece 3. It replaces the laptop part of 3a and 3b.
+    - Coach on: scores and skills are in the coach (the phone's lists), with a star on the skills the character would be best at. The method, what is left, the suggestion and all six scores fit without scrolling at 1440 x 860.
+    - Coach off: the controls are on the sheet (`Abilities.tsx`), each ability with its race "+1" when the race lets the player choose. A strip above the columns (`SheetTools.tsx`) holds the score method, the rolls, what is left and the skill choices. "Still to choose" goes to these without opening the coach.
+    - Pressing a skill picked for another choice switches to that choice.
+    - Known: at 800px wide with the coach off, unpicking a skill once all are chosen brings back the "Still to choose" line and moves what is below it down 31px. At 1180 x 800 with the coach on, Charisma is just under the foot.
+    - Not yet tried: Safari, a real phone, a screen reader.
+  - [ ] **3d. The rest of the experienced mode:** class, race, background, their follow-ups and languages chosen on the sheet with the coach off. Until then, pressing one of those opens the coach.
+- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 
 ## Not in the redesign yet

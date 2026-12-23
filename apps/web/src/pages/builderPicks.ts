@@ -237,6 +237,12 @@ export function activeAfterPick(choices: readonly BuilderChoice[], checked: Chec
   return [...list.slice(at + 1), ...list.slice(0, at)].find((x) => checked[x.id]?.complete !== true)?.id ?? c.id;
 }
 
+/** The most skills (and tool) Expertise could ever offer this character: what is given, plus every skill still to be picked. */
+export function expertiseRoom(i: PickInput, c: BuilderChoice): number {
+  const picked = i.choices.filter((o) => o.kind === "skill").reduce((n, o) => n + o.count, 0);
+  return fixedSkillOwners(i).size + picked + (c.options.includes(THIEVES) ? 1 : 0);
+}
+
 /** The skills with the highest totals that `c` offers and the character does not already have, in `pickOptions` order. None without ability scores. */
 export function bestPicks(i: PickInput, c: BuilderChoice, most = 5): PickOption[] {
   return pickOptions(i, c)

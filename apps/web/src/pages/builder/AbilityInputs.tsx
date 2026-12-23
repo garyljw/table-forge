@@ -93,7 +93,7 @@ export function AbilityMethodPanel({
           </button>
         ))}
       </div>
-      <div className="ab-text">
+      <div className={`ab-text${rolling ? (state.rolls ? " has-rolls" : " no-rolls") : ""}`}>
         <p id={hintId} className="b-hint">
           {method.hint}
         </p>
@@ -115,7 +115,7 @@ export function AbilityMethodPanel({
 }
 
 /** What is left to spend or give out. One live region for every method, so that a change is read once. */
-function MethodStatus({ state }: { state: AbilityState }) {
+export function MethodStatus({ state }: { state: AbilityState }) {
   return (
     <p className="ab-status" aria-live="polite">
       {statusOf(state)}
@@ -144,7 +144,7 @@ function statusOf(state: AbilityState) {
 }
 
 /** Rolling the dice, and the "roll again" question that guards rolls already made. */
-function useRoller(onChange: OnChange, active: boolean) {
+export function useRoller(onChange: OnChange, active: boolean) {
   const asked = useAskAgain();
   const { drop } = asked;
   // The panel stays mounted across method switches, so drop an open question when the roll method is left.
@@ -159,7 +159,7 @@ function useRoller(onChange: OnChange, active: boolean) {
 }
 
 /** The six rolls, as empty boxes until the dice are rolled. */
-function RollBoxes({ state }: { state: AbilityState }) {
+export function RollBoxes({ state }: { state: AbilityState }) {
   const rolls = state.rolls;
   return (
     <ol className="ab-rolls" aria-label="Your rolls">
@@ -201,7 +201,7 @@ function Dice({ roll }: { roll: AbilityRoll }) {
   );
 }
 
-/** The control for one ability (in its column on the sheet, or its row in a phone's coach), for the chosen method. */
+/** The control for one ability (in its column on the sheet, or its row in the coach), for the chosen method. */
 export function AbilityControl({
   state,
   index,

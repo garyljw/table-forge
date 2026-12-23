@@ -25,11 +25,7 @@ export function raceQuestion(rankedFor: string | null): Question {
   };
 }
 
-/** A phone has the controls under the question, so it needs no pointing to them; a wider screen has them on the sheet. */
-export function abilityQuestion(phone: boolean): Question {
-  const how = phone ? "" : "Set your scores with the controls under each ability on the sheet. ";
-  return { title: "What are you naturally good at?", lines: [`${how}Your race's bonus is added for you.`] };
-}
+export const ABILITY_QUESTION: Question = { title: "What are you naturally good at?", lines: ["Your race's bonus is added for you."] };
 
 /** `matchHint` says why the backgrounds are not ranked, when they are not. */
 export function backgroundQuestion(matchHint: string | null): Question {
@@ -45,9 +41,8 @@ const SKILLS_LINES = {
   choose: "Skills and languages you already have are marked as taken.",
 };
 
-export function skillsQuestion(state: keyof typeof SKILLS_LINES, onSheet = false): Question {
-  const line = onSheet && state === "choose" ? "Press the outlined skills on the sheet to pick them. What you already have is filled in." : SKILLS_LINES[state];
-  return { title: "What have you learned to do?", lines: [line] };
+export function skillsQuestion(state: keyof typeof SKILLS_LINES): Question {
+  return { title: "What have you learned to do?", lines: [SKILLS_LINES[state]] };
 }
 
 /** `waiting`: no class or background yet. `gold`: buying instead. `empty`: nothing recorded. `fixed`: lists with nothing to choose between. */

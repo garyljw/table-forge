@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ABILITY_ORDER, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { SheetModel } from "../builderSheet.js";
 import { NONE, abilityKey } from "../builderSheet.js";
@@ -25,12 +26,12 @@ export interface SheetBodyProps {
   picks: ChoicePicks;
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
-  /** A "Still to choose" button opens this step. */
-  onOpenStep?: (id: StepId) => void;
-  /** Whether the ability columns keep a row for their score controls, and the controls while that step is in hand. */
-  scoreRoom?: boolean;
+  /** A "Still to choose" button leads to this step; `what` says which choice in it. */
+  onOpenStep?: (id: StepId, what?: string) => void;
+  /** Above the ability columns, and in them, while a wide screen's coach is hidden: the choices are made on the sheet. */
+  tools?: ReactNode;
   scoreControls?: ScoreControls | null;
-  /** The skill rows that can be picked from, while a wide screen has the skills step in hand. */
+  /** The skill rows that can be picked from, while the sheet is picking. */
   skillRows?: SkillRowPicks | null;
   /** Changes with the step (and a reset): the blocks may get shorter again. */
   hold: string;
@@ -62,7 +63,7 @@ function DotLegend({ display }: { display: SheetModel }) {
 }
 
 /** What is still to do for the ability area, and the plain facts about race bonuses that are not in the numbers. */
-function AbilityNotes({ display: shown, race, increases, subracePending, picks, onOpenStep, scoreRoom }: Pick<SheetBodyProps, "display" | "race" | "increases" | "subracePending" | "picks" | "onOpenStep" | "scoreRoom">) {
+function AbilityNotes({ display: shown, race, increases, subracePending, picks, onOpenStep }: Pick<SheetBodyProps, "display" | "race" | "increases" | "subracePending" | "picks" | "onOpenStep">) {
   const display = useSettled(shown);
   const unset = ABILITY_ORDER.filter((a) => (display[abilityKey(a)]?.text ?? NONE) === NONE);
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
@@ -71,8 +72,8 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
   return (
     <div className="ab-notes">
       <DotLegend display={display} />
-      {toPick.length > 0 && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("abilities")}>
+      {(increases?.choices.length ?? 0) > 0 && (
+        <button type="button" className="todo" style={toPick.length > 0 ? undefined : { visibility: "hidden" }} onClick={() => onOpenStep?.("abilities", "bonus")}>
           Pick your race&apos;s ability bonus
         </button>
       )}
@@ -85,14 +86,12 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
       )}
       {race && !increases && <p className="b-quiet">Race bonuses are not recorded yet for this race.</p>}
       {/*
-        The same words however many are left (the columns show which). Last in the line, and its room kept where scores can be set just
-        above, so that the line wraps the same with or without it and setting them moves nothing below.
+        The same words however many are left (the columns show which). Last in the line, and its room always kept, so that the line wraps the
+        same with or without it and setting or clearing scores moves nothing below.
       */}
-      {(unset.length > 0 || scoreRoom) && (
-        <button type="button" className="todo" style={unset.length > 0 ? undefined : { visibility: "hidden" }} onClick={() => onOpenStep?.("abilities")}>
-          Set your ability scores
-        </button>
-      )}
+      <button type="button" className="todo" style={unset.length > 0 ? undefined : { visibility: "hidden" }} onClick={() => onOpenStep?.("abilities", "scores")}>
+        Set your ability scores
+      </button>
     </div>
   );
 }
@@ -103,8 +102,12 @@ export function SheetBody(props: SheetBodyProps) {
   return (
     <>
       <VitalsRow display={display} />
-      <AbilityColumns display={display} room={props.scoreRoom} controls={props.scoreControls} picks={props.skillRows} />
-      <AbilityNotes {...props} />
+      {props.tools}
+      <AbilityColumns display={display} controls={props.scoreControls} picks={props.skillRows} />
+      {/* Kept as tall as it has been, so that choosing what it lists does not pull up what follows. */}
+      <Tallest hold={hold}>
+        <AbilityNotes {...props} />
+      </Tallest>
       <Tallest className="low" hold={hold}>
         <div className="low-col">
           <Attacks display={display} onChooseGear={onOpenStep} />
