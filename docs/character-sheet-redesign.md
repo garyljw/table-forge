@@ -80,7 +80,7 @@
     - Between 700 and 1180px wide, Equipment comes first and full width in the lower sheet.
     - Known: Equipment is very long and narrow in its box (for piece 4). A subrace list sorts "Just <race>" in among the names. The Dwarf's tool link says only "choose 1 of these". With a picker open at 1180 x 800, the abilities are below the window.
     - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
-- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above. **Plan agreed 2026-12-23** (the owner said to start). The rules, draft keys and core logic do not change.
+- [x] **4. Gear.** Built, approved by the owner and reviewed 2026-12-23 (two `/code-review` rounds: two real bugs fixed, then none). Not pushed. Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above. **Plan agreed 2026-12-23** (the owner said to start). The rules, draft keys and core logic do not change.
   - [x] **4a. Choosing equipment.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed). `/code-review` comes once 4a to 4c are all built.
     - A row's figures are read from the sheet as it would be after the pick (`builder/figures.ts`), so the two always agree. Armour that would not be put on by itself says "if you wear it". Before the scores are set, a row shows the item's own stats.
     - The questions are in `equipmentQuestions` (`questions.ts`): weapon, armour and pack have their own words; a mixed choice is named from its options.
@@ -95,7 +95,9 @@
     - Known: pointing at the shield while a two-handed weapon is filled in reorders the Attacks list (about 30px, inside the box). A gap above the wearing line is the free trinket's kept room (for 4c).
     - Coach on: one summary line ("Chosen for you: chain mail, longsword and shield") with Change, which unfolds the choices.
     - Coach off: changed where the result shows. Armour under the Armour Class number; main hand and off hand (a weapon or the shield) in Attacks.
-  - [ ] **4c. Gold shop and trinket.** Built 2026-12-23 on branch `builder-gear` (not pushed); waiting for the owner to try it, then `/code-review` of the whole branch.
+  - [x] **4c. Gold shop and trinket.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed).
+    - Known, from the reviews (minor, left): with the coach off the armour picker does not say why a shield was left off; a long shop list may be slow on a phone; + and − in the basket can nudge the page if a line wraps; clearing the shop search brings the groups back without a slide; closing a picker halfway through a slide can ignore presses for about 0.2 seconds.
+    - Not yet tried: Safari, a real phone.
     - Figures for shop rows come from the same place as the rest (`figures.buy`). A purchase costs about 10 ms of sheet maths, with every group open too.
     - Searching looks in every group and overrides the folds; clearing it brings them back.
     - `TableRoll` is one component for the trinket and a background's rolls.
