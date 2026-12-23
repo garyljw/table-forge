@@ -36,16 +36,17 @@
     - The questions' wording is in `builder/questions.ts`. Each step and follow-up keeps its game term as the accessible name.
     - A row's details unfold in the picked row, or with "More" without picking. No pop-ups and no numeric scores on rows.
     - Also fixed (it was live): with the page scrolled down, a preview slid the coach under the pointer, so a click could pick the row above. The coach is now only as tall as the part of its column on screen (`useFillHeight` in `Coach.tsx`).
-  - [ ] **2b. "What that changed"** after each choice, and the foot bar around it. Built 2026-12-23 on branch `builder-coach`, waiting for the owner to try it.
+  - [x] **2b. "What that changed"** after each choice, and the foot bar around it. Built 2026-12-23; the owner tried it and asked for the no-movement rule below.
     - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` has four rows (two on a phone), the last being "and N more, marked on the sheet" when they do not all fit. Only things the sheet really marks are counted, and only gains or new values are said.
     - The lines are a snapshot of one choice. They go when the step changes, on Start again and on Clear. Rules data arriving never changes them.
     - **Nothing on screen moves to make room (owner, 2026-12-23).** Space is reserved up front: the foot is one height on every step; questions like "Clear all choices?" lie over the page; the four score methods share one layout; "Still to choose" ignores previews and changes only after a pick. New work on the builder follows this too.
     - Still moves, by design: "More", a list folding to the pick, and a number opened on the sheet. About and the page end can move down when the lower sheet columns or About grow past their room; they stay down until the step changes.
   - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
-    - **Finish (owner, 2026-12-23), built, waiting for the owner to try it.** Once every step is done, the last step's main button is "Finish" and earlier steps offer it quietly. It closes the coach (on a phone, it goes to the sheet); "Show coach" brings the same step back. It follows the list of steps, so when the spells step is added it goes before Finish and Finish waits for it.
+    - **Finish (owner, 2026-12-23), built.** Once every step is done, the last step's main button is "Finish" and earlier steps offer it quietly. It closes the coach (on a phone, it goes to the sheet); "Show coach" brings the same step back. It follows the list of steps, so when the spells step is added it goes before Finish and Finish waits for it.
     - The free trinket is announced at the top of Equipment and offered at the foot once the required items are done. It is never something left to do.
     - Every "Roll again" asks over its own button (`Confirm.tsx`).
-    - Still to do: Safari and a real phone.
+    - Still to do: the owner tries it in Safari and on a real phone.
+    - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
