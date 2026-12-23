@@ -84,7 +84,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb-sheet .slot:hover, .cb-sheet .slot.on { background: var(--wash); }
 .cb-sheet .slot:not(.empty) { box-shadow: inset 0 -2px var(--soft); }
 .cb-sheet .slot.empty { color: var(--soft); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
-.cb-sheet .slot.next { color: var(--hot); box-shadow: inset 0 0 0 1.5px var(--hot); }
+/* Where you are: the open step's slot, or else the next one. A previewed open slot keeps the dashed preview outline alone. */
+.cb-sheet .slot.next, .cb-sheet .slot.on { color: var(--hot); box-shadow: inset 0 0 0 1.5px var(--hot); }
+.cb-sheet .slot.on.is-preview { box-shadow: none; }
 
 /* Numbers and marks shared by every value */
 .cb .big { font-family: var(--head); font-weight: 600; white-space: nowrap; }

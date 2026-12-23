@@ -1420,22 +1420,47 @@ describe("the coach's step row on a wide screen", () => {
     expect(steps().queryByText("Next")).toBeNull();
   });
 
-  it("marks the open class slot, not the race, on a blank character, and Class once another step is open", async () => {
+  // The sentence's outline: `on` for the open step's slot, `next` when no step is on screen.
+  const outlined = () => [...document.querySelectorAll(".sentence .slot.on, .sentence .slot.next")].map((s) => s.getAttribute("data-slot"));
+  const sentenceSlot = (id: string) => document.querySelector(`[data-slot="${id}"]`)!;
+
+  it("outlines the slot of the open step, and follows clicks in the sentence", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
-    const slot = (id: string) => document.querySelector(`[data-slot="${id}"]`)!;
-    expect(isOpen("Class")).toBe(true);
-    expect(slot("class").classList.contains("next")).toBe(true);
-    expect(slot("class").classList.contains("on")).toBe(true);
-    expect(slot("class").textContent).not.toContain("next step");
-    expect(slot("race").classList.contains("next")).toBe(false);
-    expect(slot("background").classList.contains("next")).toBe(false);
-    fireEvent.click(stepBtn("Race"));
+    expect(outlined()).toEqual(["class"]);
+    expect(sentenceSlot("class").textContent).not.toContain("next step");
+    fireEvent.click(sentenceSlot("race"));
+    expect(outlined()).toEqual(["race"]);
+    expect(sentenceSlot("class").textContent).not.toContain("next step");
     expect(hasNext("Class")).toBe(true);
-    expect(hasNext("Race")).toBe(false);
-    expect(slot("class").classList.contains("next")).toBe(true);
-    expect(slot("class").textContent).toContain("next step");
-    expect(slot("race").classList.contains("next")).toBe(false);
+    fireEvent.click(sentenceSlot("background"));
+    expect(outlined()).toEqual(["background"]);
+    expect(sentenceSlot("background").getAttribute("aria-current")).toBe("step");
+  });
+
+  it("outlines a filled slot whose step is open", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await openPick("Class");
+    expect(outlined()).toEqual(["class"]);
+    expect(sentenceSlot("class").classList.contains("empty")).toBe(false);
+  });
+
+  it("outlines no slot while a step without one is open", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    expect(outlined()).toEqual([]);
+    expect(document.querySelector(".sentence")!.textContent).not.toContain("next step");
+  });
+
+  it("outlines the next empty slot when no step is on screen", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(sentenceSlot("background"));
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+    expect(outlined()).toEqual(["class"]);
+    expect(sentenceSlot("class").classList.contains("next")).toBe(true);
+    expect(sentenceSlot("class").textContent).toContain("next step");
+    expect(sentenceSlot("background").textContent).not.toContain("next step");
   });
 
   it("ticks a step and moves the Next badge when a pick completes it", async () => {
@@ -4695,7 +4720,7 @@ describe("the redesigned sheet", () => {
     expect(stepBtn("Race").getAttribute("aria-expanded")).toBe("true");
     expect(slot("race").getAttribute("aria-current")).toBe("step");
     expect(slot("class").hasAttribute("aria-current")).toBe(false);
-    expect(slot("class").textContent).toContain("(choose class, next step)");
+    expect(slot("class").textContent).toContain("(choose class)");
     expect(document.querySelectorAll(".slot[aria-expanded]")).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Choose a race" }));
   });

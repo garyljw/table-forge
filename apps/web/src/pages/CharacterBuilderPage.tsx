@@ -407,7 +407,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
   const steps = <StepBar open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
-  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: nextUnfinished === id });
+  // The sentence outlines the slot whose step is on screen; with no step on screen, the next one.
+  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: panelOnScreen === undefined && nextUnfinished === id });
   // Equipment is the last step: the bar leads back from it to anything still unfinished.
   const onFrom = openId === null ? null : (stepAfter(openId) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;
