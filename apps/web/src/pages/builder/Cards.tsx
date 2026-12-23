@@ -100,12 +100,12 @@ export function Choice({ todo, term, question, compact = false, children }: { to
   );
 }
 
-/** The same cards in a sheet's picker: one line for each name, alphabetically, the current one marked. */
+/** The same cards in a sheet's picker: one line for each name, alphabetically ("Just <race>" ahead of them), the current one marked. */
 export function CardList({ label, cards, isSelected, onPick, onPreview }: { label: string; cards: Card[]; isSelected: (c: Card) => boolean; onPick: (c: Card) => void; onPreview?: (c: Card | null) => void }) {
   if (cards.length === 0) return <p className="b-quiet">Nothing to choose from.</p>;
   return (
     <div className="b-names" role="group" aria-label={label}>
-      {[...cards].sort((a, b) => a.name.localeCompare(b.name)).map((c) => (
+      {[...cards].sort((a, b) => Number(b.alone ?? false) - Number(a.alone ?? false) || a.name.localeCompare(b.name)).map((c) => (
         <button
           key={c.key}
           type="button"

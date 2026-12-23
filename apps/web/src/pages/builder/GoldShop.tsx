@@ -30,7 +30,7 @@ import { Confirm, RollAgain, useAskAgain } from "./Confirm.js";
 import { rollDie } from "./AbilityInputs.js";
 
 /** The choice at the top of the Equipment step: the class and background packages, or gold instead. */
-export function EquipmentMode({ gold, wealth, onChange }: { gold: boolean; wealth: Wealth | null; onChange: (gold: boolean) => void }) {
+export function EquipmentMode({ gold, wealth, compact, onChange }: { gold: boolean; wealth: Wealth | null; compact: boolean; onChange: (gold: boolean) => void }) {
   const hintId = useId();
   return (
     <div className="eq-mode">
@@ -48,7 +48,8 @@ export function EquipmentMode({ gold, wealth, onChange }: { gold: boolean; wealt
           Take gold instead{wealth ? ` (${wealthText(wealth)})` : ""}
         </button>
       </div>
-      <p id={hintId} className="b-hint">
+      {/* An experienced player is told only what cannot be done. */}
+      <p id={hintId} className={compact && wealth !== null ? "sr-only" : "b-hint"}>
         {gold
           ? "You give up both your class's and your background's equipment (and your background's pouch of gold) and buy what you want with your starting gold. Your equipment picks are kept if you switch back."
           : wealth === null

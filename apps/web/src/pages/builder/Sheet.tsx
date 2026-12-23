@@ -1,5 +1,4 @@
-import type { ComponentProps } from "react";
-import type { ReactNode } from "react";
+import { useContext, type ComponentProps, type ReactNode } from "react";
 import { ABILITY_ORDER, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { SheetModel } from "../builderSheet.js";
 import { NONE, abilityKey } from "../builderSheet.js";
@@ -10,7 +9,7 @@ import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilit
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
-import { PickerSite, useOpener } from "./Picker.js";
+import { PickerContext, PickerSite, useOpener } from "./Picker.js";
 import { Tallest, useSettled } from "./sheetView.js";
 import { Training } from "./Training.js";
 import { VitalsRow } from "./Vitals.js";
@@ -104,6 +103,8 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
 /** The sheet below the name: the vital numbers, the ability columns, attacks, equipment, training, and what is known about the character. */
 export function SheetBody(props: SheetBodyProps) {
   const { display, cls, subclass, race, subrace, background, checked, onOpenStep, hold } = props;
+  // Trying equipment can lengthen the lists under its picker: room for that is made as the picker opens, so that a preview moves nothing.
+  const tryingGear = useContext(PickerContext)?.site === "equipment";
   return (
     <>
       <VitalsRow display={display} />
@@ -114,7 +115,9 @@ export function SheetBody(props: SheetBodyProps) {
         <AbilityNotes {...props} />
       </Tallest>
       <PickerSite at="notes" />
-      <Tallest className="low" hold={hold}>
+      {/* Across the whole sheet, above the box whose buttons open it. */}
+      <PickerSite at="equipment" />
+      <Tallest className="low" hold={hold} spare={tryingGear ? 96 : 0}>
         <div className="low-col">
           <Attacks display={display} onChooseGear={onOpenStep} />
         </div>

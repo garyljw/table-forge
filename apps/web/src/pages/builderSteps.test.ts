@@ -329,6 +329,13 @@ describe("what is left in the equipment step", () => {
     expect(todoMessage(one)).toBe("1 more to choose: a martial weapon");
   });
 
+  it("says 'one of' a set of items only when it is all that is left, keeping its recorded name", () => {
+    const set = { kind: "item" as const, ref: "item_sets" as const, itemId: "zz_orbs", name: "Zorp Orbs", quantity: 1 };
+    expect(todoMessage(left([{ entries: [set] }]))).toBe("Choose one of: Zorp Orbs");
+    expect(todoMessage(left([{ entries: [{ ...set, quantity: 2 }] }]))).toBe("Choose 2 of: Zorp Orbs");
+    expect(todoMessage(left([{ entries: [weapon(1), { ...set, name: "Orbs" }] }]))).toBe("2 more to choose: a martial weapon and Orbs");
+  });
+
   it("counts a bad pick as taking its place: a fix, never also a pick", () => {
     const bad = left(two, (id) => ({ [id]: { option: 0, subs: [{ slot: 0, value: "gone", at: 0 }] } }));
     expect(bad.map((t) => [t.count, t.fix])).toEqual([[1, undefined], [undefined, true]]);

@@ -24,3 +24,23 @@ export function reveal(first: HTMLElement, last: HTMLElement): void {
   if (own) body.scrollBy?.({ top: by, behavior });
   else window.scrollBy({ top: by, behavior });
 }
+
+/**
+ * Keeps `el` where it is on the screen while things above it slide (for as long as a fold or a picker takes), by scrolling the coach's
+ * body where that is what scrolls, otherwise the page. `top` is where it was (now, when not given). `limit` is something that must not be
+ * pushed above the top of the screen: it wins over staying put.
+ */
+export function keepInPlace(el: HTMLElement, { top = el.getBoundingClientRect().top, limit }: { top?: number; limit?: () => Element | null | undefined } = {}): void {
+  const body = el.closest<HTMLElement>(".coach-body");
+  const own = body !== null && getComputedStyle(body).overflowY === "auto";
+  const until = performance.now() + 450;
+  const follow = () => {
+    if (!el.isConnected) return;
+    let by = el.getBoundingClientRect().top - top;
+    const first = limit?.();
+    if (first) by = Math.min(by, first.getBoundingClientRect().top - GAP);
+    if (Math.abs(by) >= 1) (own ? body : window).scrollBy?.({ top: by, behavior: "instant" });
+    if (performance.now() < until) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+}

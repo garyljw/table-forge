@@ -21,7 +21,8 @@ import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
 import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
-import { reveal } from "./builder/reveal.js";
+import { keepInPlace, reveal } from "./builder/reveal.js";
+import { pickFigures } from "./builder/figures.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { Coach, loadCoachHidden, saveCoachHidden } from "./builder/Coach.js";
 import { closeAllPopups } from "./builder/Popup.js";
@@ -303,8 +304,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const openerEl = (key: string) => [...(sheetRef.current?.querySelectorAll<HTMLElement>("[data-opener]") ?? [])].find((el) => el.dataset.opener === key) ?? null;
   /** Where focus goes once the picker has closed. */
   const returnTo = useRef<{ step: PickerStep; opener: string } | null>(null);
-  const closePicker = () => {
+  /** `follow`: bring the page to where an equipment picker was, when its top is off the screen (not for its own button, which stays put). */
+  const closePicker = (follow = true) => {
     if (picker) returnTo.current = picker;
+    const top = follow && picker?.step === "equipment" ? sheetRef.current?.querySelector(".picker.is-equipment")?.getBoundingClientRect().top : undefined;
+    if (top !== undefined && top < 0) window.scrollBy?.({ top: top - 8, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     setPreview(null);
     setPickedCard(null);
     setPicker(null);
@@ -327,25 +331,25 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const siteOf = (step: PickerStep, opener: string): PickerSiteName => (step === "equipment" || step === "languages" ? step : opener.startsWith("note:") ? "notes" : "who");
   /** A card picked in a picker: it closes once its step has nothing left. */
   const [pickedCard, setPickedCard] = useState<object | null>(null);
-  /** Keeps a button where it is on the screen while a picker above it folds away. */
-  const keepInPlace = (el: HTMLElement) => {
-    const top = el.getBoundingClientRect().top;
-    const until = performance.now() + 300;
-    const follow = () => {
-      const by = el.getBoundingClientRect().top - top;
-      if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: "instant" });
-      if (performance.now() < until && el.isConnected) requestAnimationFrame(follow);
-    };
-    requestAnimationFrame(follow);
-  };
   const openPicker = (step: PickerStep, target?: string) => {
     const opener = pressed.current;
-    if (picker?.opener === opener) return closePicker();
+    const button = openerEl(opener);
+    // The equipment's picker opens above its buttons, so the page follows the one pressed, open or closed.
+    if (picker?.opener === opener) {
+      if (button && step === "equipment") keepInPlace(button);
+      return closePicker(false);
+    }
     closeAllPopups();
     setPreview(null);
     setPickedCard(null);
-    const button = openerEl(opener);
-    if (button && picker && siteOf(picker.step, picker.opener) !== siteOf(step, opener)) keepInPlace(button);
+    if (button && step === "equipment") {
+      // As far as keeps the choice asked for (else the picker's top) on the screen.
+      const limit = () => {
+        const open = sheetRef.current?.querySelector(".pick-fold:not([inert]) .picker.is-equipment");
+        return target ? [...(open?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((el) => el.dataset.todo === target) : open;
+      };
+      keepInPlace(button, { limit });
+    } else if (button && picker && siteOf(picker.step, picker.opener) !== siteOf(step, opener)) keepInPlace(button);
     setPicker({ step, opener, target });
   };
   const skillInput = pickInput(sel, finalModifiers(committedModel));
@@ -700,6 +704,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       </>
     );
   };
+  // The figures beside the equipment options. Worked out only as rows are drawn, and kept until the draft or the rules data changes.
+  const draft = params.toString();
+  const figures = useMemo(() => {
+    const at = new URLSearchParams(draft);
+    return pickFigures(options, (k) => at.get(k), weaponCategories, equipmentEnv);
+  }, [options, draft, weaponCategories, equipmentEnv]);
   /** The Equipment step's choices. */
   const equipmentChoices = (compact: boolean) => (
     <>
@@ -716,7 +726,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       {compact && !(cls && background) && equipmentAsk.lines.map((l) => (
         <p key={l} className="b-hint">{l}</p>
       ))}
-      {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
+      {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} compact={compact} onChange={setGoldMode} />}
       {!compact && cls && background && equipmentAsk.lines.map((l) => (
         <p key={l} className="b-hint">{l}</p>
       ))}
@@ -725,7 +735,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           {freeTrinket}
         </GoldShop>
       ) : (
-        <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
+        <EquipmentPicks equipment={equipment} data={equipmentData} compact={compact} figures={figures} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
       )}
       {!(goldOn && wealth) && freeTrinket}
       {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
@@ -739,7 +749,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (!pickedCard || !picker || picker.step === "languages" || picker.step === "equipment") return;
     const next = outstanding(picker.step, stepInputs)[0];
     if (!next) {
-      const later = window.setTimeout(closePicker, PICK_SEEN);
+      const later = window.setTimeout(() => closePicker(), PICK_SEEN);
       return () => window.clearTimeout(later);
     }
     const el = [...(pickerBody.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((x) => x.dataset.todo === next.target);
@@ -766,7 +776,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       target={p.target}
       anchor={() => openerEl(p.opener)}
       bodyRef={setPickerBody}
-      onClose={closePicker}
+      above={p.step === "equipment"}
+      onClose={() => closePicker()}
     >
       {pickerContent(p.step)}
     </PickerSection>

@@ -45,7 +45,9 @@ describe("builder equipment helpers", () => {
 
   it("names a group with one option by what is to be picked", () => {
     expect(titlesOf([opt(anyOf("musicalInstrument"))])).toEqual(["Zorp-knight: pick a musical instrument"]);
-    expect(titlesOf([opt(anyOf("martialWeapon", 2), item("Orb focus", 1, "item_sets", "zz_focus"), item("Rope"))])).toEqual(["Zorp-knight: pick 2 martial weapons and an orb focus"]);
+    expect(titlesOf([opt(anyOf("martialWeapon", 2), item("Orb focus", 1, "item_sets", "zz_focus"), item("Rope"))])).toEqual(["Zorp-knight: pick 2 martial weapons and one of: Orb focus"]);
+    expect(titlesOf([opt(item("Zorp Orbs", 1, "item_sets", "zz_orbs"))])).toEqual(["Zorp-knight: pick one of: Zorp Orbs"]);
+    expect(titlesOf([opt(item("Zorp Orbs", 2, "item_sets", "zz_orbs"))])).toEqual(["Zorp-knight: pick 2 of: Zorp Orbs"]);
     expect(titlesOf([opt({ kind: "rollOnTable", tableId: "zz_t", name: "Oddment", quantity: 1 })])).toEqual(["Zorp-knight: roll for an oddment"]);
     expect(titlesOf([opt(item("A"))])).toEqual(["Zorp-knight: your items"]);
   });

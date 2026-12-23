@@ -59,7 +59,7 @@ function hold(sheet: HTMLElement | null, by: number) {
  * Slides from the height it had to the height its content has now (nothing, when there is no content), so that opening, closing, swapping
  * and growing after a pick are each one movement. While closing it keeps showing what it showed, out of reach.
  */
-function Unfold({ children }: { children: ReactNode }) {
+export function Unfold({ children }: { children: ReactNode }) {
   const open = children !== null;
   const kept = useRef(children);
   if (open) kept.current = children;
@@ -129,6 +129,7 @@ export function PickerSection({
   opener,
   target,
   anchor,
+  above = false,
   bodyRef,
   onClose,
   children,
@@ -145,6 +146,8 @@ export function PickerSection({
   target?: string;
   /** The button that opened it, or null once it has gone. */
   anchor: () => HTMLElement | null;
+  /** It opens above its button, so the page itself sees to where it is scrolled. */
+  above?: boolean;
   bodyRef: React.RefCallback<HTMLDivElement>;
   onClose: () => void;
   children: ReactNode;
@@ -158,10 +161,12 @@ export function PickerSection({
     const root = ref.current!;
     const asked = target ? [...root.querySelectorAll<HTMLElement>("[data-todo]")].find((el) => el.dataset.todo === target) : undefined;
     // First in the section, so that it is just below the button that asked for it.
-    if (asked) asked.style.order = "-1";
-    (asked ?? root.querySelector<HTMLElement>('.b-name[aria-pressed="true"]') ?? root).focus({ preventScroll: true });
+    if (asked && !above) asked.style.order = "-1";
+    // An equipment button is not focused unasked: it previews what pressing it would do, which is to put it back.
+    (asked ?? root.querySelector<HTMLElement>('.b-name[aria-pressed="true"]:not(.eq-chip)') ?? root).focus({ preventScroll: true });
     // Once it has its height: if it has opened out of sight, the page follows, but never so far as to lose the button that was pressed.
     const later = window.setTimeout(() => {
+      if (above) return;
       const top = root.getBoundingClientRect().top;
       if (top >= 0 && top <= window.innerHeight - IN_SIGHT) return;
       const button = latest.current.anchor()?.getBoundingClientRect().top;
@@ -174,7 +179,7 @@ export function PickerSection({
       window.clearTimeout(later);
       if (asked) asked.style.order = "";
     };
-  }, [opener, target]);
+  }, [opener, target, above]);
 
   // A button that goes with its own press (Clear) leaves focus nowhere: it comes back to the section.
   useEffect(() => {

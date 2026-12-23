@@ -1,3 +1,5 @@
+import { distinctTitles } from "../builderPicks.js";
+
 /** The plain-English question each step of the coach asks, with the line or two under it. Words only: the facts are passed in. */
 export interface Question {
   title: string;
@@ -68,4 +70,26 @@ export function styleQuestion(cls: string): Question {
 
 export function subraceQuestion(race: string): Question {
   return { title: `What kind of ${race} are you?`, lines: ["This is called your subrace. Pick one to finish this step."] };
+}
+
+const EQUIPMENT_ASK = {
+  weapon: ["Which weapon do you want?", "Which other weapon do you want?"],
+  armour: ["Which armour do you want?", "Which other armour do you want?"],
+  pack: ["Which pack do you want?", "Which other pack do you want?"],
+  roll: ["What do you get when you roll?", "And what else do you get when you roll?"],
+};
+
+/**
+ * One question for each choice of equipment. Weapons, armour, packs and rolls are asked for by what they are; anything else, and a third of a
+ * kind, by name (`named`). No two read alike: where they would, everything is named, and then they are numbered.
+ */
+export function equipmentQuestions(asked: readonly { kind: keyof typeof EQUIPMENT_ASK | "other"; named: { short: string; long: string } }[]): string[] {
+  const seen = new Map<string, number>();
+  const list = asked.map(({ kind, named }, i) => {
+    const n = seen.get(kind) ?? 0;
+    seen.set(kind, n + 1);
+    return { id: String(i), short: (kind === "other" ? undefined : EQUIPMENT_ASK[kind][n]) ?? named.short, long: named.long };
+  });
+  const titles = distinctTitles(list, (q) => q.id, (q) => q.short, (q) => q.long);
+  return list.map((q) => titles.get(q.id)!);
 }
