@@ -101,6 +101,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const startAgainRef = useRef<HTMLButtonElement>(null);
+  const coachToggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirmingReset) yesRef.current?.focus();
   }, [confirmingReset]);
@@ -344,6 +345,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     resetName();
     // Back to the start: the first step is open again.
     setOpenId("class");
+    hideCoach(false);
     setConfirmingReset(false);
   };
   const cancelReset = () => {
@@ -404,6 +406,18 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setOpenId(null);
     setPhoneView("sheet");
   };
+  /** Finished with the coach, for now: a phone goes to the sheet, a wide screen folds the coach away (the open step is left as it is, for "Show coach"). */
+  const finish = () => {
+    if (narrow) return backToSheet();
+    setPreview(null);
+    setSource(null);
+    closeAllPopups();
+    // At once, so that the button says "Show coach" by the time it takes focus: none is left in the folded coach.
+    flushSync(() => hideCoach(true));
+    coachToggleRef.current?.focus({ preventScroll: true });
+    // A jump, not a glide: the sheet is re-laying out as the coach folds, which stops a smooth scroll part way (WebKit). It suits reduced motion too.
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+  };
 
   const equipmentAsk = equipmentQuestion(
     !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
@@ -423,6 +437,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const summaries = Object.fromEntries(STEPS.map((s) => [s.id, stepSummary(s.id, stepInputs, done[s.id])])) as Record<StepId, string>;
   // The step marked as next: the first unfinished one, open or not.
   const nextUnfinished = nextStep(done, null);
+  const allDone = Object.values(done).every(Boolean);
   const showSheet = !narrow || phoneView === "sheet";
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
@@ -463,7 +478,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 {confirmingReset && <Confirm label="Confirm start again" question="Clear all choices?" yes="Yes, start again" yesRef={yesRef} onYes={startAgain} onCancel={cancelReset} passEscape />}
               </div>
               {!narrow && (
-                <button type="button" className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>
+                <button type="button" ref={coachToggleRef} className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>
                   {coachHidden ? "Show coach" : "Hide coach"}
                 </button>
               )}
@@ -511,6 +526,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     {nextUnfinished && (
                       <button type="button" className="b-btn b-next" onClick={() => openStep(nextUnfinished)}>
                         Next: {STEPS.find((x) => x.id === nextUnfinished)!.label} {"\u2192"}
+                      </button>
+                    )}
+                    {allDone && (
+                      <button type="button" className="b-btn b-next" onClick={finish}>
+                        Finish
                       </button>
                     )}
                   </div>
@@ -656,7 +676,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
               )}
             </Coach>
           )}

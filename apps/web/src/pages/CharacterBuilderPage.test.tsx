@@ -1536,7 +1536,7 @@ describe("the coach's step row on a wide screen", () => {
     fireEvent.click(stepBtn("Equipment"));
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Next: / })).toBeNull();
-    expect(screen.getByText("Everything is chosen", { selector: ".nextbar-note" })).toBeTruthy();
+    expect(within(document.querySelector(".nextbar") as HTMLElement).getByRole("button", { name: "Finish" }).classList.contains("nextbar-main")).toBe(true);
   });
 
   it("opens the first unfinished step on load", async () => {
@@ -3662,6 +3662,15 @@ describe("equipment step", () => {
       expect(stepBtn("Equipment").textContent).toContain("(done)");
     });
 
+    it("keeps its offer beside Finish once every step is done", async () => {
+      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+      await screen.findByLabelText("Character name");
+      await openEquipment();
+      await section();
+      expect(document.querySelector(".nextbar-main")!.textContent).toBe("Finish");
+      expect(footOffer()!.classList.contains("nextbar-skip")).toBe(true);
+    });
+
     it("is offered at the foot when the equipment leaves nothing to choose", async () => {
       renderAt("/builder?class=zz_plain-class&background=zz_gambler");
       await openEquipment();
@@ -5269,5 +5278,92 @@ describe("previews leave the prompts alone", () => {
     fireEvent.click(sheet().getByRole("button", { name: "Roll" }));
     const boxes = within(sheet().getByRole("list", { name: "Your rolls" })).getAllByRole("listitem");
     expect(boxes.map((b) => b.textContent)).toEqual(Array.from({ length: 6 }, (_, i) => `Roll ${i + 1} \u2014not rolled yet`));
+  });
+});
+
+describe("Finish, once everything is chosen", () => {
+  const DONE = `/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`;
+  const KEY = "table-forge.builder.coach";
+  const main = () => document.querySelector(".nextbar-main") as HTMLButtonElement;
+  const finishes = () => screen.queryAllByRole("button", { name: "Finish" });
+  const coach = () => document.querySelector(".coach") as HTMLElement;
+  const open = async (path: string, step: string) => {
+    renderAt(path);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn(step));
+  };
+
+  it("is the last step's main button, and only once every step is done", async () => {
+    await open(DONE.replace("&abp=15,14,13,12,10,8", ""), "Equipment");
+    expect(finishes()).toEqual([]);
+    cleanup();
+    localStorage.clear();
+    await open(DONE, "Equipment");
+    expect(finishes()).toEqual([main()]);
+    expect(main().textContent).toBe("Finish");
+    expect(document.querySelector(".nextbar [role=status]")!.textContent).toBe("Everything is chosen");
+  });
+
+  it("hides the coach, remembers it, focuses Show coach, and Show coach brings the step back", async () => {
+    await open(DONE, "Equipment");
+    fireEvent.click(main());
+    const show = screen.getByRole("button", { name: "Show coach" });
+    expect(document.activeElement).toBe(show);
+    expect(coach().hasAttribute("inert")).toBe(true);
+    expect(localStorage.getItem(KEY)).toBe("hidden");
+    fireEvent.click(show);
+    expect(coach().hasAttribute("inert")).toBe(false);
+    expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
+    expect(main().textContent).toBe("Finish");
+  });
+
+  it("is offered quietly on an earlier step, and goes away when something is un-chosen", async () => {
+    await open(DONE, "Class");
+    expect(main().textContent).toBe("Next: Race \u2192");
+    expect(finishes()).toHaveLength(1);
+    expect(finishes()[0]!.classList.contains("nextbar-skip")).toBe(true);
+    // A class that still wants its subclass picked.
+    fireEvent.click(radio("Zealot"));
+    expect(finishes()).toEqual([]);
+  });
+
+  it("the quiet one hides the coach too", async () => {
+    await open(DONE, "Race");
+    fireEvent.click(finishes()[0]!);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show coach" }));
+  });
+
+  it("is there when no step is open", async () => {
+    renderAt(DONE);
+    await screen.findByLabelText("Character name");
+    fireEvent.click(finishes()[0]!);
+    expect(coach().hasAttribute("inert")).toBe(true);
+  });
+
+  it("Start again afterwards shows the coach at Class", async () => {
+    await open(DONE, "Equipment");
+    fireEvent.click(main());
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    expect(screen.getByRole("button", { name: "Hide coach" })).toBeTruthy();
+    expect(coach().hasAttribute("inert")).toBe(false);
+    expect(screen.getByRole("region", { name: "Choose a class" })).toBeTruthy();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => void vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }))));
+
+    it.each(["Equipment", "Race"])("goes to the sheet from %s", async (step) => {
+      renderAt(DONE);
+      await screen.findByRole("navigation", { name: "Character steps" });
+      await screen.findByRole("button", { name: "Finish" });
+      fireEvent.click(stepBtn(step));
+      expect(screen.queryByRole("button", { name: "Done \u2014 back to the sheet" })).toBeNull();
+      fireEvent.click(finishes()[0]!);
+      expect(document.querySelector(".nextbar")).toBeNull();
+      expect(screen.getByLabelText("Character name")).toBeTruthy();
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
   });
 });

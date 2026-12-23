@@ -288,7 +288,6 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .nextbar-skip { grid-row: 3; justify-self: end; margin: 0; min-height: 0; height: 32px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
 /* The foot has the usual hover colour, so the quiet button takes the darker one. */
 .coach .nextbar .nextbar-skip:hover { background: var(--coach); }
-.nextbar-note { grid-row: 2; margin: 0; display: flex; align-items: center; justify-content: center; color: var(--csoft); }
 .coach .sheet-select { margin: 0; padding: 8px 0; background: none; border: 0; border-radius: 0; animation: cb-in 0.4s var(--ease); }
 .coach .sheet-select > h2 { font: 600 30px/1.05 var(--head); color: var(--cink); margin: 0 0 8px; text-wrap: balance; }
 .coach .b-grid, .coach .pick-options { grid-template-columns: minmax(0, 1fr); }
