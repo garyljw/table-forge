@@ -51,7 +51,7 @@
     - Every "Roll again" asks over its own button (`Confirm.tsx`).
     - Still to do: the owner tries it in Safari and on a real phone.
     - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
-- [ ] **3. Scores and skills on the sheet.**
+- [x] **3. Scores and skills on the sheet.** Built and reviewed 2026-12-23 (two `/code-review` rounds: four real bugs fixed, then none). Not pushed.
   - [x] **3a. Scores.** Built and approved by the owner 2026-12-23, on branch `builder-scores-on-sheet` (not pushed).
     - Each ability column has its control (`AbilityControl`) while the step is open. The coach keeps the method, the rolls, what is left, the race's bonus picks and Why.
     - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
@@ -72,11 +72,13 @@
     - Pressing a skill picked for another choice switches to that choice.
     - Known: at 800px wide with the coach off, unpicking a skill once all are chosen brings back the "Still to choose" line and moves what is below it down 31px. At 1180 x 800 with the coach on, Charisma is just under the foot.
     - Not yet tried: Safari, a real phone, a screen reader.
-  - [ ] **3d. The rest of the experienced mode.** Built 2026-12-23 on the same branch (not pushed), after the owner said the coach "keeps opening"; waiting for the owner to try it, then `/code-review` over all of piece 3.
+  - [x] **3d. The rest of the experienced mode.** Built 2026-12-23 on the same branch (not pushed), after the owner said the coach "keeps opening".
     - With the coach off, only "Show coach" opens it. Class, race and background (with their follow-ups) unfold as rows of names under the sentence; Equipment and Languages unfold in their own boxes, which gain a "Change" button. `builder/Picker.tsx`; the content and commits are the coach's own.
     - The class, race or background picker closes after a pick when nothing is left in it. Escape, Close or the same button also closes a picker; pressing elsewhere does not.
+    - Picker names are listed A to Z; the coach keeps its recommended order. Tools still to pick have links in the Tools part.
+    - Once every skill choice is made, pressing a skill explains it. To change one, press its choice in the strip first.
     - Between 700 and 1180px wide, Equipment comes first and full width in the lower sheet.
-    - Known: Equipment is very long and narrow in its box (for piece 4). Races are listed in the coach's recommended order, which looks random without the coach. With a picker open at 1180 x 800, the abilities are below the window.
+    - Known: Equipment is very long and narrow in its box (for piece 4). A subrace list sorts "Just <race>" in among the names. The Dwarf's tool link says only "choose 1 of these". With a picker open at 1180 x 800, the abilities are below the window.
     - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
