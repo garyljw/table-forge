@@ -55,12 +55,18 @@ function hold(sheet: HTMLElement | null, by: number) {
   else delete sheet.dataset.folding;
 }
 
+/** True inside an `Unfold`. */
+const InFold = createContext(false);
+
 /**
  * Slides from the height it had to the height its content has now (nothing, when there is no content), so that opening, closing, swapping
- * and growing after a pick are each one movement. While closing it keeps showing what it showed, out of reach.
+ * and growing after a pick are each one movement. While closing it keeps showing what it showed, out of reach. One inside another that is
+ * open from the start is simply there, so that the outer one measures all of it and makes the one movement.
  */
 export function Unfold({ children }: { children: ReactNode }) {
   const open = children !== null;
+  const nested = useContext(InFold);
+  const appear = useRef(nested && open);
   const kept = useRef(children);
   if (open) kept.current = children;
   const [mounted, setMounted] = useState(open);
@@ -77,7 +83,8 @@ export function Unfold({ children }: { children: ReactNode }) {
       return;
     }
     const to = open ? (el.firstElementChild as HTMLElement).offsetHeight : 0;
-    const still = !el.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const still = !el.animate || appear.current || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    appear.current = false;
     if (still || to === height.current) {
       height.current = to;
       if (!open && !sliding.current) setMounted(false);
@@ -85,19 +92,25 @@ export function Unfold({ children }: { children: ReactNode }) {
     }
     const from = sliding.current ? el.getBoundingClientRect().height : height.current;
     sliding.current?.cancel();
-    height.current = to;
     const sheet = el.closest<HTMLElement>(".cb-sheet");
-    const slide = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: DURATION, easing: "ease-out", fill: open ? "none" : "forwards" });
-    sliding.current = slide;
-    el.style.overflow = "clip";
-    hold(sheet, 1);
-    slide.onfinish = () => {
-      hold(sheet, -1);
-      sliding.current = null;
-      el.style.overflow = "";
-      if (!open) setMounted(false);
+    const slideTo = (from: number, to: number) => {
+      height.current = to;
+      const slide = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: DURATION, easing: "ease-out", fill: open ? "none" : "forwards" });
+      sliding.current = slide;
+      el.style.overflow = "clip";
+      hold(sheet, 1);
+      slide.onfinish = () => {
+        hold(sheet, -1);
+        sliding.current = null;
+        el.style.overflow = "";
+        if (!open) return setMounted(false);
+        // What changed height during the slide is followed now.
+        const now = (el.firstElementChild as HTMLElement).offsetHeight;
+        if (now !== to) slideTo(to, now);
+      };
+      slide.oncancel = () => hold(sheet, -1);
     };
-    slide.oncancel = () => hold(sheet, -1);
+    slideTo(from, to);
   });
 
   // Content that changes on its own (a list arriving) changes the height to slide from.
@@ -114,7 +127,9 @@ export function Unfold({ children }: { children: ReactNode }) {
   if (!mounted) return null;
   return (
     <div ref={ref} className="pick-fold" inert={!open}>
-      <div>{open ? children : kept.current}</div>
+      <div>
+        <InFold.Provider value>{open ? children : kept.current}</InFold.Provider>
+      </div>
     </div>
   );
 }

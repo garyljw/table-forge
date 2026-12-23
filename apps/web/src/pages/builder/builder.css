@@ -364,6 +364,29 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .tool-btn[aria-pressed="true"], .coach .ab-pick[aria-pressed="true"], .coach .ab-method-btn[aria-pressed="true"] { background: var(--cink); border-color: var(--cink); color: #3a0f18; font-weight: 700; }
 .coach select, .coach input[type="number"], .coach input[type="text"], .coach input[type="search"], .coach input:not([type]) { background: var(--coach2); color: var(--cink); border: 1px solid #8d5560; border-radius: 8px; }
 .coach .b-reset-confirm { background: var(--coach2); }
+.coach .tool-problems, .coach .tool-btn.is-bad, .coach .ac-warn { color: #ffd9a0; border-color: #ffd9a0; }
+/* A pressed button is pale, so a problem on it is marked in dark red instead. */
+.coach .tool-btn[aria-pressed="true"].is-bad { color: #7a1408; border-color: #a82a17; }
+/* Pressed and also unavailable: it keeps the pale fill, or its dark text would sit on the red. */
+.coach .tool-btn.pick-btn[aria-pressed="true"][aria-disabled="true"] { background: var(--cink); }
+.coach .b-btn:is(.tool-btn, .ab-pick)[aria-pressed="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
+.coach .ac-note, .coach .eq-stat { color: var(--csoft); }
+.coach [aria-pressed="true"] .eq-stat, .coach .is-selected .eq-stat { color: inherit; }
+.coach .pack-toggle { color: inherit; }
+/* The same room for every method: four equal buttons, the words (and the rolls), then a row for what is left and the roll button. */
+.coach .ab-method .ab-methods { display: grid; grid-template-columns: 1fr 1fr; }
+.coach .ab-method-btn { min-height: 44px; }
+.ab-text { height: 112px; margin-top: 8px; }
+.coach .ab-text .b-hint { margin: 0 0 6px; }
+.coach .ab-rolls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.coach .ab-roll { justify-content: center; gap: 0; height: 40px; padding: 0; line-height: 1.2; }
+.coach .ab-roll .ab-dice { font-size: 11px; white-space: nowrap; }
+.coach .ab-roll .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
+.coach .ab-actrow { display: flex; align-items: center; gap: 8px; height: 44px; }
+.coach .ab-actrow p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
+/* The points left are what point buy is about, so they are large. */
+.coach .ab-status strong { font: 600 34px/1 var(--head); vertical-align: -4px; }
+.coach .ab-actrow .b-btn { flex: none; min-height: 44px; margin: 0; }
 /* Every "Roll again" in the coach asks as "Start again" does: the sheet's own box, over the button and right-aligned with it, inside the coach. */
 .b-again { position: relative; flex: none; }
 .coach .b-again > .b-btn { min-height: 44px; }
