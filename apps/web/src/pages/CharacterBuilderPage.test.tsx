@@ -934,7 +934,7 @@ describe("ability score methods", () => {
     await waitFor(() => expect(lastUrl()).toContain("abp=15%2C15%2C14%2C8%2C8%2C8"));
   });
 
-  it("lays the six ability controls out in one row, name before control, for every method", async () => {
+  it("puts one control in each column on the sheet, under the score and above the save, for every method", async () => {
     mockDice([6, 5, 4, 3]);
     renderAt("/builder");
     await openAbilities();
@@ -942,13 +942,17 @@ describe("ability score methods", () => {
       method(m);
       if (m === "Roll") fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
       if (m === "Roll") expect(document.querySelectorAll(".ab-rolls .ab-roll")).toHaveLength(6);
-      const list = document.querySelector(".sheet-select .ab-rows")!;
-      expect(list.children).toHaveLength(6);
-      for (const item of Array.from(list.children)) {
-        const name = item.querySelector(".ab-row-name")!;
-        const ctl = item.querySelector(".ab-ctl")!;
-        expect(name.compareDocumentPosition(ctl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const columns = [...document.querySelectorAll(".abs > .ab")];
+      expect(columns).toHaveLength(6);
+      for (const column of columns) {
+        const row = column.querySelectorAll(".ab-set");
+        expect(row).toHaveLength(1);
+        const ctl = row[0]!.querySelector(".ab-ctl")!;
+        expect(column.querySelector(".ab-head-btn")!.compareDocumentPosition(ctl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(ctl.compareDocumentPosition(column.querySelector(".prof-list")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }
+      // Nothing is left in the coach, and nothing is there twice.
+      expect(document.querySelector(".coach .ab-ctl")).toBeNull();
     }
   });
 
@@ -1105,7 +1109,7 @@ describe("ability score methods", () => {
     for (const m of ["Point buy", "Standard array", "Roll", "Manual"]) {
       method(m);
       if (m === "Roll") fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
-      const rows = Array.from(document.querySelectorAll(".sheet-select .ab-rows > li"));
+      const rows = Array.from(document.querySelectorAll(".ab-set"));
       expect(rows).toHaveLength(6);
       rows.forEach((row, i) => {
         const ctls = Array.from(row.querySelectorAll("button, select, input, [role=group]"));
@@ -1553,7 +1557,7 @@ describe("the coach's step row on a wide screen", () => {
     // The ability controls show only while the step is open, inside the step's panel.
     const area = within(sheet().getByRole("region", { name: "Ability scores" }));
     expect(area.getByRole("button", { name: "Point buy" })).toBeTruthy();
-    expect(area.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Scores" })).getByRole("button", { name: "Increase Strength" })).toBeTruthy();
     expect(stepBtn("Ability scores").getAttribute("aria-controls")).toBe(sheet().getByRole("region", { name: "Ability scores" }).id);
     fireEvent.click(screen.getByRole("button", { name: "Skip to Background \u2192" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip to Skills and languages \u2192" }));
@@ -1755,15 +1759,100 @@ describe("phone layout", () => {
     expect(screen.getByText("Step 2 of 6: Race")).toBeTruthy();
   });
 
-  it("shows the ability controls on the Choose view and only the scores on the Sheet view", async () => {
-    renderAt("/builder");
+  const scoreBar = () => within(screen.getByRole("region", { name: "Ability scores progress" }));
+  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+  const open = async (path = "/builder") => {
+    renderAt(path);
+    await screen.findByRole("navigation", { name: "Character steps" });
+  };
+
+  it("opens the Ability scores step on the sheet, with the controls in the columns and a bar, and focus on them", async () => {
+    await open("/builder?class=zz_mystic");
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(pressed("Sheet")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Scores" }));
+    expect(screen.getAllByRole("button", { name: "Increase Strength" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Ability scores" })).toBeNull();
+    expect(scoreBar().getByText("Points left:").textContent).toContain("27");
+    fireEvent.click(screen.getByRole("button", { name: "Increase Strength" }));
+    expect(score("STR")).toBe("9");
+    expect(scoreBar().getByText("Points left:").textContent).toContain("26");
+    expect(document.querySelectorAll("[aria-live=polite] strong")).toHaveLength(1);
+  });
+
+  it("goes to the coach for help, and back again, and the Choose/Sheet switch works both ways", async () => {
+    await open();
+    fireEvent.click(stepBtn("Ability scores"));
+    fireEvent.click(scoreBar().getByRole("button", { name: "Help and other ways" }));
+    expect(pressed("Choose")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Ability scores" }));
+    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set them on the sheet \u2192" }));
+    expect(screen.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(screen.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
+  });
+
+  it("leads from the coach's foot bar to the controls", async () => {
+    await open("/builder?abp=15,15,14,9,8,8");
+    fireEvent.click(stepBtn("Ability scores"));
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 point left to spend" }));
+    expect(pressed("Sheet")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Scores" }));
+  });
+
+  it("sends the player to the coach to roll the dice", async () => {
+    await open("/builder?abm=roll");
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(scoreBar().getByText("Roll the dice first.")).toBeTruthy();
+    fireEvent.click(scoreBar().getByRole("button", { name: "Roll the dice" }));
+    expect(pressed("Choose")).toBe(true);
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("rolls");
+    expect(screen.getByRole("button", { name: "Roll dice" })).toBeTruthy();
+  });
+
+  it("sends the player to the coach when only the race bonus is left", async () => {
+    await open("/builder?race=zz_drifter&abp=15,14,13,12,10,8");
     await screen.findByRole("radio", { name: "Brawler" });
     fireEvent.click(stepBtn("Ability scores"));
-    expect(screen.getByRole("button", { name: "Increase Strength" })).toBeTruthy();
-    expect(screen.queryByLabelText("Character name")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    fireEvent.click(scoreBar().getByRole("button", { name: "Pick race bonus" }));
+    expect(pressed("Choose")).toBe(true);
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("bonus:0");
+  });
+
+  it("goes on from the bar, and offers Finish once everything is chosen", async () => {
+    await open();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(scoreBar().queryByRole("button", { name: "Finish" })).toBeNull();
+    fireEvent.click(scoreBar().getByRole("button", { name: "Skip to Background \u2192" }));
+    expect(pressed("Choose")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Choose a background" }));
+    cleanup();
+    localStorage.clear();
+    await open(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(scoreBar().getByRole("button", { name: "Next: Background \u2192" })).toBeTruthy();
+    fireEvent.click(scoreBar().getByRole("button", { name: "Finish" }));
+    expect(screen.queryByRole("region", { name: "Ability scores progress" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
-    expect(score("STR")).toBe("8");
+  });
+
+  it("has no score row or bar on other steps", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
+    expect(document.querySelector(".ab-set")).toBeNull();
+    expect(document.querySelector(".scorebar")).toBeNull();
+  });
+
+  it("closes the step on Escape from a sheet control", async () => {
+    await open();
+    fireEvent.click(stepBtn("Ability scores"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Increase Strength" }), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+    expect(pressed("Sheet")).toBe(true);
   });
 });
 
@@ -5379,5 +5468,95 @@ describe("Finish, once everything is chosen", () => {
       expect(screen.getByLabelText("Character name")).toBeTruthy();
       expect(localStorage.getItem(KEY)).toBeNull();
     });
+  });
+});
+
+describe("setting the scores on the sheet (wide)", () => {
+  const rows = () => [...document.querySelectorAll(".ab-set")];
+  const use = () => screen.queryByRole("button", { name: /^Use the suggestion for/ });
+  const scores = () => ["STR", "DEX", "CON", "INT", "WIS", "CHA"].map(score);
+  const openStep = async (path: string) => {
+    renderAt(path);
+    await openAbilities();
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the rows whenever the coach shows, fills them only on the step, and drops them when it is hidden", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    expect(rows()).toHaveLength(6);
+    expect(document.querySelector(".ab-ctl")).toBeNull();
+    fireEvent.click(stepBtn("Ability scores"));
+    expect(rows().every((r) => r.querySelector(".ab-ctl") !== null)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+    expect(rows()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Increase Strength" })).toBeNull();
+  });
+
+  it("shows the base score between the buttons, not the total", async () => {
+    await openStep("/builder?race=zz_skyfolk");
+    expect(score("WIS")).toBe("10");
+    expect(screen.getByRole("group", { name: "Wisdom" }).querySelector(".ab-base")!.textContent).toBe("base 8");
+  });
+
+  it("previews the suggestion and writes it when pressed, and marks the abilities it leans on", async () => {
+    await openStep("/builder?class=zz_brawler");
+    const lean = document.querySelector(".ab-suggestion p")!.textContent!;
+    expect(lean).toBe("A Brawler leans on Strength first, then Constitution.");
+    expect([...document.querySelectorAll(".ab-key")].map((k) => k.closest(".ab")!.getAttribute("aria-label"))).toEqual(["Strength", "Constitution"]);
+    fireEvent.mouseEnter(use()!);
+    expect(score("STR")).toBe("15");
+    expect(box("STR").textContent).toContain("was 8");
+    expect(draftUrl()).toBe("/builder?class=zz_brawler");
+    fireEvent.mouseLeave(use()!);
+    expect(score("STR")).toBe("8");
+    fireEvent.focus(use()!);
+    expect(score("STR")).toBe("15");
+    fireEvent.click(use()!);
+    expect(score("STR")).toBe("15");
+    expect(score("CON")).toBe("14");
+    expect(screen.getByText("Points left:").textContent).toContain("0");
+  });
+
+  it("writes the suggestion for the standard array and for rolls, and offers none for manual", async () => {
+    await openStep("/builder?class=zz_brawler&abm=array");
+    fireEvent.click(use()!);
+    expect(scores()).toContain("15");
+    expect(screen.getByText("All assigned.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Roll" }));
+    expect(use()).toBeNull();
+    let i = 0;
+    const faces = [6, 6, 6, 6];
+    vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(((arr: Uint32Array) => {
+      arr[0] = (faces[i++] ?? 1) - 1;
+      return arr;
+    }) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Roll dice" }));
+    fireEvent.click(use()!);
+    expect(score("STR")).toBe("18");
+    expect(screen.getByText("All assigned.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Manual" }));
+    expect(use()).toBeNull();
+    expect(screen.getByText("6 scores still to set.")).toBeTruthy();
+  });
+
+  it("says a class gives a suggestion when none is picked", async () => {
+    await openStep("/builder");
+    expect(use()).toBeNull();
+    expect(screen.getByText("Pick a class and a suggestion for your scores appears here.")).toBeTruthy();
+    expect(document.querySelector(".ab-key")).toBeNull();
+  });
+
+  it("leads to the dice in the coach when nothing is rolled", async () => {
+    await openStep("/builder?abm=roll");
+    fireEvent.click(document.querySelector(".nextbar-main") as HTMLElement);
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("rolls");
+  });
+
+  it("closes the step on Escape from a sheet control, as from the panel", async () => {
+    await openStep("/builder?abm=array");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Strength base score" }), { key: "Escape" });
+    expect(screen.queryByRole("combobox", { name: "Strength base score" })).toBeNull();
+    expect(document.activeElement).toBe(stepBtn("Ability scores"));
   });
 });

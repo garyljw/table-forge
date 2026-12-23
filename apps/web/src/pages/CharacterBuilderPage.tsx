@@ -15,11 +15,11 @@ import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
-import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
+import { ABILITY_PARAMS, baseScores, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { Ask, CardGroup, Choice } from "./builder/Cards.js";
 import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
-import { NextBar } from "./builder/NextBar.js";
+import { NextBar, ScoresBar } from "./builder/NextBar.js";
 import { reveal } from "./builder/reveal.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { Coach, loadCoachHidden, saveCoachHidden } from "./builder/Coach.js";
@@ -81,6 +81,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const skillsBtnRef = useRef<HTMLButtonElement>(null);
   const equipmentBtnRef = useRef<HTMLButtonElement>(null);
   const focusPanel = useRef(false);
+  // A choice to bring into view and focus once it is on screen (the other view of a phone).
+  const pendingTodo = useRef<string | null>(null);
   // Bumped to ask for focus when the step itself does not change (it may still be hidden or not yet on screen).
   const [focusRequest, setFocusRequest] = useState(0);
   const coachBodyRef = useRef<HTMLDivElement>(null);
@@ -193,6 +195,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (focusPanel.current && openId !== null) {
       focusPanel.current = false;
       panelRef.current?.focus();
+    }
+    const target = pendingTodo.current;
+    if (target !== null) {
+      pendingTodo.current = null;
+      focusTodo(target);
     }
     // Also after the coach is shown, or a phone moves from the sheet to the choices.
   }, [openId, coachHidden, phoneView, focusRequest]);
@@ -355,52 +362,90 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
 
   const btnFor = (id: StepId) => (id === "class" ? classBtnRef : id === "race" ? raceBtnRef : id === "background" ? backgroundBtnRef : id === "skills" ? skillsBtnRef : id === "equipment" ? equipmentBtnRef : abilitiesBtnRef);
-  /** Opens a step (or closes it when it is already open). On a phone, opening shows the choices. */
+  /** Brings a choice into view and focuses it once it has been drawn. */
+  const showLater = (target: string) => {
+    pendingTodo.current = target;
+    setFocusRequest((n) => n + 1);
+  };
+  /** A phone sets the scores on the sheet. */
+  const showScoresOnSheet = () => {
+    setPhoneView("sheet");
+    showLater("scores");
+  };
+  /** A phone's choices, from their top: with focus in the step's panel, or on one choice in it. */
+  const showChoices = (target?: string) => {
+    setPhoneView("choose");
+    window.scrollTo?.({ top: 0, behavior: "instant" });
+    if (target) return showLater(target);
+    focusPanel.current = true;
+    setFocusRequest((n) => n + 1);
+  };
+  /** Opens a step (or closes it when it is already open). On a phone, opening shows the choices, or for the scores the sheet. */
   const toggle = (id: StepId) => {
-    // On a phone's sheet view the step is not on screen, so pressing it shows it rather than closing it.
-    const closing = openId === id && !(narrow && phoneView === "sheet");
+    // On a phone's sheet view the step is not on screen, so pressing it shows it rather than closing it. The scores are on screen there.
+    const closing = openId === id && !(narrow && phoneView === "sheet" && id !== "abilities");
     setOpenId(closing ? null : id);
-    if (narrow && !closing) setPhoneView("choose");
+    if (!narrow || closing) return;
+    if (id === "abilities") showScoresOnSheet();
+    else setPhoneView("choose");
   };
   /** After a pick the step stays open (the bar at its foot leads on). On a phone, a finished step shows the sheet. */
   const after = (id: PickerId, stillOpen: boolean) => {
     setOpenId(id);
     if (!stillOpen && narrow) setPhoneView("sheet");
   };
-  /** Opens another step from the foot of the coach, moving focus into it. */
+  /** Opens another step from the foot of the coach (or of a phone's sheet), moving focus into it. */
   const goTo = (n: StepId) => {
-    focusPanel.current = true;
     setOpenId(n);
+    if (!narrow) focusPanel.current = true;
+    else if (n === "abilities") showScoresOnSheet();
+    else showChoices();
   };
   /** Opens a step from the sheet (the sentence, or a "Still to choose" button), shows the coach and moves focus into the panel. */
-  const openStep = (id: StepId) => {
+  const openStep = (id: StepId, choose = false) => {
     // Shown for now only: what is remembered is the Hide/Show button's business.
     setCoachHidden(false);
     setSource(null);
+    setOpenId(id);
+    if (narrow && id === "abilities" && !choose) return showScoresOnSheet();
     if (narrow) setPhoneView("choose");
     focusPanel.current = true;
-    setOpenId(id);
     setFocusRequest((n) => n + 1);
   };
   const panelRef = useRef<HTMLElement>(null);
   const closeOnEscape = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || openId === null) return;
-    // Only from inside the open panel, the bar under it or its own button (not, say, the name box).
+    // Only from inside the open panel, the bar under it or its own button (not, say, the name box). The scores' controls and their bar count as inside.
     const t = e.target as Element;
     const btn = btnFor(openId);
-    if (!panelRef.current?.contains(t) && !btn.current?.contains(t) && !t.closest(".nextbar")) return;
+    const inScores = openId === "abilities" && t.closest(".ab-set, [data-todo=scores], .scorebar") !== null;
+    if (!panelRef.current?.contains(t) && !btn.current?.contains(t) && !t.closest(".nextbar") && !inScores) return;
     e.stopPropagation();
     setOpenId(null);
     if (narrow) setPhoneView("sheet");
     else btn.current?.focus();
   };
-  /** Brings a choice of the open step into view and moves focus to it. */
-  const showTodo = (target: string) => {
+  /** Focuses a choice and brings it into view: on the sheet for the scores, otherwise in the open step's panel. */
+  const focusTodo = (target: string) => {
+    if (target === "scores") {
+      const el = sheetRef.current?.querySelector<HTMLElement>("[data-todo=scores]");
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      // Not `reveal`: that scrolls the coach or keeps clear of its foot bar, and these are on the page.
+      el.scrollIntoView?.({ block: narrow ? "start" : "nearest", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
     const all = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])];
     const el = all.find((x) => x.dataset.todo === target) ?? panelRef.current;
     if (!el) return;
     el.focus({ preventScroll: true });
     reveal(el, el);
+  };
+  /** The foot bar leads to what is left. Scores are on the sheet, except for the dice, which are rolled in the coach. */
+  const showTodo = (target: string) => {
+    if (target !== "scores") return focusTodo(target);
+    if (abilities.method === "roll" && !abilities.rolls) return narrow && phoneView === "sheet" ? showChoices("rolls") : focusTodo("rolls");
+    return narrow ? showScoresOnSheet() : focusTodo("scores");
   };
   const backToSheet = () => {
     setOpenId(null);
@@ -440,6 +485,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const allDone = Object.values(done).every(Boolean);
   const showSheet = !narrow || phoneView === "sheet";
   const showChoose = !narrow || phoneView === "choose";
+  // The scores are set on the sheet: a wide screen keeps the row for the controls while the coach shows, a phone only for the step itself.
+  const settingScores = openId === "abilities" && showSheet && (narrow || !coachHidden);
+  const scoreControls = settingScores ? { state: abilities, onChange: commit, onPreview: narrow ? undefined : setPreview, leans: leanAbilities(ranking) } : null;
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
   const steps = <StepBar open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
@@ -511,6 +559,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   display={display}
                   hold={hold}
                   onOpenStep={openStep}
+                  scoreRoom={narrow ? settingScores : !coachHidden}
+                  scoreControls={scoreControls}
                 />
               </>
             )}
@@ -667,10 +717,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     scores={abilities}
                     picks={picks}
                     ranking={ranking}
+                    className={cls?.summary.name ?? null}
                     onChange={commit}
+                    onSetOnSheet={narrow ? showScoresOnSheet : undefined}
                     sectionRef={panelRef}
                     id={abilitiesId}
-                    shown={display}
                     onPreview={narrow ? undefined : setPreview}
                   />
                 )}
@@ -680,6 +731,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               )}
             </Coach>
           )}
+        {narrow && settingScores && (
+          <ScoresBar state={abilities} items={outstanding("abilities", stepInputs)} next={onFrom} onHelp={() => showChoices()} onShow={showChoices} onGo={goTo} onFinish={allDone ? finish : undefined} />
+        )}
         {tray && (
           <section
             ref={trayRef}

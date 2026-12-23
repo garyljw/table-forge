@@ -1,3 +1,4 @@
+import type { AbilityKey } from "@table-forge/shared";
 import {
   POINT_BUY_MIN,
   isValidManualScore,
@@ -5,6 +6,9 @@ import {
   isValidRollAssignment,
   isValidStandardArrayAssignment,
   rollFromDice,
+  suggestAssignment,
+  STANDARD_ARRAY,
+  type AbilityRankEntry,
   type AbilityRoll,
 } from "@table-forge/core";
 
@@ -121,3 +125,15 @@ export const rollAssignPatch = (v: readonly (number | null)[]): Patch => listPat
 /** New rolls always clear the old assignment. */
 export const rollsPatch = (rolls: readonly AbilityRoll[]): Patch => ({ abr: encodeRolls(rolls), abra: undefined });
 
+
+/** The one or two abilities the class leans on, from its ranking. */
+export const leanAbilities = (ranking: readonly AbilityRankEntry[] | null): AbilityKey[] => (ranking ?? []).filter((e) => e.weight > 0).slice(0, 2).map((e) => e.ability);
+
+/** The change that sets the suggested scores for the chosen method, or null where there is nothing to suggest (manual, or not rolled yet). */
+export function suggestionPatch(s: AbilityState, ranking: readonly AbilityRankEntry[] | null): Patch | null {
+  if (!ranking || s.method === "manual") return null;
+  if (s.method === "roll") return s.rolls && rollAssignPatch(suggestAssignment(s.rolls.map((r) => r.total), ranking));
+  // Point buy takes the standard array too: it costs exactly the budget.
+  const values = suggestAssignment(STANDARD_ARRAY, ranking).map((i) => STANDARD_ARRAY[i]!);
+  return s.method === "pointBuy" ? pointBuyPatch(values) : standardArrayPatch(values);
+}

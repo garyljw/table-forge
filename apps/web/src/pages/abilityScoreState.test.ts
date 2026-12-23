@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseScores, parseAbilityState, pointBuyPatch, rollsPatch, standardArrayPatch, manualPatch, methodPatch } from "./abilityScoreState.js";
+import { baseScores, parseAbilityState, pointBuyPatch, rollsPatch, standardArrayPatch, manualPatch, methodPatch, suggestionPatch, leanAbilities } from "./abilityScoreState.js";
 import { abilityTotals } from "./builderLogic.js";
 import { rollFromDice } from "@table-forge/core";
 
@@ -51,5 +51,29 @@ describe("ability totals from chosen bases", () => {
   it("adds the bonus to the chosen base", () => {
     const inc = { fixed: [{ ability: "strength", amount: 2, sources: [] }], choices: [] } as never;
     expect(abilityTotals([15, 8, 8, 8, 8, 8], inc)[0]).toMatchObject({ base: 15, bonus: 2, total: 17, modifier: 3 });
+  });
+});
+
+describe("the suggestion", () => {
+  const ranking = [
+    { ability: "wisdom" as const, weight: 3, reasons: [] },
+    { ability: "constitution" as const, weight: 1, reasons: [] },
+    { ability: "strength" as const, weight: 0, reasons: [] },
+  ];
+  it("is written for the chosen method", () => {
+    expect(suggestionPatch(parse(""), ranking)).toEqual({ abp: "13,12,14,10,15,8" });
+    expect(suggestionPatch(parse("abm=array"), ranking)).toEqual({ abs: "13,12,14,10,15,8" });
+    // Rolls 14, 3, 3, 3, 3, 3: by index, so the equal ones are each used once.
+    expect(suggestionPatch(parse("abm=roll&abr=3625.1111.1111.1111.1111.1111"), ranking)).toEqual({ abra: "2,3,1,4,0,5" });
+  });
+  it("is none for manual, for rolls not made, and without a class", () => {
+    expect(suggestionPatch(parse("abm=manual"), ranking)).toBeNull();
+    expect(suggestionPatch(parse("abm=roll"), ranking)).toBeNull();
+    expect(suggestionPatch(parse(""), null)).toBeNull();
+  });
+  it("names at most two abilities, only ones with weight", () => {
+    expect(leanAbilities(ranking)).toEqual(["wisdom", "constitution"]);
+    expect(leanAbilities(ranking.slice(2))).toEqual([]);
+    expect(leanAbilities(null)).toEqual([]);
   });
 });

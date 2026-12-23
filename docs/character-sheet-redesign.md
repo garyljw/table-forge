@@ -48,6 +48,13 @@
     - Still to do: the owner tries it in Safari and on a real phone.
     - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
 - [ ] **3. Scores and skills on the sheet.**
+  - [ ] **3a. Scores.** Built 2026-12-23 on branch `builder-scores-on-sheet` (not pushed); waiting for the owner to try it. No `/code-review` yet: it runs once 3a and 3b are both built.
+    - Each ability column has its control (`AbilityControl`) while the step is open. The coach keeps the method, the rolls, what is left, the race's bonus picks and Why.
+    - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
+    - "Use the suggestion for a ..." gives the highest value to the ability the class relies on most (core `suggestAssignment`, from the class ability ranking). The top one or two are marked "key".
+    - Phone: the step opens on the Sheet view with a bar at the foot (`ScoresBar`); "Help and other ways" leads to the coach.
+    - Not yet tried: Safari on a Mac, a real phone.
+  - [ ] **3b. Skills and Expertise.** Picked on the sheet's skill rows; languages and tools stay in the coach.
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 

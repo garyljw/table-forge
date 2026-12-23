@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ABILITY_ORDER, abilityName, SKILL_ABILITY } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
 import { formatModifier } from "../builderLogic.js";
@@ -5,27 +6,49 @@ import { abilityKey, NONE, type SheetEntry, type SheetModel } from "../builderSh
 import { SourceNames } from "./sheetView.js";
 import { Chips, EntryDetail, Fold, useOpen, useValue } from "./sheetUi.js";
 import { ABILITY_HINTS, ABILITY_NOTES, hintForKey } from "./skillHints.js";
+import { AbilityControl } from "./AbilityInputs.js";
+import type { AbilityState } from "../abilityScoreState.js";
+import type { ParamPatch } from "../../hooks/useQueryParams.js";
 
-/** The six ability columns: the modifier large and the score small, the saving throw, then the skills that use the ability, A to Z. */
-export function AbilityColumns({ display }: { display: SheetModel }) {
+/** What the columns need to set the base scores, while that is the step in hand. */
+export interface ScoreControls {
+  state: AbilityState;
+  onChange: (patch: ParamPatch) => void;
+  onPreview?: (patch: ParamPatch | null) => void;
+  /** The abilities the class leans on, marked "key". */
+  leans: readonly AbilityKey[];
+}
+
+/**
+ * The six ability columns: the modifier large and the score small, the saving throw, then the skills that use the ability, A to Z.
+ * `room` keeps a row under each score for its control, filled while `controls` is given.
+ */
+export function AbilityColumns({ display, room = false, controls = null }: { display: SheetModel; room?: boolean; controls?: ScoreControls | null }) {
   // The model adds the skills A-Z, so their order is kept.
   const skills = Object.values(display).filter((e) => e.key.startsWith("skill."));
+  // While setting, the columns are one group, which the coach's foot bar leads to.
   return (
-    <div className="abs">
-      {ABILITY_ORDER.map((a) => (
-        <Column key={a} ability={a} display={display} skills={skills.filter((e) => SKILL_ABILITY[e.key.slice("skill.".length) as keyof typeof SKILL_ABILITY] === a)} />
+    <div className="abs" {...(controls && { role: "group", "aria-label": "Scores", "data-todo": "scores", tabIndex: -1 })}>
+      {ABILITY_ORDER.map((a, i) => (
+        <Column key={a} ability={a} isKey={controls?.leans.includes(a) ?? false} display={display} skills={skills.filter((e) => SKILL_ABILITY[e.key.slice("skill.".length) as keyof typeof SKILL_ABILITY] === a)}>
+          {room && <div className="ab-set">{controls && <AbilityControl state={controls.state} index={i} onChange={controls.onChange} onPreview={controls.onPreview} />}</div>}
+        </Column>
       ))}
     </div>
   );
 }
 
-function Column({ ability, display, skills }: { ability: AbilityKey; display: SheetModel; skills: SheetEntry[] }) {
+function Column({ ability, display, skills, children, isKey }: { ability: AbilityKey; display: SheetModel; skills: SheetEntry[]; children: ReactNode; isKey: boolean }) {
   const name = abilityName(ability);
   const entry = display[abilityKey(ability)];
   const save = display[`save.${ability}`];
   return (
     <section className="ab" aria-label={name}>
-      {entry && <Head entry={entry} ability={ability} />}
+      {entry && (
+        <Head entry={entry} ability={ability} isKey={isKey}>
+          {children}
+        </Head>
+      )}
       <ul className="prof-list">
         {save && <Row entry={save} save />}
         {skills.map((e) => (
@@ -37,20 +60,30 @@ function Column({ ability, display, skills }: { ability: AbilityKey; display: Sh
   );
 }
 
-function Head({ entry, ability }: { entry: SheetEntry; ability: AbilityKey }) {
+function Head({ entry, ability, isKey, children }: { entry: SheetEntry; ability: AbilityKey; isKey: boolean; children: ReactNode }) {
   const v = useValue(entry);
   const at = useOpen(entry.key, entry.label.toLowerCase());
   const none = entry.modifier === null || entry.modifier === undefined;
   return (
     <div className={`ab-head ${v.className}`} data-key={entry.key} data-opened={at.open || undefined}>
       <button {...at.buttonProps} className="ab-head-btn">
-        <span className="ab-name">{entry.label}</span>
+        <span className="ab-name">
+          {entry.label}
+          {isKey && (
+            <span className="ab-key">
+              {" "}
+              key<span className="sr-only"> for your class</span>
+            </span>
+          )}
+        </span>
         <span className={`ab-mod big${none ? " blank" : ""}`}>{none ? NONE : formatModifier(entry.modifier!)}</span>
         <span className="sr-only"> modifier, score </span>
         <span className="ab-score">{entry.text}</span>
         {v.was !== null && <span className="was">was {v.was}</span>}
       </button>
       <SourceNames tags={entry.tags} isNew={v.isNewTag} />
+      {/* Above the opened detail, so opening it does not move them. */}
+      {children}
       <Fold at={at}>
         <Chips parts={entry.parts} />
         <p className="ab-pop-hint">{ABILITY_HINTS[ability]}</p>

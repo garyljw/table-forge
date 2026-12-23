@@ -26,6 +26,7 @@ import {
   type AbilityMethod,
   type AbilityState,
 } from "../abilityScoreState.js";
+import { methodRemaining } from "../builderSteps.js";
 import { RollAgain, useAskAgain } from "./Confirm.js";
 
 type OnChange = (patch: ParamPatch) => void;
@@ -113,31 +114,33 @@ export function AbilityMethodPanel({
   );
 }
 
-/** What is left to spend or give out. */
-function MethodStatus({ state }: { state: AbilityState }) {
-  if (state.method === "pointBuy") return <PointsLeft scores={state.pointBuy} />;
-  if (state.method === "standardArray") return <Unassigned items={unassignedStandardValues(state.standardArray).map(String)} />;
-  if (state.method !== "roll" || !state.rolls) return null;
-  const { rolls, rollAssign } = state;
-  return <Unassigned items={unassignedRollIndexes(rollAssign, rolls.length).map((i) => String(rolls[i]!.total))} />;
-}
-
-function PointsLeft({ scores }: { scores: readonly number[] }) {
-  const left = pointBuyLeft(scores) ?? 0;
+/** What is left to spend or give out. One live region for every method, so that a change is read once. */
+export function MethodStatus({ state }: { state: AbilityState }) {
   return (
-    <p className="ab-points" aria-live="polite">
-      Points left: <strong>{left}</strong>{" "}
-      <span className="b-quiet">of {POINT_BUY_BUDGET}</span>
+    <p className="ab-status" aria-live="polite">
+      {statusOf(state)}
     </p>
   );
 }
 
-function Unassigned({ items }: { items: string[] }) {
-  return (
-    <p className="b-quiet ab-unassigned" aria-live="polite">
-      {items.length === 0 ? "All assigned." : `Not assigned yet: ${items.join(", ")}`}
-    </p>
-  );
+function statusOf(state: AbilityState) {
+  if (state.method === "pointBuy") {
+    return (
+      <>
+        Points left: <strong>{pointBuyLeft(state.pointBuy) ?? 0}</strong> <span className="b-quiet">of {POINT_BUY_BUDGET}</span>
+      </>
+    );
+  }
+  if (state.method === "manual") {
+    const n = methodRemaining(state);
+    return n === 0 ? "All scores set." : `${n} score${n === 1 ? "" : "s"} still to set.`;
+  }
+  if (state.method === "roll" && !state.rolls) return "Roll the dice first.";
+  const items =
+    state.method === "standardArray"
+      ? unassignedStandardValues(state.standardArray)
+      : unassignedRollIndexes(state.rollAssign, state.rolls!.length).map((i) => state.rolls![i]!.total);
+  return items.length === 0 ? "All assigned." : `Not assigned yet: ${items.join(", ")}`;
 }
 
 /** Rolling the dice, and the "roll again" question that guards rolls already made. */
@@ -198,7 +201,7 @@ function Dice({ roll }: { roll: AbilityRoll }) {
   );
 }
 
-/** The control inside one ability box, for the chosen method. */
+/** The control in one ability's column on the sheet, for the chosen method. */
 export function AbilityControl({
   state,
   index,
@@ -227,6 +230,10 @@ export function AbilityControl({
           >
             {"−"}
           </button>
+          <span className="ab-base">
+            <span className="sr-only">base </span>
+            {state.pointBuy[index]}
+          </span>
           <button
             type="button"
             className="b-btn ab-step"
@@ -274,7 +281,7 @@ export function AbilityControl({
       );
     case "roll": {
       const rolls = state.rolls;
-      if (!rolls) return <span className="b-quiet ab-ctl">Roll first</span>;
+      if (!rolls) return <span className="b-quiet ab-ctl ab-wait">Roll first</span>;
       return (
         <select
           className="ab-ctl ab-select"

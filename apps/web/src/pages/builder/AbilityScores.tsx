@@ -12,18 +12,17 @@ import {
 } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
 import { formatModifier, type SpeciesOption } from "../builderLogic.js";
-import { abilityKey, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
-import { DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
-import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
+import { DEFAULT_ABILITY_STATE, leanAbilities, suggestionPatch, type AbilityState } from "../abilityScoreState.js";
+import { AbilityMethodPanel } from "./AbilityInputs.js";
 import { Ask } from "./Cards.js";
-import { ABILITY_QUESTION } from "./questions.js";
+import { ABILITY_QUESTION, article } from "./questions.js";
 import { Meaning, Prompt } from "./parts.js";
 import { Why } from "./Why.js";
 
 /**
- * The Ability scores step: how to set the base scores, one row per ability with its control and what it comes to, the race's
- * free-choice pickers and why the bonuses apply. The scores on the sheet are the base from the chosen method plus those bonuses.
+ * The coach's part of the Ability scores step: the method, what is left, the suggestion, the race's free-choice pickers and why the
+ * bonuses apply. The scores themselves are set in the columns on the sheet (the base from the method plus those bonuses).
  */
 export function AbilityScores({
   race,
@@ -32,10 +31,11 @@ export function AbilityScores({
   scores = DEFAULT_ABILITY_STATE,
   picks = [],
   ranking = null,
+  className = null,
   onChange,
+  onSetOnSheet,
   sectionRef,
   id,
-  shown,
   onPreview,
 }: {
   race: SpeciesOption | null;
@@ -44,13 +44,14 @@ export function AbilityScores({
   scores?: AbilityState;
   /** The player's free-choice picks, one list per choice (as read from the draft; validated here). */
   picks?: ChoicePicks;
-  /** The picked class's ability ranking, used only to suggest picks. */
+  /** The picked class's ability ranking, used only to suggest. */
   ranking?: AbilityRankEntry[] | null;
+  className?: string | null;
   onChange: (patch: ParamPatch) => void;
+  /** Given on a phone, where the sheet is not on screen beside the coach: back to the controls. */
+  onSetOnSheet?: () => void;
   sectionRef?: Ref<HTMLElement>;
   id?: string;
-  /** The sheet to read the current scores from (the committed one, or a preview of a choice). */
-  shown?: SheetModel;
   /** Called with what a hovered or focused control would change, or null when it is left. */
   onPreview?: (patch: ParamPatch | null) => void;
 }) {
@@ -109,26 +110,63 @@ export function AbilityScores({
   return (
     <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-label="Ability scores">
       <Ask question={ABILITY_QUESTION} />
-      <div role="group" aria-label="Scores" data-todo="scores" tabIndex={-1}>
+      {onSetOnSheet && (
+        <button type="button" className="b-btn b-next ab-to-sheet" onClick={onSetOnSheet}>
+          Set them on the sheet {"\u2192"}
+        </button>
+      )}
+      <div data-todo="rolls" tabIndex={-1}>
         <AbilityMethodPanel state={scores} onChange={onChange} />
-        <ul className="ab-rows">
-          {ABILITY_ORDER.map((a, i) => {
-            const e = shown?.[abilityKey(a)];
-            return (
-              <li key={a} className="ab-row">
-                <span className="ab-row-name">{abilityName(a)}</span>
-                <span className="ab-row-total">{e && e.modifier !== null && e.modifier !== undefined ? `${e.text} (${formatModifier(e.modifier)})` : "—"}</span>
-                <AbilityControl state={scores} index={i} onChange={onChange} onPreview={onPreview} />
-              </li>
-            );
-          })}
-        </ul>
       </div>
+      <Suggestion state={scores} ranking={ranking} className={className} onChange={onChange} onPreview={onPreview} />
       {choices.map(({ o, c, i }) => (
         <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} index={i} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} onToggle={(a) => onChange(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
       {why}
     </section>
+  );
+}
+
+/** The button that fills in the scores for the class, and what the class leans on. Its room is the same whatever it holds. */
+function Suggestion({
+  state,
+  ranking,
+  className,
+  onChange,
+  onPreview,
+}: {
+  state: AbilityState;
+  ranking: AbilityRankEntry[] | null;
+  className: string | null;
+  onChange: (patch: ParamPatch) => void;
+  onPreview?: (patch: ParamPatch | null) => void;
+}) {
+  const patch = suggestionPatch(state, ranking);
+  const leans = leanAbilities(ranking).map(abilityName);
+  const who = className && `${article(className)} ${className}`;
+  return (
+    <div className="ab-suggestion">
+      {patch && (
+        <button
+          type="button"
+          className="b-btn ab-use"
+          onClick={() => onChange(patch)}
+          onMouseEnter={() => onPreview?.(patch)}
+          onMouseLeave={() => onPreview?.(null)}
+          onFocus={() => onPreview?.(patch)}
+          onBlur={() => onPreview?.(null)}
+        >
+          Use the suggestion for {who}
+        </button>
+      )}
+      <p className="b-quiet">
+        {!who
+          ? "Pick a class and a suggestion for your scores appears here."
+          : leans.length === 0
+            ? `There is no suggestion: what ${who} relies on is not recorded.`
+            : `${who[0]!.toUpperCase()}${who.slice(1)} leans on ${leans[0]} first${leans[1] ? `, then ${leans[1]}` : ""}.`}
+      </p>
+    </div>
   );
 }
 

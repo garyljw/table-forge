@@ -34,7 +34,9 @@ What was settled while building items 1 to 6:
 - **Item 3's fact** is `replacesParentAbilityIncreases`, on the Variant Human only (no other PHB subrace needs it). It is in the staging and production databases (checked in both, 2026-12-22).
 - **A list that failed to load** makes the bar say only to reload, whatever else is left, and pressing it leads to that group. Two unfinished tool choices of the same kind can show only a count.
 
-**Now: redesign piece 2 (the coach)**, in steps 2a to 2c: built, waiting only for Safari and a real phone (status in [`character-sheet-redesign.md`](character-sheet-redesign.md)), planned around the spells design: the coach never holds the spell list, so it can stay narrow. Items 1, 2 and 6 are small fixes to today's coach and carry over into it. Not yet tried: Safari and a real phone.
+**Now (2026-12-23): redesign piece 3 (scores and skills on the sheet).** 3a, scores, is built on branch `builder-scores-on-sheet` and waiting for the owner to try it; then 3b, skills. Status in [`character-sheet-redesign.md`](character-sheet-redesign.md).
+
+**Merged (#48): redesign piece 2 (the coach)**, in steps 2a to 2c: built, waiting only for Safari and a real phone (status in [`character-sheet-redesign.md`](character-sheet-redesign.md)), planned around the spells design: the coach never holds the spell list, so it can stay narrow. Items 1, 2 and 6 are small fixes to today's coach and carry over into it. Not yet tried: Safari and a real phone.
 
 **Next session (owner, 2026-12-21): fill in the step 5 and step 6 gaps before starting step 7.** Step 6 is merged (#42), deployed, and its private facts are in staging and production (checked in both databases 2026-12-22). All gap work is on branch `builder-gaps` (not pushed), one small piece at a time, each shown working before the next. Owner's choices (2026-12-22), in this order:
 - [x] **Gap 1: Monk Martial Arts (2026-12-22, seen and approved by the owner).** See "Gap 1" under step 6 below. **Import `phb_monk` facts to staging and production only AFTER the new Worker is live** (an older Worker rejects the whole Monk facts row).
