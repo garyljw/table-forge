@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import {
   MAX_QUANTITY,
   SHOP_GROUPS,
@@ -9,6 +9,7 @@ import {
   gpToCopper,
   isBuyable,
   itemDetailLine,
+  itemStatLine,
   parseTypedGp,
   typedGpHelp,
   rollText,
@@ -22,15 +23,20 @@ import {
   type GoldRoll,
   type ShopGroup,
   type ShopItem,
+  type ShopLine,
   type StartingEquipment,
   type Wealth,
 } from "@table-forge/core";
 import { contentText } from "../builderEquipment.js";
 import { Confirm, RollAgain, useAskAgain } from "./Confirm.js";
 import { rollDie } from "./AbilityInputs.js";
+import type { Figures } from "./figures.js";
+import { ItemText } from "./GearButton.js";
+import { Unfold } from "./Picker.js";
+import { keepInPlace } from "./reveal.js";
 
 /** The choice at the top of the Equipment step: the class and background packages, or gold instead. */
-export function EquipmentMode({ gold, wealth, compact, onChange }: { gold: boolean; wealth: Wealth | null; compact: boolean; onChange: (gold: boolean) => void }) {
+export function EquipmentMode({ gold, wealth, pouch, compact, onChange }: { gold: boolean; wealth: Wealth | null; /** The background gives a pouch of gold, which goes too. */ pouch: boolean; compact: boolean; onChange: (gold: boolean) => void }) {
   const hintId = useId();
   return (
     <div className="eq-mode">
@@ -51,7 +57,7 @@ export function EquipmentMode({ gold, wealth, compact, onChange }: { gold: boole
       {/* An experienced player is told only what cannot be done. */}
       <p id={hintId} className={compact && wealth !== null ? "sr-only" : "b-hint"}>
         {gold
-          ? "You give up both your class's and your background's equipment (and your background's pouch of gold) and buy what you want with your starting gold. Your equipment picks are kept if you switch back."
+          ? `You give up the equipment from your class and background${pouch ? " (and your background's pouch of gold)" : ""}, and buy your own. Your picks are kept if you switch back.`
           : wealth === null
             ? "Starting gold is not recorded for this class yet, so gold cannot be taken instead."
             : "Or take gold instead of the equipment below, then buy your own."}
@@ -60,54 +66,35 @@ export function EquipmentMode({ gold, wealth, compact, onChange }: { gold: boole
   );
 }
 
-/** The Equipment step in gold mode: set the gold (roll it or type in a real roll), then buy from the item list with a running total. */
-export function GoldShop({
-  equipment,
-  wealth,
-  roll,
-  items,
-  failed,
-  basket,
-  data,
-  onRoll,
-  onAdjust,
-  onClear,
-  children,
-}: {
+interface ShopProps {
   equipment: StartingEquipment;
-  wealth: Wealth;
-  roll: GoldRoll | null;
   /** The item list, null while it loads. */
   items: readonly ShopItem[] | null;
   failed: boolean;
   basket: readonly BasketLine[];
   data: Pick<EquipmentData, "weapons" | "armorStatsOf">;
-  onRoll: (roll: GoldRoll) => void;
+  figures: Figures;
   /** Buy one more (+1) or one fewer (-1) of an item. */
   onAdjust: (itemId: string, delta: number) => void;
   /** Put everything in the basket back (the gold roll stays). */
   onClear: () => void;
-  /** Shown between the gold roll and the shop, so that it is not left below the whole item list. */
-  children?: ReactNode;
-}) {
+  /** On the sheet, for someone who knows the game: no coaching, the basket beside the items. */
+  compact: boolean;
+  phone: boolean;
+}
+
+/** The Equipment step in gold mode: set the gold (roll it or type in a real roll), then buy from the item list with a running total. */
+export function GoldShop({ wealth, roll, onRoll, ...shop }: ShopProps & { wealth: Wealth; roll: GoldRoll | null; onRoll: (roll: GoldRoll) => void }) {
   const checked = checkGoldRoll(wealth, roll);
   return (
-    <div className="skill-pick st-equipment gold-shop" role="group" aria-label="Starting gold and shop" data-todo="gold" tabIndex={-1}>
-      <GoldRollPanel wealth={wealth} roll={roll} gp={checked.ok ? checked.gp : null} onRoll={onRoll} />
-      {children}
-      {equipment.problems.length > 0 && checked.ok && equipment.shop !== null && (
-        <ul className="tool-problems" role="alert">
-          {equipment.problems.map((p, i) => (
-            <li key={i}>{p}</li>
-          ))}
-        </ul>
-      )}
-      {checked.ok && <Shop equipment={equipment} items={items} failed={failed} basket={basket} data={data} onAdjust={onAdjust} onClear={onClear} />}
+    <div className="st-equipment gold-shop" role="group" aria-label="Starting gold and shop" data-todo="gold" tabIndex={-1}>
+      <GoldRollPanel wealth={wealth} roll={roll} gp={checked.ok ? checked.gp : null} compact={shop.compact} onRoll={onRoll} />
+      {checked.ok && <Shop {...shop} />}
     </div>
   );
 }
 
-function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: GoldRoll | null; gp: number | null; onRoll: (r: GoldRoll) => void }) {
+function GoldRollPanel({ wealth, roll, gp, compact, onRoll }: { wealth: Wealth; roll: GoldRoll | null; gp: number | null; compact: boolean; onRoll: (r: GoldRoll) => void }) {
   const range = wealthRange(wealth);
   const typedId = useId();
   const errId = useId();
@@ -132,38 +119,38 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
     asked.answer();
     onRoll({ kind: "typed", total });
   };
-  const hasRoll = roll !== null;
   return (
     <div className="gold-roll">
-      <h3 className="b-step-title">
-        <span className="tag pick-tag">Starting gold: {wealthText(wealth)}</span>
-      </h3>
-      <p className="b-hint">
-        Roll {wealth.dice} dice with {wealth.sides} sides and multiply the total by {wealth.multiplier} (from {range.minGp} to {range.maxGp} gp). Roll them here, or type in the gold from your own roll.
-      </p>
-      <div className="ab-toolbar">
-        {!hasRoll ? (
-          <button type="button" className="b-btn ab-action" onClick={roll_}>
+      {!compact && (
+        <>
+          <h3 className="eq-ask">How much gold do you have?</h3>
+          <p className="b-hint">Roll your starting gold ({wealthText(wealth)}), or type in your own roll.</p>
+        </>
+      )}
+      <div className="gold-line">
+        {roll === null ? (
+          <button type="button" className="b-btn gold-main" onClick={roll_}>
             Roll {wealth.dice}d{wealth.sides}
           </button>
         ) : (
           <RollAgain asked={asked} question="Clear gold?" onYes={roll_} />
         )}
         <form className="gold-typed" onSubmit={submit} noValidate>
-          <label htmlFor={typedId}>Or type in your own roll as gold ({range.minGp} to {range.maxGp} gp)</label>{" "}
-          <input id={typedId} type="text" inputMode="numeric" autoComplete="off" value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />{" "}
+          <label htmlFor={typedId}>Or type in</label>
+          <input id={typedId} type="text" inputMode="numeric" autoComplete="off" aria-label={`Or type in your own roll as gold (${range.minGp} to ${range.maxGp} gp)`} value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />
+          <span aria-hidden="true">gp</span>
           <button type="submit" className="b-btn">
             Use this gold
           </button>
         </form>
+        {/* Always there, so that the first roll is announced. */}
+        <GoldResult wealth={wealth} roll={roll} gp={gp} />
       </div>
       {error && (
         <p id={errId} className="ab-error" role="alert">
           {error}
         </p>
       )}
-      {/* Always there, so that the first roll pushes nothing down. */}
-      <GoldResult wealth={wealth} roll={roll} gp={gp} />
     </div>
   );
 }
@@ -180,7 +167,7 @@ function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll | nul
               </span>
             ))}
           </span>{" "}
-          = {roll.dice.reduce((a, b) => a + b, 0)} × {wealth.multiplier} = <strong>{gp} gp</strong>
+          = <strong>{gp} gp</strong>
           <span className="b-sr"> ({rollText(wealth, roll, gp)})</span>
         </>
       ) : (
@@ -192,17 +179,24 @@ function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll | nul
   );
 }
 
-function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { equipment: StartingEquipment; items: readonly ShopItem[] | null; failed: boolean; basket: readonly BasketLine[]; data: Pick<EquipmentData, "weapons" | "armorStatsOf">; onAdjust: (id: string, delta: number) => void; onClear: () => void }) {
+/** The groups that are open until the player says otherwise. */
+const OPEN_AT_FIRST: readonly ShopGroup[] = ["weapons", "armour"];
+
+/** A press that changes what is bought: the button pressed stays where it is, whatever grows or shrinks above it. */
+const staying = (change: () => void) => (e: MouseEvent<HTMLButtonElement>) => {
+  keepInPlace(e.currentTarget);
+  change();
+};
+
+function Shop({ equipment, items, failed, basket, data, figures, onAdjust, onClear, compact, phone }: ShopProps) {
   const searchId = useId();
-  const groupId = useId();
   const [q, setQ] = useState("");
-  const [group, setGroup] = useState<ShopGroup | "all">("all");
+  const [folds, setFolds] = useState<Partial<Record<ShopGroup, boolean>>>({});
   const shop = equipment.shop;
   const qty = useMemo(() => new Map(basket.map((l) => [l.itemId, l.quantity] as const)), [basket]);
-  const buyable = useMemo(() => (items ?? []).filter(isBuyable), [items]);
+  const buyable = useMemo(() => (items ?? []).filter(isBuyable).sort((a, b) => a.name.localeCompare(b.name)), [items]);
   const unpriced = (items?.length ?? 0) - buyable.length;
   const needle = q.trim().toLowerCase();
-  const shown = buyable.filter((i) => (group === "all" || shopGroupOf(i.category) === group) && (needle === "" || i.name.toLowerCase().includes(needle)));
   if (failed) {
     return (
       <p className="b-quiet" role="alert">
@@ -211,62 +205,109 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
     );
   }
   if (items === null || shop === null) return <p className="b-quiet">Loading the item list{"…"}</p>;
-  const sections = SHOP_GROUPS.map((g) => ({ ...g, rows: shown.filter((i) => shopGroupOf(i.category) === g.id).sort((a, b) => a.name.localeCompare(b.name)) })).filter((s) => s.rows.length > 0);
-  return (
-    <div className="shop">
-      <div className={`shop-total${shop.over ? " is-over" : ""}`}>
-        <p className="shop-sum" aria-live="polite">
-          <span>Spent {formatCopper(shop.spentCp)}</span> {"·"} <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong>
-        </p>
-        <EmptyBasket empty={basket.length === 0} onClear={onClear} />
-      </div>
-      <div className="shop-filters">
-        <label htmlFor={searchId}>Search the items</label> <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} />{" "}
-        <label htmlFor={groupId}>Show</label>{" "}
-        <select id={groupId} value={group} onChange={(e) => setGroup(e.target.value as ShopGroup | "all")}>
-          <option value="all">Everything</option>
-          {SHOP_GROUPS.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {shop.gone.length > 0 && (
-        <div className="shop-gone">
-          <h4>Not for sale any more</h4>
-          <ul>
-            {shop.gone.map((l) => (
-              <li key={l.itemId}>
-                {l.name ?? basketName(l.itemId)} × {l.quantity}{" "}
-                <button type="button" className="b-btn" aria-label={`Take ${l.name ?? basketName(l.itemId)} out`} onClick={() => onAdjust(l.itemId, -l.quantity)}>
-                  Take out
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {sections.length === 0 && <p className="b-quiet">No items match.</p>}
-      {sections.map((s) => (
-        <section key={s.id} aria-label={s.label} className="shop-group">
-          <h4>{s.label}</h4>
-          <ul className="shop-list">
-            {s.rows.map((i) => (
-              <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} atMax={(qty.get(i.id) ?? 0) >= MAX_QUANTITY} stats={shopStats(i, data)} onAdjust={(d) => onAdjust(i.id, d)} />
-            ))}
-          </ul>
-        </section>
+  const shown = needle === "" ? buyable : buyable.filter((i) => i.name.toLowerCase().includes(needle));
+  const sections = SHOP_GROUPS.map((g) => ({ ...g, rows: shown.filter((i) => shopGroupOf(i.category) === g.id) })).filter((s) => s.rows.length > 0);
+  const problems = equipment.problems.length > 0 && (
+    <ul className="tool-problems" role="alert">
+      {equipment.problems.map((p, i) => (
+        <li key={i}>{p}</li>
       ))}
+    </ul>
+  );
+  const gone = shop.gone.length > 0 && (
+    <div className="shop-gone">
+      <h4>Not for sale any more</h4>
+      <ul>
+        {shop.gone.map((l) => (
+          <li key={l.itemId}>
+            {l.name ?? basketName(l.itemId)} × {l.quantity}{" "}
+            <button type="button" className="b-btn" aria-label={`Take ${l.name ?? basketName(l.itemId)} out`} onClick={() => onAdjust(l.itemId, -l.quantity)}>
+              Take out
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const total = (
+    <div className={`shop-total${shop.over ? " is-over" : ""}`}>
+      <p className="shop-sum" aria-live="polite">
+        <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong> {"·"} <span>{formatCopper(shop.spentCp)} spent</span>
+      </p>
+      <EmptyBasket empty={basket.length === 0} onClear={onClear} />
+    </div>
+  );
+  const list = (
+    <div className="shop-items">
+      {!compact && <h3 className="eq-ask">What do you want to buy?</h3>}
+      <div className="shop-search">
+        <label htmlFor={searchId}>Search the items</label> <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {sections.length === 0 && <p className="b-quiet">No items match.</p>}
+      {sections.map((s) => {
+        // A search shows every match: nothing is folded until it is cleared.
+        const open = needle !== "" || (folds[s.id] ?? OPEN_AT_FIRST.includes(s.id));
+        const bought = s.rows.reduce((n, i) => n + (qty.get(i.id) ?? 0), 0);
+        return (
+          <section key={s.id} aria-label={s.label} className="shop-group">
+            <h4>
+              <button type="button" className="shop-head" aria-expanded={open} aria-disabled={needle !== "" || undefined} onClick={staying(() => needle === "" && setFolds({ ...folds, [s.id]: !open }))}>
+                <span className="shop-mark" aria-hidden="true">
+                  {open ? "▾" : "▸"}
+                </span>
+                {s.label} <span className="shop-count">{s.rows.length === 1 ? "1 item" : `${s.rows.length} items`}</span>
+                {bought > 0 && <span className="shop-bought"> {bought} bought</span>}
+              </button>
+            </h4>
+            <Unfold>
+              {open ? (
+                <ul className="shop-list">
+                  {s.rows.map((i) => (
+                    <ShopRow key={i.id} item={i} quantity={qty.get(i.id) ?? 0} fits={canAfford(shop, i)} data={data} figures={figures} compact={compact} onAdjust={(d) => onAdjust(i.id, d)} />
+                  ))}
+                </ul>
+              ) : null}
+            </Unfold>
+          </section>
+        );
+      })}
       {unpriced > 0 && <p className="b-quiet">{unpriced === 1 ? "1 item has" : `${unpriced} items have`} no listed price, so {unpriced === 1 ? "it" : "they"} cannot be bought here.</p>}
     </div>
   );
-}
-
-/** The stat line of a shop item, from its own weapon or armour record (with a weapon's properties). */
-function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorStatsOf">): string | null {
-  const r = shopRecord(item);
-  return itemDetailLine(r.ref, r.itemId, data);
+  if (compact) {
+    const lines = shop.lines.filter((l) => l.name !== null && l.unitCp > 0);
+    return (
+      <div className="shop is-split">
+        <div className="shop-cols">
+          {list}
+          <div className="basket" role="group" aria-label="Your basket">
+            <h3 className="eq-list-head">Your basket</h3>
+            {lines.length === 0 ? (
+              <p className="b-quiet">Nothing bought yet.</p>
+            ) : (
+              <ul className="basket-lines">
+                {lines.map((l) => (
+                  <BasketRow key={l.itemId} line={l} fits={shop.leftCp >= l.unitCp} onAdjust={(d) => onAdjust(l.itemId, d)} />
+                ))}
+              </ul>
+            )}
+            {gone}
+            {total}
+            {problems}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="shop">
+      {problems}
+      {total}
+      {phone && shop.lines.length > 0 && <p className="basket-line">Basket: {shop.lines.map((l) => `${l.quantity > 1 ? `${l.quantity} × ` : ""}${l.name ?? basketName(l.itemId)}`).join(", ")}</p>}
+      {gone}
+      {list}
+    </div>
+  );
 }
 
 /** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. The question lies over the total,
@@ -277,10 +318,10 @@ function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }
   const btnRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
-    if (confirming) yesRef.current?.focus();
+    if (confirming) yesRef.current?.focus({ preventScroll: true });
     else if (refocus.current) {
       refocus.current = false;
-      btnRef.current?.focus();
+      btnRef.current?.focus({ preventScroll: true });
     }
   }, [confirming]);
   const close = () => {
@@ -312,51 +353,81 @@ function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }
   );
 }
 
-function ShopRow({ item, quantity, fits, atMax, stats, onAdjust }: { item: ShopItem; quantity: number; fits: boolean; atMax: boolean; stats: string | null; onAdjust: (delta: number) => void }) {
+/** "− n +". A button that cannot be used stays in reach, so that its reason can be read; `bare` hides all but the "+" until something is bought. */
+function Quantity({ name, label, quantity, blocked, describedBy, bare, onAdjust }: { name: string; label: string; quantity: number; blocked: boolean; describedBy?: string; bare?: boolean; onAdjust: (delta: number) => void }) {
+  const hide = bare && quantity === 0 ? ({ visibility: "hidden" } as const) : undefined;
+  return (
+    <span className="shop-qty" role="group" aria-label={label}>
+      <button type="button" className="b-btn ab-step" style={hide} aria-label={`Buy one fewer ${name}`} aria-disabled={quantity === 0 || undefined} onClick={staying(() => quantity > 0 && onAdjust(-1))}>
+        {"−"}
+      </button>
+      <span className="shop-n" style={hide} aria-label={`${quantity} of ${name}`}>
+        {quantity}
+      </span>
+      <button type="button" className="b-btn ab-step" aria-label={`Buy one more ${name}`} aria-disabled={blocked || undefined} aria-describedby={describedBy} onClick={staying(() => !blocked && onAdjust(1))}>
+        +
+      </button>
+    </span>
+  );
+}
+
+function ShopRow({ item, quantity, fits, data, figures, compact, onAdjust }: { item: ShopItem; quantity: number; fits: boolean; data: ShopProps["data"]; figures: Figures; compact: boolean; onAdjust: (delta: number) => void }) {
   const cost = formatCopper(gpToCopper(item.costGp));
   const noteId = useId();
+  const atMax = quantity >= MAX_QUANTITY;
   const blocked = !fits || atMax;
   const [open, setOpen] = useState(false);
   const insideId = useId();
+  const record = shopRecord(item);
+  const weapon = record.ref === "weapons" ? data.weapons?.find((w) => w.id === record.itemId) : undefined;
+  const name = item.pack ? (
+    <>
+      <button type="button" className="pack-toggle" aria-expanded={open} aria-controls={open ? insideId : undefined} onClick={() => setOpen(!open)}>
+        {item.name}
+        <span className="sr-only">{open ? ", hide what is inside" : ", show what is inside"}</span>
+      </button>{" "}
+      <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+    </>
+  ) : (
+    item.name
+  );
   return (
     <li className={`shop-row${quantity > 0 ? " is-bought" : ""}`}>
-      <span className="shop-name">
-        {item.pack ? (
-          <>
-            <button type="button" className="pack-toggle" aria-expanded={open} aria-controls={open ? insideId : undefined} onClick={() => setOpen(!open)}>
-              {item.name}
-              <span className="sr-only">{open ? ", hide what is inside" : ", show what is inside"}</span>
-            </button>{" "}
-            <span aria-hidden="true">{open ? "▴" : "▾"}</span>
-          </>
-        ) : (
-          item.name
+      <ItemText name={name} figure={figures.buy(item.id, record.ref, record.itemId)} stats={(compact ? itemStatLine : itemDetailLine)(record.ref, record.itemId, data)} weapon={weapon} compact={compact} />
+      {/* The reason sits under the price, in room the row always has: nothing moves when the gold runs short. */}
+      <span className="shop-cost">
+        {cost}
+        {blocked && (
+          <span id={noteId} className="shop-poor">
+            {atMax ? `At most ${MAX_QUANTITY}` : "Not enough gold"}
+          </span>
         )}
-        {stats && <span className="eq-stat"> {"—"} {stats}</span>}
       </span>
-      <span className="shop-cost">{cost}</span>
-      <span className="shop-qty" role="group" aria-label={`${item.name}, ${cost} each`}>
-        <button type="button" className="b-btn ab-step" aria-label={`Buy one fewer ${item.name}`} disabled={quantity === 0} onClick={() => onAdjust(-1)}>
-          {"−"}
-        </button>
-        <span className="shop-n" aria-label={`${quantity} of ${item.name}`}>
-          {quantity}
-        </span>
-        <button type="button" className="b-btn ab-step" aria-label={`Buy one more ${item.name}`} disabled={blocked} aria-describedby={blocked ? noteId : undefined} onClick={() => onAdjust(1)}>
-          +
-        </button>
-      </span>
-      {blocked && (
-        <span id={noteId} className="b-quiet shop-poor">
-          {atMax ? `At most ${MAX_QUANTITY}` : "Not enough gold"}
-        </span>
-      )}
+      <Quantity name={item.name} label={`${item.name}, ${cost} each`} quantity={quantity} blocked={blocked} describedBy={blocked ? noteId : undefined} bare={compact} onAdjust={onAdjust} />
       {item.pack && open && (
         <ul id={insideId} className="pack-contents" aria-label={`Inside ${item.name}`}>
           {item.pack.contents.map((c, k) => (
             <li key={k}>{contentText(c)}</li>
           ))}
         </ul>
+      )}
+    </li>
+  );
+}
+
+function BasketRow({ line, fits, onAdjust }: { line: ShopLine; fits: boolean; onAdjust: (delta: number) => void }) {
+  const noteId = useId();
+  const atMax = line.quantity >= MAX_QUANTITY;
+  const blocked = !fits || atMax;
+  return (
+    <li className="basket-row">
+      <span className="basket-name">{line.name}</span>
+      <span className="shop-cost">{formatCopper(line.lineCp)}</span>
+      <Quantity name={line.name!} label={`${line.name} in your basket`} quantity={line.quantity} blocked={blocked} describedBy={blocked ? noteId : undefined} onAdjust={onAdjust} />
+      {blocked && (
+        <span id={noteId} className="sr-only">
+          {atMax ? `At most ${MAX_QUANTITY}` : "Not enough gold"}
+        </span>
       )}
     </li>
   );

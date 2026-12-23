@@ -186,19 +186,20 @@ function summaryOf({ wearing, hands }: Gear): string {
   return `${chosen ? "Your choice" : "Chosen for you"}: ${all.length > 0 ? joinAnd(all) : "nothing worn or held"}.`;
 }
 
-/** Room kept below open choices: a pick can reword what is above them, and the page needs somewhere to scroll to keep the row in place. */
+/** Room kept below open choices at the end of the step: a pick can reword what is above them, and the page needs somewhere to scroll to keep the row in place. */
 const SPARE = 48;
 
 /**
  * "What you're wearing and holding", in the coach and on a phone: one sentence, and a button that unfolds the choices. Nothing here blocks
  * anything; it does not affect whether the Equipment step is done. Until the player picks, the choice is filled in for them.
  */
-export function WearingLine({ gear, ac, showAc }: { gear: Gear; ac: SheetEntry | undefined; /** On a phone the sheet is out of sight. */ showAc: boolean }) {
+export function WearingLine({ gear, ac, showAc, last }: { gear: Gear; ac: SheetEntry | undefined; /** On a phone the sheet is out of sight. */ showAc: boolean; /** Nothing follows it in the step. */ last: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLElement>(null);
   /** Room kept under the choices as they fold away, so that the button pressed is not pulled down with the end of the page. */
   const [room, setRoom] = useState(0);
   if (!hasGear(gear)) return null;
+  const spare = last ? SPARE : 0;
   const { armor, main, off, shieldLeftOff } = choicesOf(gear);
   const chosen = gear.wearing.armorChosen || gear.wearing.shieldChosen || gear.hands.mainChosen || gear.hands.offChosen;
   const toggle = () => {
@@ -207,7 +208,7 @@ export function WearingLine({ gear, ac, showAc }: { gear: Gear; ac: SheetEntry |
       const fold = root.current?.querySelector<HTMLElement>(".pick-fold");
       const body = root.current?.closest<HTMLElement>(".coach-body");
       const scroller = body && getComputedStyle(body).overflowY === "auto" ? body : document.documentElement;
-      short = Math.max(0, scroller.scrollTop + scroller.clientHeight - (scroller.scrollHeight - (fold?.offsetHeight ?? 0) - SPARE));
+      short = Math.max(0, scroller.scrollTop + scroller.clientHeight - (scroller.scrollHeight - (fold?.offsetHeight ?? 0) - spare));
     }
     setRoom(short);
     setOpen(!open);
@@ -241,7 +242,7 @@ export function WearingLine({ gear, ac, showAc }: { gear: Gear; ac: SheetEntry |
         </p>
       )}
       {ac?.messages && <AcMessages messages={ac.messages} />}
-      {(open || room > 0) && <div style={{ height: open ? SPARE : room }} />}
+      {(open || room > 0) && <div style={{ height: open ? spare : room }} />}
     </section>
   );
 }

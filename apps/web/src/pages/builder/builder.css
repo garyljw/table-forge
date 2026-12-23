@@ -363,36 +363,7 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .b-btn.b-next:hover { background: #fff; }
 .coach .tool-btn[aria-pressed="true"], .coach .ab-pick[aria-pressed="true"], .coach .ab-method-btn[aria-pressed="true"] { background: var(--cink); border-color: var(--cink); color: #3a0f18; font-weight: 700; }
 .coach select, .coach input[type="number"], .coach input[type="text"], .coach input[type="search"], .coach input:not([type]) { background: var(--coach2); color: var(--cink); border: 1px solid #8d5560; border-radius: 8px; }
-.coach .b-reset-confirm, .coach .shop-total { background: var(--coach2); }
-/* One height, with or without a basket or a warning; the question about emptying lies over it. */
-.coach .shop-total { flex-wrap: nowrap; height: 62px; }
-.coach .shop-sum { flex: 1 1 0; line-height: 1.3; }
-.coach .shop-empty { flex: none; }
-.coach .shop-total .b-reset-confirm { position: absolute; inset: -1px -1px auto; min-height: 62px; translate: none; width: auto; max-width: none; justify-content: center; gap: 4px 6px; padding: 6px 4px; font-size: 13.5px; color: var(--cink); box-shadow: none; }
-.coach .shop-total .b-reset-confirm .b-btn { padding-inline: 8px; }
-.coach .tool-problems, .coach .tool-btn.is-bad, .coach .shop-total.is-over, .coach .ac-warn { color: #ffd9a0; border-color: #ffd9a0; }
-/* A pressed button is pale, so a problem on it is marked in dark red instead. */
-.coach .tool-btn[aria-pressed="true"].is-bad { color: #7a1408; border-color: #a82a17; }
-/* Pressed and also unavailable: it keeps the pale fill, or its dark text would sit on the red. */
-.coach .tool-btn.pick-btn[aria-pressed="true"][aria-disabled="true"] { background: var(--cink); }
-.coach .b-btn:is(.tool-btn, .ab-pick)[aria-pressed="true"]:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
-.coach .ac-note, .coach .eq-stat { color: var(--csoft); }
-.coach [aria-pressed="true"] .eq-stat, .coach .is-selected .eq-stat { color: inherit; }
-.coach .pack-toggle { color: inherit; }
-/* The same room for every method: four equal buttons, the words (and the rolls), then a row for what is left and the roll button. */
-.coach .ab-method .ab-methods { display: grid; grid-template-columns: 1fr 1fr; }
-.coach .ab-method-btn { min-height: 44px; }
-.ab-text { height: 112px; margin-top: 8px; }
-.coach .ab-text .b-hint { margin: 0 0 6px; }
-.coach .ab-rolls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
-.coach .ab-roll { justify-content: center; gap: 0; height: 40px; padding: 0; line-height: 1.2; }
-.coach .ab-roll .ab-dice { font-size: 11px; white-space: nowrap; }
-.coach .ab-roll .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
-.coach .ab-actrow { display: flex; align-items: center; gap: 8px; height: 44px; }
-.coach .ab-actrow p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
-/* The points left are what point buy is about, so they are large. */
-.coach .ab-status strong { font: 600 34px/1 var(--head); vertical-align: -4px; }
-.coach .ab-actrow .b-btn { flex: none; min-height: 44px; margin: 0; }
+.coach .b-reset-confirm { background: var(--coach2); }
 /* Every "Roll again" in the coach asks as "Start again" does: the sheet's own box, over the button and right-aligned with it, inside the coach. */
 .b-again { position: relative; flex: none; }
 .coach .b-again > .b-btn { min-height: 44px; }
@@ -405,16 +376,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
   .coach .b-again .b-reset-confirm .b-btn { padding-inline: 7px; }
 }
 @media (max-width: 699px) { .coach .b-again .b-reset-confirm { max-width: calc(100vw - 24px); } }
-/* The free trinket, announced at the top of the Equipment step: one line, the same height in every state. */
-.coach .trinket-line { height: 44px; margin: 0 0 8px; }
-.coach .trinket-line .b-btn { height: 44px; max-width: 100%; padding: 0; border: 0; text-align: left; line-height: 1.25; text-decoration: underline; text-underline-offset: 3px; }
-.coach .trinket-line .b-btn:hover { background: none; color: var(--pink); }
 /* The two ways to get equipment: stacked, the same size whichever is chosen. */
 .coach .eq-mode .ab-methods { display: grid; grid-template-columns: minmax(0, 1fr); }
 .coach .eq-mode .ab-method-btn { min-height: 46px; border-width: 2px; }
-/* Room for a result from the start: gold takes a line, a trinket's words a few. */
-.coach .gold-result { min-height: 2.9em; }
-.coach .free-trinket .roll-result { min-height: 4.35em; }
 /* The suggestion keeps the room of its button and two lines, with or without them. */
 .ab-suggestion { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; height: 100px; margin-top: 8px; }
 .coach .ab-suggestion .ab-use { flex: none; height: 44px; line-height: 1.2; padding: 2px 8px; overflow: hidden; }
@@ -680,10 +644,6 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 .picker .eq-list .b-names .eq-kind { margin: 0 4px 0 0; }
 .eq-one { display: contents; }
 .picker .eq-also { margin: 6px 0 4px; }
-/* Across the whole sheet the dice controls start at the left, with everything else. */
-.picker .table-roll .ab-toolbar { justify-content: flex-start; }
-.picker .table-roll .ab-action { margin-left: 0; }
-
 /* What is worn and held. In the coach and on a phone, one line that unfolds into the same rows as the equipment. */
 .eq-wear { margin: 18px 0 0; }
 .eq-wear-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
@@ -696,3 +656,92 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 .cb-sheet .vit-worn span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .picker .eq-worn .eq-list-head { margin-top: 2px; }
 .sheet-attacks .picker { margin-top: 2px; }
+
+/* A roll on a table (a background's, or the free trinket): its words, then small buttons; the field unfolds when asked for. */
+.free-trinket { margin: 18px 0 0; }
+.table-roll { font-size: 14px; }
+.roll-result { margin: 0 0 4px; overflow-wrap: anywhere; }
+.roll-result:empty { margin: 0; }
+.roll-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.roll-row .b-btn, .roll-typed .b-btn { min-height: 44px; margin: 0; padding: 0 12px; }
+.cb .roll-row .b-btn.roll-quiet, .coach .roll-row .b-btn.roll-quiet { border-color: transparent; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
+.roll-typed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 6px; }
+.roll-typed input, .gold-typed input, .shop-search input { min-height: 40px; font: inherit; }
+.roll-typed input, .gold-typed input { width: 4em; }
+.roll-typed .ab-error { flex-basis: 100%; margin: 0; }
+/* The buttons are at the left here, so the question over "Roll again" starts there too. */
+.cb .table-roll .b-again .b-reset-confirm, .cb .gold-line .b-again .b-reset-confirm { left: 0; right: auto; }
+.picker .table-roll .b-btn { min-height: 32px; }
+.picker .free-trinket { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* Starting gold and the shop. In the coach and on a phone the total stays in view; on the sheet the basket stands beside the items. */
+.gold-shop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.gold-roll .b-hint { margin: 2px 0 8px; }
+.gold-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* Roll again keeps to the left, where the Roll button it replaces was. */
+.table-roll .ab-action, .gold-line .ab-action { margin-left: 0; }
+.coach .b-btn.gold-main { background: var(--pink); border-color: var(--pink); color: #3a0f18; font-weight: 700; }
+.gold-typed { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.gold-typed .b-btn { min-height: 40px; margin: 0; padding: 0 10px; font-size: 13.5px; }
+.gold-result { margin: 0; }
+.gold-result:empty { display: none; }
+.shop-total { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; min-height: 56px; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.shop:not(.is-split) > .shop-total { position: sticky; top: 0; z-index: 3; border-radius: 0 0 10px 10px; }
+.coach .shop-total { border-color: #8d5560; background: var(--coach2); }
+/* Nothing scrolls past in the strip above it. */
+.coach .shop:not(.is-split) > .shop-total { box-shadow: 0 -8px 0 var(--coach); }
+.shop-sum { flex: 1 1 0; margin: 0; line-height: 1.3; }
+.shop-total.is-over { border-color: var(--hot); color: var(--hot); }
+.coach .shop-total.is-over { border-color: #ffd9a0; color: #ffd9a0; }
+.shop-total .b-btn { flex: none; min-height: 40px; margin: 0; padding: 0 10px; font-size: 13.5px; }
+.shop-total .b-reset-confirm .b-btn { padding-inline: 8px; }
+.cb .shop-total .b-reset-confirm { position: absolute; inset: -1px -1px auto; min-height: 56px; translate: none; width: auto; max-width: none; justify-content: center; gap: 4px 6px; padding: 6px 4px; font-size: 13.5px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
+.shop-total .b-reset-confirm .b-btn { color: inherit; }
+.shop:not(.is-split) > .shop-total .b-reset-confirm { background: var(--paper); color: var(--ink); }
+/* The total never covers the control that has focus. */
+.coach-body:has(.shop:not(.is-split) > .shop-total), html:has(.shop:not(.is-split) > .shop-total) { scroll-padding-top: 64px; }
+.basket-line { margin: 6px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.shop > .tool-problems { margin: 0 0 8px; }
+.shop-items { min-width: 0; }
+.shop > .shop-items { margin-top: 14px; }
+.shop-search { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13.5px; }
+.shop-search input { flex: 1 1 0; min-width: 0; max-width: 20em; }
+.shop-gone h4 { margin: 8px 0 4px; }
+.shop-gone ul, .shop-list, .basket-lines { list-style: none; margin: 0; padding: 0; }
+.shop-group h4 { margin: 0; }
+.cb .shop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; width: 100%; min-height: 44px; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
+.coach .shop-head, .coach .shop-row { border-color: #8d5560; }
+.shop-head[aria-disabled="true"] { cursor: default; }
+.shop-head:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.shop-mark { width: 1em; }
+.shop-count, .shop-bought { font-size: 12.5px; font-weight: 400; opacity: 0.85; }
+.shop-bought { font-weight: 700; opacity: 1; }
+.shop-row { display: grid; grid-template-columns: minmax(0, 1fr) 5.9em auto; align-content: center; align-items: center; gap: 0 6px; min-height: 52px; padding: 3px 0 3px 6px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; }
+.shop-row.is-bought { border-left-color: currentcolor; background: color-mix(in srgb, currentcolor 7%, transparent); }
+.shop-row .eq-name { font-size: 14.5px; font-weight: 700; }
+.shop-row .eq-fig, .shop-row .eq-props { display: block; font-size: 12.5px; line-height: 1.3; }
+.shop-row .eq-props { font-size: 11.5px; opacity: 0.8; }
+.shop-row .pack-contents { grid-column: 1 / -1; font-size: 13px; }
+.shop-row .pack-toggle { color: inherit; min-height: 24px; }
+.shop-cost { font-size: 13.5px; line-height: 1.25; text-align: right; }
+.shop-poor { display: block; font-size: 11px; }
+.shop-qty { display: inline-flex; align-items: center; gap: 3px; }
+.cb .shop-qty .b-btn.ab-step { width: 36px; min-width: 36px; height: 40px; min-height: 40px; margin: 0; padding: 0; }
+.cb .shop-qty .b-btn[aria-disabled="true"] { opacity: 0.4; border-style: dashed; cursor: not-allowed; }
+.shop-n { min-width: 2ch; text-align: center; }
+/* On the sheet: items in as many columns as fit, the basket to their right, or above them where there is no room. */
+.shop.is-split { container-type: inline-size; }
+.shop-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 14px; }
+.basket { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+@container (max-width: 760px) {
+  .shop-cols { grid-template-columns: minmax(0, 1fr); }
+  .basket { order: -1; position: static; max-height: none; }
+}
+.basket-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 6px; padding: 2px 0; font-size: 13.5px; }
+.basket .shop-total { flex-wrap: wrap; margin-top: 8px; border-width: 1px 0 0; border-radius: 0; padding-inline: 0; background: none; }
+.basket .shop-sum { flex-basis: 100%; }
+.picker .shop-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); column-gap: 14px; }
+.cb .picker .shop-head { min-height: 32px; padding-block: 5px; }
+.picker .shop-row { min-height: 40px; padding-block: 2px; }
+.cb .picker .shop-qty .b-btn.ab-step { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
+.picker .shop-search { margin-top: 0; }

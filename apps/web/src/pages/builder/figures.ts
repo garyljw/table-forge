@@ -1,4 +1,4 @@
-import { POINT_BUY_MIN, encodeEquipmentPicks, encodeWearing, type ArmorStats, type EquipmentPick, type WearingChoice } from "@table-forge/core";
+import { POINT_BUY_MIN, encodeBasket, encodeEquipmentPicks, encodeWearing, withQuantity, type ArmorStats, type EquipmentPick, type WearingChoice } from "@table-forge/core";
 import type { BuilderOptionsResponse, EquipmentTable } from "@table-forge/shared";
 import { baseScores } from "../abilityScoreState.js";
 import { ARMOR_CLASS_KEY } from "../builderArmor.js";
@@ -12,12 +12,14 @@ export type Hand = "main" | "off";
 export interface Figures {
   /** From one item of an equipment group's pick. */
   pick: (groupId: string, pick: EquipmentPick, ref: EquipmentTable | null, itemId: string | null) => string | null;
+  /** From buying one more of a shop item, which is the weapon or armour record `itemId`. */
+  buy: (shopId: string, ref: EquipmentTable, itemId: string) => string | null;
   /** From a change to what is worn and held: the attack of `weapon` in that hand, or with no weapon the Armour Class. */
   worn: (patch: Partial<WearingChoice>, weapon?: { id: string; hand: Hand }) => string | null;
 }
 
 /**
- * The figures beside the equipment and wearing options. Each is read from the sheet as it would be with that choice (for an equipment pick
+ * The figures beside the equipment, shop and wearing options. Each is read from the sheet as it would be with that choice (for an equipment pick
  * of armour or a shield, with it put on), made the same way as the sheet's own preview, so a row and the sheet never disagree. The sheets
  * made are kept, so that hovering works nothing out again: make a new one of these when the draft or the rules data changes.
  */
@@ -47,21 +49,30 @@ export function makeFigures(options: BuilderOptionsResponse, get: (key: string) 
     const attack = (hand === "off" ? (off ?? main) : (main ?? off))?.attack;
     return attack?.state === "ok" && attack.bonus !== null && attack.damage !== null ? `${attack.bonus} to hit, ${attack.damage}` : null;
   };
+  /** From `change` to what is owned, which gives the item: a weapon's attack, or the Armour Class with the armour or shield put on. */
+  const gained = (change: () => Record<string, string>, ref: EquipmentTable | null, itemId: string | null) => {
+    if (itemId === null || (ref !== "weapons" && ref !== "armor")) return null;
+    const armor: ArmorStats | undefined = ref === "armor" ? env.armors.get(itemId) : undefined;
+    if ((ref === "armor" && !armor) || unscored()) return null;
+    const owned = change();
+    if (!armor) return attackOf(sheet(owned), itemId);
+    const ac = armorClass(sheet({ ...owned, ...(armor.category === "shield" ? { ws: "1" } : { wa: itemId }) }));
+    if (!ac) return null;
+    // What is filled in for the player leaves off armour that carries a penalty: the sheet will not show this figure until they put it on.
+    if (armorClass(sheet(owned)) === ac) return `Armour Class ${ac}`;
+    return `Armour Class ${ac} if you ${armor.category === "shield" ? "carry" : "wear"} it`;
+  };
   return {
-    pick: (groupId, pick, ref, itemId) => {
-      if (itemId === null || (ref !== "weapons" && ref !== "armor")) return null;
-      const armor: ArmorStats | undefined = ref === "armor" ? env.armors.get(itemId) : undefined;
-      if ((ref === "armor" && !armor) || unscored()) return null;
-      const patch: Record<string, string> = { eq: encodeEquipmentPicks({ ...current().equipmentPicks, [groupId]: pick }) };
-      if (armor?.category === "shield") patch.ws = "1";
-      else if (armor) patch.wa = itemId;
-      if (!armor) return attackOf(sheet(patch), itemId);
-      const ac = armorClass(sheet(patch));
-      if (!ac) return null;
-      // What is filled in for the player leaves off armour that carries a penalty: the sheet will not show this figure until they put it on.
-      if (armorClass(sheet({ eq: patch.eq! })) === ac) return `Armour Class ${ac}`;
-      return `Armour Class ${ac} if you ${armor.category === "shield" ? "carry" : "wear"} it`;
-    },
+    pick: (groupId, pick, ref, itemId) => gained(() => ({ eq: encodeEquipmentPicks({ ...current().equipmentPicks, [groupId]: pick }) }), ref, itemId),
+    buy: (shopId, ref, itemId) =>
+      gained(
+        () => {
+          const basket = current().gold.basket;
+          return { gb: encodeBasket(withQuantity(basket, shopId, (basket.find((l) => l.itemId === shopId)?.quantity ?? 0) + 1)) };
+        },
+        ref,
+        itemId,
+      ),
     worn: (patch, weapon) => {
       if (unscored()) return null;
       const model = sheet(encodeWearing({ ...current().wearing, ...patch }));

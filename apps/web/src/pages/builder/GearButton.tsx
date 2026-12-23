@@ -28,7 +28,7 @@ export function GearButton({ compact, pressed, bad, disabled, describedBy, onPre
  * The words of one item: its name, then what this character would get from it (`figure`), or its own line (`stats`) while that cannot be
  * worked out. A weapon's properties go under its figure where there is room.
  */
-export function ItemText({ name, figure, stats, weapon, compact }: { name: string; figure: string | null; stats: string | null; weapon?: Parameters<typeof weaponPropertiesText>[0] | null; compact: boolean }) {
+export function ItemText({ name, figure, stats, weapon, compact }: { name: ReactNode; figure: string | null; stats: string | null; weapon?: Parameters<typeof weaponPropertiesText>[0] | null; compact: boolean }) {
   const shown = figure ?? stats;
   const props = figure && weapon && !compact ? weaponPropertiesText(weapon) : null;
   return (

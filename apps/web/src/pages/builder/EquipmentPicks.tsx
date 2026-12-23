@@ -339,8 +339,9 @@ function Shown({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /**
- * A roll on a table: roll it here or type in a real roll. The number is what is kept (`value`, null for none yet; `valid` when the table's die
- * can give it); the words come from the table. With `onClear`, a button (`clearLabel`) takes the roll away again.
+ * A roll on a table, in one quiet block: roll it here, or unfold the field and type in a real roll. The number is what is kept (`value`, null
+ * for none yet; `valid` when the table's die can give it); the words come from the table. `offer` is said while there is no roll, `say` words
+ * the result. With `onClear`, a button (`clearLabel`) takes the roll away again.
  */
 export function TableRoll({
   table,
@@ -352,6 +353,8 @@ export function TableRoll({
   onSet,
   onClear,
   clearLabel,
+  offer,
+  say,
 }: {
   table: RollTableData | null;
   failed: boolean;
@@ -363,13 +366,18 @@ export function TableRoll({
   onSet: (value: string) => void;
   onClear?: () => void;
   clearLabel?: string;
+  offer?: string;
+  say?: (text: string) => ReactNode;
 }) {
   const typedId = useId();
   const errId = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [typing, setTyping] = useState(false);
   const asked = useAskAgain();
+  const rowRef = useRef<HTMLDivElement>(null);
   const rollRef = useRef<HTMLButtonElement>(null);
+  const typeRef = useRef<HTMLButtonElement>(null);
   const failedRef = useRef<HTMLParagraphElement>(null);
   const cleared = useRef(false);
   // The clear button goes away with the roll, so focus moves to the button that rolls (or, when the table failed to load, to that message).
@@ -378,13 +386,14 @@ export function TableRoll({
     cleared.current = false;
     (rollRef.current ?? failedRef.current)?.focus();
   }, [value]);
-  const clearButton = onClear && (
+  // The words above the buttons change with a roll: the buttons stay where they are.
+  const stay = () => rowRef.current && keepInPlace(rowRef.current);
+  const clearButton = onClear && value !== null && (
     <button
       type="button"
-      className="b-btn"
-      // Keeps its room before there is a roll, so that the first one pushes nothing down.
-      style={value === null ? { visibility: "hidden" } : undefined}
+      className="b-btn roll-quiet"
       onClick={() => {
+        stay();
         cleared.current = true;
         asked.drop();
         setError(null);
@@ -400,7 +409,7 @@ export function TableRoll({
         <p ref={failedRef} tabIndex={-1} className="b-quiet" role="alert">
           The list for {label} could not be loaded. Reload the page to try again.
         </p>
-        {value !== null && clearButton && <div className="ab-toolbar">{clearButton}</div>}
+        {clearButton && <div className="roll-row">{clearButton}</div>}
       </div>
     ) : (
       <p className="b-quiet">Loading the list of {label}{"\u2026"}</p>
@@ -409,8 +418,10 @@ export function TableRoll({
   const { min, max } = dieRange(table.dice);
   const die = table.dice;
   const roll = () => {
+    stay();
     asked.answer();
     setError(null);
+    setTyping(false);
     onSet(String(rollOnDice(die, rollDie)));
   };
   const submit = (e: FormEvent) => {
@@ -420,47 +431,62 @@ export function TableRoll({
       setError(`Type a whole number from ${min} to ${max}.`);
       return;
     }
+    stay();
     setError(null);
     setText("");
-    asked.answer();
+    setTyping(false);
+    // An open question is answered, which takes focus to "Roll again"; otherwise it goes back to the button that unfolded the field.
+    if (asked.confirming) asked.answer();
+    else typeRef.current?.focus({ preventScroll: true });
     onSet(String(n));
   };
   // A row with no text still counts: it shows under the entry's own label.
   const got = value !== null && valid ? (rowText(table, Number(value)) ?? emptyRow) : null;
   return (
     <div className="table-roll">
-      <div className="ab-toolbar">
-        {value === null ? (
-          <button type="button" ref={rollRef} className="b-btn ab-action" onClick={roll}>
-            Roll {die}
-          </button>
-        ) : (
-          <RollAgain asked={asked} question="Clear roll?" onYes={roll} />
-        )}
-        <form className="gold-typed" onSubmit={submit} noValidate>
-          <label htmlFor={typedId}>
-            Or type in your own roll ({min} to {max})
-          </label>{" "}
-          <input id={typedId} type="text" inputMode="numeric" autoComplete="off" value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />{" "}
-          <button type="submit" className="b-btn">
-            Use this roll
-          </button>
-        </form>
-        {clearButton}
-      </div>
-      {error && (
-        <p id={errId} className="ab-error" role="alert">
-          {error}
-        </p>
-      )}
       {/* Always there, so that the first result is announced. */}
       <p className="roll-result" aria-live="polite">
-        {got !== null && (
+        {got === null ? (
+          offer
+        ) : say ? (
+          say(got)
+        ) : (
           <>
             You rolled {value}: <strong>{got}</strong>
           </>
         )}
       </p>
+      <div ref={rowRef} className="roll-row">
+        {value === null ? (
+          <button type="button" ref={rollRef} className="b-btn" onClick={roll}>
+            Roll {die}
+          </button>
+        ) : (
+          <RollAgain asked={asked} question="Clear roll?" onYes={roll} />
+        )}
+        <button type="button" ref={typeRef} className="b-btn roll-quiet" aria-expanded={typing} onClick={() => setTyping(!typing)}>
+          Type a roll
+        </button>
+        {clearButton}
+      </div>
+      <Unfold>
+        {typing ? (
+          <form className="roll-typed" onSubmit={submit} noValidate>
+            <label htmlFor={typedId}>
+              Or type in your own roll ({min} to {max})
+            </label>
+            <input id={typedId} type="text" inputMode="numeric" autoComplete="off" value={text} aria-invalid={error ? true : undefined} aria-describedby={error ? errId : undefined} onChange={(e) => setText(e.target.value)} />
+            <button type="submit" className="b-btn">
+              Use this roll
+            </button>
+            {error && (
+              <p id={errId} className="ab-error" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+        ) : null}
+      </Unfold>
     </div>
   );
 }
