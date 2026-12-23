@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { trainingEmptyText, type SheetEntry, type SheetModel, type Selection } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
 import { PendingChoices } from "./PendingChoices.js";
+import { PickerContext, PickerSite, useOpener } from "./Picker.js";
 import { Meaning, Prompt } from "./parts.js";
-import { RemovedItems, SourceNames, useListDiff, useSettled } from "./sheetView.js";
+import { RemovedItems, SourceNames, Tallest, useListDiff, useSettled } from "./sheetView.js";
 import { EntryDetail, useDim } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
 
@@ -23,12 +24,14 @@ function Item({ text, entry, index, added }: { text: string; entry: SheetEntry; 
 }
 
 /** A list of things the character can use or speak, whose heading opens to say where they come from. */
-function ListPanel({ title, entry, meaning, none, hint, children }: { title: string; entry: SheetEntry | undefined; meaning: string; none: string; hint?: string; children?: ReactNode }) {
+function ListPanel({ title, entry, meaning, none, hint, action, top, children }: { title: string; entry: SheetEntry | undefined; meaning: string; none: string; hint?: string; action?: ReactNode; top?: ReactNode; children?: ReactNode }) {
   const items = entry?.items ?? [];
   const diff = useListDiff(entry);
   return (
     <Panel
       title={title}
+      action={action}
+      top={top}
       entry={entry}
       detail={
         entry ? (
@@ -53,18 +56,37 @@ function ListPanel({ title, entry, meaning, none, hint, children }: { title: str
 }
 
 /** Armour, weapon and tool training, and languages. */
-export function Training({ display, selection, onOpenStep }: { display: SheetModel; selection: Pick<Selection, "cls" | "subclass" | "race" | "subrace">; onOpenStep?: (id: StepId) => void }) {
+export function Training({ display, selection, onOpenStep }: { display: SheetModel; selection: Pick<Selection, "cls" | "subclass" | "race" | "subrace">; onOpenStep?: (id: StepId, what?: string) => void }) {
   // Nothing to show means nothing is picked, a record has no recorded facts, or there is no training.
   const none = trainingEmptyText(selection);
   const pending = useSettled(display).languageChoices;
+  const attrs = useOpener()("head:languages");
+  const openers = useContext(PickerContext);
+  const toChoose = pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} label="languages to choose" onOpenStep={onOpenStep} />;
   return (
     <section className="low-col" aria-labelledby="sheet-training-title">
       <h2 id="sheet-training-title">Training and languages</h2>
       <ListPanel title="Armour" entry={display.armor} none={none} hint={VITAL_HINTS.armor} meaning="The kinds of armour you are trained in. Your class and race can give it." />
       <ListPanel title="Weapons" entry={display.weapons} none={none} hint={VITAL_HINTS.weapons} meaning="The weapons you are trained in: whole groups (simple, martial) and individual weapons. A weapon already in a group you have is dimmed." />
       <ListPanel title="Tools" entry={display.tools} none="None yet." meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others." />
-      <ListPanel title="Languages" entry={display.languages} none="None yet." meaning="Languages you can speak and read: your race and background give some outright, and you pick others.">
-        {pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} label="languages to choose" onOpenStep={onOpenStep} />}
+      <ListPanel title="Languages" entry={display.languages} none="None yet." meaning="Languages you can speak and read: your race and background give some outright, and you pick others."
+        action={
+          "data-opener" in attrs && (
+            <button type="button" className="quiet-btn head-pick" aria-label="Change languages" {...attrs} onClick={() => onOpenStep?.("skills", "languages")}>
+              Change
+            </button>
+          )
+        }
+        top={
+          openers && (
+            <>
+              <Tallest hold={openers.open ?? ""}>{toChoose}</Tallest>
+              <PickerSite at="languages" />
+            </>
+          )
+        }
+      >
+        {!openers && toChoose}
       </ListPanel>
     </section>
   );

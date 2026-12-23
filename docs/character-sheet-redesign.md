@@ -43,6 +43,7 @@
     - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` has four rows (two on a phone), the last being "and N more, marked on the sheet" when they do not all fit. Only things the sheet really marks are counted, and only gains or new values are said.
     - The lines are a snapshot of one choice. They go when the step changes, on Start again and on Clear. Rules data arriving never changes them.
     - **Nothing on screen moves to make room (owner, 2026-12-23).** Space is reserved up front: the foot is one height on every step; questions like "Clear all choices?" lie over the page; the four score methods share one layout; "Still to choose" ignores previews and changes only after a pick. New work on the builder follows this too.
+    - **Relaxed (owner, 2026-12-23): "moving is fine if we introduce animation".** Things may move to make room when it is animated. Still true: only a press moves things, never hovering or a preview, and the button just pressed stays under the pointer. Reduced-motion settings are respected.
     - Still moves, by design: "More", a list folding to the pick, and a number opened on the sheet. About and the page end can move down when the lower sheet columns or About grow past their room; they stay down until the step changes.
   - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
     - **Finish (owner, 2026-12-23), built.** Once every step is done, the last step's main button is "Finish" and earlier steps offer it quietly. It closes the coach (on a phone, it goes to the sheet); "Show coach" brings the same step back. It follows the list of steps, so when the spells step is added it goes before Finish and Finish waits for it.
@@ -65,13 +66,18 @@
     - Phone: all of it stays on the Choose view, as before.
     - Known: at 1180px wide, finishing a Rogue's Expertise shortens the "Still to choose" line and moves what is below it up 31px.
     - Not yet tried: Safari.
-  - [ ] **3c. Two ways of working, scores and skills.** Built 2026-12-23 on the same branch (not pushed); waiting for the owner to try it, then `/code-review` over all of piece 3. It replaces the laptop part of 3a and 3b.
+  - [x] **3c. Two ways of working, scores and skills.** Built 2026-12-23 on the same branch (not pushed); tried by the owner. It replaces the laptop part of 3a and 3b.
     - Coach on: scores and skills are in the coach (the phone's lists), with a star on the skills the character would be best at. The method, what is left, the suggestion and all six scores fit without scrolling at 1440 x 860.
     - Coach off: the controls are on the sheet (`Abilities.tsx`), each ability with its race "+1" when the race lets the player choose. A strip above the columns (`SheetTools.tsx`) holds the score method, the rolls, what is left and the skill choices. "Still to choose" goes to these without opening the coach.
     - Pressing a skill picked for another choice switches to that choice.
     - Known: at 800px wide with the coach off, unpicking a skill once all are chosen brings back the "Still to choose" line and moves what is below it down 31px. At 1180 x 800 with the coach on, Charisma is just under the foot.
     - Not yet tried: Safari, a real phone, a screen reader.
-  - [ ] **3d. The rest of the experienced mode:** class, race, background, their follow-ups and languages chosen on the sheet with the coach off. Until then, pressing one of those opens the coach.
+  - [ ] **3d. The rest of the experienced mode.** Built 2026-12-23 on the same branch (not pushed), after the owner said the coach "keeps opening"; waiting for the owner to try it, then `/code-review` over all of piece 3.
+    - With the coach off, only "Show coach" opens it. Class, race and background (with their follow-ups) unfold as rows of names under the sentence; Equipment and Languages unfold in their own boxes, which gain a "Change" button. `builder/Picker.tsx`; the content and commits are the coach's own.
+    - The class, race or background picker closes after a pick when nothing is left in it. Escape, Close or the same button also closes a picker; pressing elsewhere does not.
+    - Between 700 and 1180px wide, Equipment comes first and full width in the lower sheet.
+    - Known: Equipment is very long and narrow in its box (for piece 4). Races are listed in the coach's recommended order, which looks random without the coach. With a picker open at 1180 x 800, the abilities are below the window.
+    - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 

@@ -17,7 +17,8 @@ import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
-import { Ask, CardGroup, Choice } from "./builder/Cards.js";
+import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
+import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
 import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { reveal } from "./builder/reveal.js";
@@ -35,6 +36,7 @@ import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
+import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
 import { activeAfterPick, activeChoice, choiceTitles, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
@@ -49,6 +51,14 @@ import type { SkillRowPicks } from "./builder/Abilities.js";
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
+
+/** How long a finished pick stays on show before its picker closes itself. */
+export const PICK_SEEN = 350;
+
+/** What a sheet's picker chooses, when the coach is hidden. */
+type PickerStep = PickerId | "languages" | "equipment";
+const PICKER_TITLE: Record<PickerStep, string> = { class: "Class", race: "Race", background: "Background", languages: "Languages", equipment: "Equipment" };
+const PICKER_LABEL: Record<PickerStep, string> = { class: "Choose a class", race: "Choose a race", background: "Choose a background", languages: "Choose languages", equipment: "Choose equipment" };
 
 /** The width below which the builder uses the phone layout (the same breakpoint as the stylesheet). */
 export const NARROW_QUERY = "(max-width: 699px)";
@@ -285,6 +295,58 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const previewWearing = (patch: Partial<WearingChoice> | null) => setPreview(patch ? wearingPatch(sel.wearing, patch) : null);
   // One place to choose at a time: the coach while it shows (and on a phone, always), otherwise the sheet.
   const onSheet = !narrow && coachHidden;
+  // What is chosen on the sheet in a picker (the rest have their own controls on it). Not kept, and never the coach's open step.
+  const [picker, setPicker] = useState<{ step: PickerStep; opener: string; target?: string } | null>(null);
+  const pickerId = useId();
+  const pressed = useRef("");
+  const openerEl = (key: string) => [...(sheetRef.current?.querySelectorAll<HTMLElement>("[data-opener]") ?? [])].find((el) => el.dataset.opener === key) ?? null;
+  /** Where focus goes once the picker has closed. */
+  const returnTo = useRef<{ step: PickerStep; opener: string } | null>(null);
+  const closePicker = () => {
+    if (picker) returnTo.current = picker;
+    setPreview(null);
+    setPickedCard(null);
+    setPicker(null);
+  };
+  useEffect(() => {
+    const to = returnTo.current;
+    if (picker !== null || !to) return;
+    returnTo.current = null;
+    // The button may have gone with what it asked for: then the step's part of the sentence, or its heading's button.
+    const el = openerEl(to.opener) ?? openerEl(to.step === "equipment" || to.step === "languages" ? `head:${to.step}` : `slot:${to.step}`) ?? sheetRef.current;
+    el?.focus({ preventScroll: true });
+    // Focus brought back is not pointing at that part of the sentence, so nothing fades.
+    setSource(null);
+  }, [picker]);
+  // The coach shown (or a phone's width) takes over: there is one place to choose.
+  useEffect(() => {
+    if (!onSheet) setPicker(null);
+  }, [onSheet]);
+  /** Where a picker unfolds: below the row its button is in, or (for the far buttons about the class) in the class's usual place. */
+  const siteOf = (step: PickerStep, opener: string): PickerSiteName => (step === "equipment" || step === "languages" ? step : opener.startsWith("note:") ? "notes" : "who");
+  /** A card picked in a picker: it closes once its step has nothing left. */
+  const [pickedCard, setPickedCard] = useState<object | null>(null);
+  /** Keeps a button where it is on the screen while a picker above it folds away. */
+  const keepInPlace = (el: HTMLElement) => {
+    const top = el.getBoundingClientRect().top;
+    const until = performance.now() + 300;
+    const follow = () => {
+      const by = el.getBoundingClientRect().top - top;
+      if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: "instant" });
+      if (performance.now() < until && el.isConnected) requestAnimationFrame(follow);
+    };
+    requestAnimationFrame(follow);
+  };
+  const openPicker = (step: PickerStep, target?: string) => {
+    const opener = pressed.current;
+    if (picker?.opener === opener) return closePicker();
+    closeAllPopups();
+    setPreview(null);
+    setPickedCard(null);
+    const button = openerEl(opener);
+    if (button && picker && siteOf(picker.step, picker.opener) !== siteOf(step, opener)) keepInPlace(button);
+    setPicker({ step, opener, target });
+  };
   const skillInput = pickInput(sel, finalModifiers(committedModel));
   const active = onSheet ? activeChoice(choices, checked, wantedChoice) : null;
   const pickSkill = (c: NonNullable<typeof active>, next: string[]) => {
@@ -364,7 +426,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     resetName();
     // Back to the start: the first step is open again.
     setOpenId("class");
-    hideCoach(false);
     setConfirmingReset(false);
   };
   const cancelReset = () => {
@@ -396,10 +457,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (narrow) showChoices();
     else focusPanel.current = true;
   };
-  /** Opens a step from the sheet (the sentence, or a "Still to choose" button), shows the coach and moves focus into the panel. */
+  /** Opens a step from the sheet (the sentence, or a "Still to choose" button) where the coach shows, and moves focus into the panel. */
   const openStep = (id: StepId) => {
-    // Shown for now only: what is remembered is the Hide/Show button's business.
-    setCoachHidden(false);
     setSource(null);
     setOpenId(id);
     if (narrow) return showChoices();
@@ -432,7 +491,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     el?.focus({ preventScroll: true });
     el?.scrollIntoView?.({ block: "nearest", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
-  /** A "Still to choose" button: to the control on the sheet where the sheet has one, otherwise to the step in the coach. */
+  /** A sheet button: with the coach hidden, to the control on the sheet or a picker (never the coach); otherwise to the step in the coach. */
   const chooseFromSheet = (id: StepId, what?: string) => {
     if (onSheet && id === "abilities") {
       if (what === "bonus") return focusOnSheet(`[data-choice="${bonuses.find((f) => f.picked.length < f.choice.count)?.index}"]:not(:disabled)`);
@@ -446,7 +505,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
         flushSync(() => setWantedChoice(c.id));
         return focusOnSheet('[data-pick="open"] button', '[data-pick="picked"] button', `[data-choice-id="${c.id}"]`);
       }
+      const language = skillStepChoices(choices).find((x) => x.kind === "language" && titles.get(x.id) === what);
+      return openPicker("languages", language && `pick:${language.id}`);
     }
+    if (onSheet && id === "equipment") {
+      const titles = groupTitles(equipment.groups, equipmentData);
+      const group = equipment.groups.find((c) => titles.get(c.group.id) === what);
+      return openPicker("equipment", group && `group:${group.group.id}`);
+    }
+    if (onSheet && (id === "class" || id === "race" || id === "background")) return openPicker(id, what);
     openStep(id);
   };
   /** The foot bar leads to what is left. Unrolled dice come before the scores they give. */
@@ -501,6 +568,196 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   );
   // One section, placed by the mode: after the equipment, or between the gold roll and the shop.
   const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
+  const pickerCardProps = (patchOf: (c: Card) => ParamPatch) => ({
+    onPick: (c: Card) => {
+      // At once: whether the picker stays is decided from the step as it is with the pick in it.
+      flushSync(() => commit(patchOf(c)));
+      setPickedCard({});
+    },
+    onPreview: (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    repick: false,
+  });
+  /** The Class step's choices, in the coach or (compact) in the sheet's picker. */
+  const classChoices = (compact: boolean) => {
+    const Cards = compact ? CardList : CardGroup;
+    const cards = compact ? pickerCardProps : cardProps;
+    return (
+      <>
+        <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
+          <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
+        </div>
+        {cls && clsSubs.length > 0 && (
+          <Choice compact={compact} todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
+            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
+          </Choice>
+        )}
+        {cls && styleChoice && (
+          <Choice compact={compact} todo="style" term="Fighting Style" question={styleQuestion(cls.summary.name)}>
+            <Cards
+              label="Fighting Style"
+              name="fightingStyle"
+              heading="h4"
+              fold={toolPicks("class") !== null ? "Fighting Style" : undefined}
+              cards={fightingStyleCards(cls.summary.id, styleChoice)}
+              isSelected={(c) => sel.fightingStyle === c.secondary}
+              {...cards(stylePatch)}
+            />
+          </Choice>
+        )}
+        {toolPicks("class")}
+        <div className="b-foot">
+          {cls && (
+            <button type="button" className="b-btn b-clear" onClick={() => clear({ class: undefined, subclass: undefined, fs: undefined })}>
+              Clear class
+            </button>
+          )}
+        </div>
+      </>
+    );
+  };
+  /** The Race step's choices. */
+  const raceChoices = (compact: boolean) => {
+    const Cards = compact ? CardList : CardGroup;
+    const cards = compact ? pickerCardProps : cardProps;
+    return (
+      <>
+        <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
+          <Cards label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cards(racePatch)} />
+        </div>
+        {race && raceSubs.length > 0 && (
+          <Choice compact={compact} todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
+            <Cards
+              label="Subrace"
+              name="subrace"
+              heading="h4"
+              fold={toolPicks("race") !== null ? "subrace" : undefined}
+              cards={withAlone(races.subs, aloneCard(options, ranking, race))}
+              isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
+              {...cards(subracePatch)}
+            />
+          </Choice>
+        )}
+        {toolPicks("race")}
+        <div className="b-foot">
+          {race && (
+            <button
+              type="button"
+              className="b-btn b-clear"
+              onClick={() =>
+                clear({
+                  race: undefined,
+                  subrace: undefined,
+                  abc: undefined,
+                })
+              }
+            >
+              Clear race
+            </button>
+          )}
+        </div>
+      </>
+    );
+  };
+  /** The Background step's choices. */
+  const backgroundChoices = (compact: boolean) => {
+    const Cards = compact ? CardList : CardGroup;
+    const cards = compact ? pickerCardProps : cardProps;
+    return (
+      <>
+        <div role="group" aria-label="Backgrounds" data-todo="cards" tabIndex={-1}>
+          <Cards label="Background" name="background" fold={toolPicks("background") !== null ? "background" : undefined} cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cards(backgroundPatch)} />
+        </div>
+        {toolPicks("background")}
+        <div className="b-foot">
+          {background && (
+            <button type="button" className="b-btn b-clear" onClick={() => clear({ background: undefined })}>
+              Clear background
+            </button>
+          )}
+        </div>
+      </>
+    );
+  };
+  /** The Equipment step's choices. */
+  const equipmentChoices = (compact: boolean) => (
+    <>
+      {trinketOffer && (
+        // Its room is kept while the table loads.
+        <p className="trinket-line">
+          {trinketOffer !== "loading" && (
+            <button type="button" className="b-btn" onClick={() => showTodo("trinket")}>
+              {trinketOffer === "chosen" ? "Free trinket chosen" : "You can also have a free trinket (optional)"}
+            </button>
+          )}
+        </p>
+      )}
+      {compact && !(cls && background) && equipmentAsk.lines.map((l) => (
+        <p key={l} className="b-hint">{l}</p>
+      ))}
+      {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
+      {!compact && cls && background && equipmentAsk.lines.map((l) => (
+        <p key={l} className="b-hint">{l}</p>
+      ))}
+      {goldOn && wealth ? (
+        <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket}>
+          {freeTrinket}
+        </GoldShop>
+      ) : (
+        <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
+      )}
+      {!(goldOn && wealth) && freeTrinket}
+      {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
+    </>
+  );
+  const languages = skillStepChoices(choices).filter((c) => c.kind === "language");
+  const leftIn = (step: PickerStep) =>
+    (step === "languages" ? skillsLeft(languages, checked) : outstanding(step, stepInputs)).map((t) => t.label).join(", ");
+  // A class, race or background pick that leaves its step done closes the picker, after a moment to see it; otherwise what is left comes into view.
+  useEffect(() => {
+    if (!pickedCard || !picker || picker.step === "languages" || picker.step === "equipment") return;
+    const next = outstanding(picker.step, stepInputs)[0];
+    if (!next) {
+      const later = window.setTimeout(closePicker, PICK_SEEN);
+      return () => window.clearTimeout(later);
+    }
+    const el = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((x) => x.dataset.todo === next.target);
+    if (el && next.target !== "cards") el.scrollIntoView?.({ block: "nearest" });
+    // Only a new pick decides: everything else it reads is as of that render.
+  }, [pickedCard]);
+  const pickerContent = (step: PickerStep) => {
+    if (step === "class") return classChoices(true);
+    if (step === "race") return raceChoices(true);
+    if (step === "background") return backgroundChoices(true);
+    if (step === "equipment") return equipmentChoices(true);
+    if (languages.length === 0) return <p className="b-quiet">{!race || !background ? "Pick your race and background first: they decide which languages you can choose." : "There are no languages to choose."}</p>;
+    return <SkillPicks input={{ ...skillInput, choices: languages }} onChange={setSkillPick} onPreview={previewSkillPick} />;
+  };
+  const pickerSection = (p: NonNullable<typeof picker>) => (
+    <PickerSection
+      key={p.opener}
+      id={pickerId}
+      kind={p.step}
+      title={PICKER_TITLE[p.step]}
+      label={PICKER_LABEL[p.step]}
+      left={leftIn(p.step)}
+      opener={p.opener}
+      target={p.target}
+      anchor={() => openerEl(p.opener)}
+      bodyRef={panelRef as React.RefObject<HTMLDivElement | null>}
+      onClose={closePicker}
+    >
+      {pickerContent(p.step)}
+    </PickerSection>
+  );
+  const openers = onSheet
+    ? {
+        open: picker?.opener ?? null,
+        id: pickerId,
+        press: (key: string) => (pressed.current = key),
+        site: picker && siteOf(picker.step, picker.opener),
+        render: () => picker && pickerSection(picker),
+      }
+    : null;
   // The three names in the sentence, as picked and as a preview would leave them.
   const sentenceNames = (s: typeof sel) => ({
     race: s.subrace?.summary.name ?? s.race?.summary.name ?? null,
@@ -521,7 +778,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
   const steps = <StepBar open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
   // The sentence outlines the slot whose step is on screen; with no step on screen, the next one.
-  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: panelOnScreen === undefined && nextUnfinished === id });
+  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: onSheet ? picker?.step === id : openId === id && showChoose, next: panelOnScreen === undefined && nextUnfinished === id });
   // Equipment is the last step: the bar leads back from it to anything still unfinished.
   const onFrom = openId === null ? null : (stepAfter(openId) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;
@@ -536,6 +793,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
         }}
       >
         <SheetUiContext.Provider value={sheetUi}>
+        <PickerContext.Provider value={openers}>
           {narrow && steps}
           <div ref={sheetRef} tabIndex={-1} className="cb-sheet" role="region" aria-label="Character sheet">
             <div ref={topRef} className="cb-top">
@@ -574,7 +832,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
 
             {showSheet && (
               <>
-                <Who name={name} onName={setName} race={slot("race")} cls={slot("class")} background={slot("background")} controls={panelOnScreen} onOpen={openStep} onSource={setSource} display={display} />
+                <Who name={name} onName={setName} race={slot("race")} cls={slot("class")} background={slot("background")} controls={panelOnScreen} onOpen={chooseFromSheet} onSource={setSource} display={display} />
+                <PickerSite at="who" />
                 <SheetBody
                   race={race}
                   subrace={subrace}
@@ -615,129 +874,36 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     )}
                   </div>
                 )}
-          {openId === "class" && (
+          {openId === "class" && !onSheet && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
               <Ask question={classQuestion(narrow, increases && race ? race.summary.name : null)} />
-              <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
-                <CardGroup label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch)} />
-              </div>
-              {cls && clsSubs.length > 0 && (
-                <Choice todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
-                  <CardGroup label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch)} />
-                </Choice>
-              )}
-              {cls && styleChoice && (
-                <Choice todo="style" term="Fighting Style" question={styleQuestion(cls.summary.name)}>
-                  <CardGroup
-                    label="Fighting Style"
-                    name="fightingStyle"
-                    heading="h4"
-                    fold={toolPicks("class") !== null ? "Fighting Style" : undefined}
-                    cards={fightingStyleCards(cls.summary.id, styleChoice)}
-                    isSelected={(c) => sel.fightingStyle === c.secondary}
-                    {...cardProps(stylePatch)}
-                  />
-                </Choice>
-              )}
-              {toolPicks("class")}
-              <div className="b-foot">
-                {cls && (
-                  <button type="button" className="b-btn b-clear" onClick={() => clear({ class: undefined, subclass: undefined, fs: undefined })}>
-                    Clear class
-                  </button>
-                )}
-              </div>
+              {classChoices(false)}
             </section>
           )}
-          {openId === "race" && (
+          {openId === "race" && !onSheet && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
               <Ask question={raceQuestion(cls && races.base.some((c) => c.fit) ? cls.summary.name : null)} />
-              <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
-                <CardGroup label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch)} />
-              </div>
-              {race && raceSubs.length > 0 && (
-                <Choice todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
-                  <CardGroup
-                    label="Subrace"
-                    name="subrace"
-                    heading="h4"
-                    fold={toolPicks("race") !== null ? "subrace" : undefined}
-                    cards={withAlone(races.subs, aloneCard(options, ranking, race))}
-                    isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
-                    {...cardProps(subracePatch)}
-                  />
-                </Choice>
-              )}
-              {toolPicks("race")}
-              <div className="b-foot">
-                {race && (
-                  <button
-                    type="button"
-                    className="b-btn b-clear"
-                    onClick={() =>
-                      clear({
-                        race: undefined,
-                        subrace: undefined,
-                        abc: undefined,
-                      })
-                    }
-                  >
-                    Clear race
-                  </button>
-                )}
-              </div>
+              {raceChoices(false)}
             </section>
           )}
-          {openId === "background" && (
+          {openId === "background" && !onSheet && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
               <Ask question={backgroundQuestion(bgMatch.hint)} />
-              <div role="group" aria-label="Backgrounds" data-todo="cards" tabIndex={-1}>
-                <CardGroup label="Background" name="background" fold={toolPicks("background") !== null ? "background" : undefined} cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch)} />
-              </div>
-              {toolPicks("background")}
-              <div className="b-foot">
-                {background && (
-                  <button type="button" className="b-btn b-clear" onClick={() => clear({ background: undefined })}>
-                    Clear background
-                  </button>
-                )}
-              </div>
+              {backgroundChoices(false)}
             </section>
           )}
-          {/* With the coach hidden these two are chosen on the sheet, so they are not offered here as well. */}
+          {/* With the coach hidden the choices are made on the sheet (and its pickers), so no step offers them here as well. */}
           {openId === "skills" && !onSheet && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("skills")} aria-label="Choose skills and languages">
               <Ask question={skillsQuestion(!cls || !race || !background ? "waiting" : skillStepChoices(choices).length === 0 ? "none" : "choose")} />
               <SkillPicks input={skillInput} reserve={!narrow} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
             </section>
           )}
-          {openId === "equipment" && (
+          {openId === "equipment" && !onSheet && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("equipment")} aria-label="Choose equipment">
               {/* Once there is a choice of how to get it, the words that differ between the two go below the buttons, so that those stay put. */}
               <Ask question={cls && background ? { ...equipmentAsk, lines: [] } : equipmentAsk} />
-              {trinketOffer && (
-                // Its room is kept while the table loads.
-                <p className="trinket-line">
-                  {trinketOffer !== "loading" && (
-                    <button type="button" className="b-btn" onClick={() => showTodo("trinket")}>
-                      {trinketOffer === "chosen" ? "Free trinket chosen" : "You can also have a free trinket (optional)"}
-                    </button>
-                  )}
-                </p>
-              )}
-              {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
-              {cls && background && equipmentAsk.lines.map((l) => (
-                <p key={l} className="b-hint">{l}</p>
-              ))}
-              {goldOn && wealth ? (
-                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket}>
-                  {freeTrinket}
-                </GoldShop>
-              ) : (
-                <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
-              )}
-              {!(goldOn && wealth) && freeTrinket}
-              {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
+              {equipmentChoices(false)}
             </section>
           )}
                 {openId === "abilities" && !onSheet && (
@@ -792,6 +958,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             </div>
           </section>
         )}
+        </PickerContext.Provider>
         </SheetUiContext.Provider>
       </SheetViewContext.Provider>
     </div>

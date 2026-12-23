@@ -2824,7 +2824,7 @@ describe("skills and languages step", () => {
       expect(stored().pk).not.toContain("athletics");
     });
 
-    it("'Still to choose' leads to the rows without opening the coach, but languages still open it", async () => {
+    it("'Still to choose' leads to the rows without opening the coach, and languages open their picker", async () => {
       await hidden(BASE);
       fireEvent.click(within(onSheet()).getByRole("button", { name: DUP }));
       expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
@@ -2833,7 +2833,8 @@ describe("skills and languages step", () => {
       // Escape here closes no hidden step.
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       fireEvent.click(within(onSheet()).getByRole("button", { name: "Keenfolk: choose 1 language" }));
-      expect(screen.getByRole("button", { name: "Hide coach" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Choose languages" })).toBeTruthy();
     });
 
     it("shows nothing to pick before a class is chosen", async () => {
@@ -5146,7 +5147,7 @@ describe("the redesigned sheet", () => {
     expect(document.querySelector(".dim")).toBeNull();
   });
 
-  it("hides and shows the coach, remembering it apart from the character, and opening a step shows it", async () => {
+  it("hides and shows the coach, remembering it apart from the character; only its button shows it", async () => {
     renderAt("/builder");
     await screen.findByLabelText("Character name");
     fireEvent.click(hideBtn());
@@ -5159,11 +5160,9 @@ describe("the redesigned sheet", () => {
     await screen.findByLabelText("Character name");
     expect(hideBtn().textContent).toBe("Show coach");
     fireEvent.click(slot("class"));
-    expect(hideBtn().textContent).toBe("Hide coach");
-    expect(coach().hasAttribute("inert")).toBe(false);
-    // Shown for now: the remembered choice is still to hide it, until the button says otherwise.
-    expect(localStorage.getItem(COACH_KEY)).toBe("hidden");
-    fireEvent.click(hideBtn());
+    // The sheet's own buttons never show it.
+    expect(hideBtn().textContent).toBe("Show coach");
+    expect(screen.getByRole("region", { name: "Choose a class" })).toBeTruthy();
     fireEvent.click(hideBtn());
     expect(localStorage.getItem(COACH_KEY)).toBeNull();
   });
@@ -5189,15 +5188,6 @@ describe("the redesigned sheet", () => {
       expect(stepBtn(step).getAttribute("aria-expanded")).toBe("true");
     }
     expect(sheet().getByRole("button", { name: "Brawler: choose 2 skills" })).toBeTruthy();
-  });
-
-  it("moves focus into the step when a slot is pressed with the coach hidden", async () => {
-    renderAt("/builder");
-    await screen.findByRole("radio", { name: "Brawler" });
-    fireEvent.click(hideBtn());
-    fireEvent.click(slot("class"));
-    expect(coach().hasAttribute("inert")).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Choose a class" }));
   });
 
   it("moves focus into the step from a phone's sheet view, even when that step is already the open one", async () => {
@@ -5594,15 +5584,15 @@ describe("Finish, once everything is chosen", () => {
     expect(coach().hasAttribute("inert")).toBe(true);
   });
 
-  it("Start again afterwards shows the coach at Class", async () => {
+  it("Start again afterwards leaves the coach hidden, to open at Class", async () => {
     await open(DONE, "Equipment");
     fireEvent.click(main());
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
-    expect(screen.getByRole("button", { name: "Hide coach" })).toBeTruthy();
-    expect(coach().hasAttribute("inert")).toBe(false);
+    expect(coach().hasAttribute("inert")).toBe(true);
+    expect(localStorage.getItem(KEY)).toBe("hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
     expect(screen.getByRole("region", { name: "Choose a class" })).toBeTruthy();
-    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   describe("on a phone", () => {
@@ -5732,5 +5722,174 @@ describe("setting the scores on a wide screen", () => {
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Strength base score" }), { key: "Escape" });
     expect(screen.queryByRole("region", { name: "Ability scores" })).toBeNull();
     expect(document.activeElement).toBe(stepBtn("Ability scores"));
+  });
+});
+
+describe("choosing on a wide screen with the coach hidden", () => {
+  /** The test classes and backgrounds, with a Fighting Style for the Brawler and a language and equipment to choose. */
+  const gear = (name: string) => ({ kind: "item", ref: "items", itemId: null, name, quantity: 1 });
+  const PICKS = {
+    ...OPTIONS,
+    classes: OPTIONS.classes.map((c) =>
+      c.summary.id !== "zz_brawler"
+        ? c
+        : {
+            ...c,
+            facts: [
+              ...c.facts!,
+              { kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 1, source: src("Fighting Style") },
+              { kind: "startingEquipment", options: [{ entries: [gear("Zz club")] }, { entries: [gear("Zz stick")] }], level: 1, source: src("Equipment") },
+            ],
+          },
+    ),
+  };
+  beforeEach(() => void vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(PICKS)))));
+
+  const onSheet = () => document.querySelector(".cb-sheet") as HTMLElement;
+  const coachHidden = () => {
+    expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
+    expect(document.querySelector(".coach")!.hasAttribute("inert")).toBe(true);
+  };
+  /** The open picker (one that is closing is out of reach). */
+  const dialog = () => document.querySelector(".pick-fold:not([inert]) .picker") as HTMLElement | null;
+  const gone = () => waitFor(() => expect(dialog()).toBeNull());
+  const title = () => dialog()?.querySelector("h2")!.textContent ?? null;
+  const slot = (id: string) => document.querySelector(`[data-slot="${id}"]`) as HTMLButtonElement;
+  /** Presses a button and checks the coach stayed away. */
+  const press = (el: HTMLElement) => {
+    fireEvent.click(el);
+    coachHidden();
+  };
+  const sheetBtn = (name: string | RegExp) => within(onSheet()).getByRole("button", { name });
+  const option = (name: string) => within(dialog()!).getByRole("button", { name });
+  const hidden = async (path = "/builder") => {
+    localStorage.setItem("table-forge.builder.coach", "hidden");
+    renderAt(path);
+    await screen.findByLabelText("Character name");
+    coachHidden();
+  };
+
+  it("opens the right picker from each of the sheet's buttons, never the coach", async () => {
+    await hidden();
+    for (const [id, name] of [["class", "Class"], ["race", "Race"], ["background", "Background"]] as const) {
+      expect(slot(id).getAttribute("aria-expanded")).toBe("false");
+      press(slot(id));
+      expect(title()).toBe(name);
+      // Under the sentence, as a part of the sheet.
+      expect(slot(id).closest(".who")!.nextElementSibling!.contains(dialog())).toBe(true);
+      expect(slot(id).getAttribute("aria-expanded")).toBe("true");
+      expect(document.querySelectorAll(".picker")).toHaveLength(1);
+      // One line for each name: no question, no cards.
+      expect(within(dialog()!).queryByRole("radio")).toBeNull();
+    }
+    for (const [name, picker] of [["Change equipment", "Equipment"], ["Change languages", "Languages"], ["Choose or buy a weapon", "Equipment"]] as const) {
+      press(sheetBtn(name));
+      expect(title()).toBe(picker);
+    }
+  });
+
+  it("opens the follow-up asked for, in view and focused", async () => {
+    await hidden("/builder?class=zz_brawler&race=zz_rockfolk&background=zz_wayfarer");
+    press(sheetBtn(/^Choose a subrace/));
+    expect(title()).toBe("Race");
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("subrace");
+    press(sheetBtn(/^Not picked yet\. Pick one in the Class step/));
+    expect(title()).toBe("Class");
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("style");
+    press(sheetBtn(/^Brawler: .*club/i));
+    expect(title()).toBe("Equipment");
+  });
+
+  it("keeps the coach away for scores, skills and the Manual method", async () => {
+    await hidden("/builder?class=zz_brawler&race=zz_drifter");
+    press(sheetBtn("Manual"));
+    expect(dialog()).toBeNull();
+    press(sheetBtn("Set your ability scores"));
+    fireEvent.change(within(onSheet()).getAllByRole("spinbutton")[0]!, { target: { value: "15" } });
+    coachHidden();
+    for (const name of ["Set your ability scores", "Pick your race's ability bonus", "Brawler: choose 2 skills"]) press(sheetBtn(name));
+    expect(dialog()).toBeNull();
+  });
+
+  it("builds a character from blank, closing a picker once its step has nothing left", async () => {
+    await hidden();
+    press(slot("class"));
+    press(option("Brawler"));
+    // A Fighting Style is still to pick: it stays, and says so.
+    expect(dialog()!.textContent).toContain("Still to choose: a Fighting Style");
+    press(option("Zz Guarding"));
+    // The pick shows for a moment first.
+    expect(title()).toBe("Class");
+    await gone();
+    expect(document.activeElement).toBe(slot("class"));
+    press(slot("race"));
+    press(option("Drifter"));
+    await gone();
+    press(slot("background"));
+    press(option("Hermit"));
+    await gone();
+    press(sheetBtn("Change languages"));
+    press(within(dialog()!).getByRole("button", { name: /^Elvish/ }));
+    // More than one pick in a picker never closes it.
+    expect(title()).toBe("Languages");
+    press(option("Close"));
+    expect(document.activeElement).toBe(sheetBtn("Change languages"));
+    press(sheetBtn("Change equipment"));
+    press(within(dialog()!).getByRole("button", { name: /Zz club/ }));
+    expect(title()).toBe("Equipment");
+    press(option("Close"));
+    press(sheetBtn("Standard array"));
+    press(sheetBtn("Manual"));
+    within(onSheet())
+      .getAllByRole("spinbutton")
+      .forEach((input, i) => fireEvent.change(input, { target: { value: String(15 - i) } }));
+    press(sheetBtn(/^\+1 Strength from Drifter/));
+    press(sheetBtn(/^\+1 Dexterity from Drifter/));
+    for (const skill of ["Athletics", "History"]) press(rowOf("Skills", skill).querySelector("button")!);
+    expect([...onSheet().querySelectorAll(".todo")].filter((el) => (el as HTMLElement).style.visibility !== "hidden").map((el) => el.textContent)).toEqual(["Choose or buy a weapon"]); // none in this gear
+    for (const part of ["class=zz_brawler", "race=zz_drifter", "background=zz_hermit", "Elvish", "fs="]) expect(decodeURIComponent(draftUrl())).toContain(part);
+  });
+
+  it("picks a subclass in the class's picker", async () => {
+    await hidden();
+    press(slot("class"));
+    press(option("Zealot"));
+    expect(dialog()!.textContent).toContain("Still to choose: a subclass");
+    press(option("Flameheart"));
+    await gone();
+    // A finished one can be changed.
+    press(slot("class"));
+    expect(option("Flameheart").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("closes by Escape, Close or its button again, putting focus back; a press elsewhere leaves it", async () => {
+    await hidden("/builder?class=zz_mystic");
+    for (const close of [() => fireEvent.keyDown(document.activeElement!, { key: "Escape" }), () => press(option("Close")), () => press(slot("class"))]) {
+      press(slot("class"));
+      expect(document.activeElement).toBe(option("Mystic"));
+      close();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(slot("class"));
+    }
+    press(slot("class"));
+    fireEvent.pointerDown(screen.getByLabelText("Character name"));
+    expect(title()).toBe("Class");
+    press(slot("race"));
+    expect(title()).toBe("Race");
+    expect(document.querySelectorAll(".picker")).toHaveLength(1);
+    expect(draftUrl()).toContain("class=zz_mystic");
+  });
+
+  it("closes when the coach is shown, losing nothing", async () => {
+    await hidden("/builder?class=zz_mystic&race=zz_skyfolk");
+    const before = draftUrl();
+    press(slot("race"));
+    fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
+    expect(dialog()).toBeNull();
+    expect(draftUrl()).toBe(before);
+    // The sheet's buttons are the coach's again.
+    expect(slot("race").hasAttribute("aria-haspopup")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
+    expect(dialog()).toBeNull();
   });
 });

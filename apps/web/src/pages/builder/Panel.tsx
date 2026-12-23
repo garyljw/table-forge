@@ -7,7 +7,7 @@ import type { StepId } from "../builderSteps.js";
 /**
  * One titled part of the lower sheet. With `detail` the heading is a button that opens it in place. With an `entry` it also previews and glows.
  */
-export function Panel({ title, level: H = "h3", entry, detail, steps, linesDim = false, className = "", children }: { title: string; level?: "h2" | "h3"; entry?: SheetEntry; detail?: ReactNode; steps?: StepId[]; linesDim?: boolean; className?: string; children: ReactNode }) {
+export function Panel({ title, level: H = "h3", entry, detail, steps, linesDim = false, className = "", action, top, children }: { title: string; level?: "h2" | "h3"; entry?: SheetEntry; detail?: ReactNode; steps?: StepId[]; linesDim?: boolean; className?: string; /** A button beside the heading. */ action?: ReactNode; /** What stands between the heading and the rest. */ top?: ReactNode; children: ReactNode }) {
   const headId = useId();
   const view = useEntryView(entry);
   // A list marks its own added and removed lines, so it neither repeats the old list nor colours what is unchanged.
@@ -28,12 +28,14 @@ export function Panel({ title, level: H = "h3", entry, detail, steps, linesDim =
             title
           )}
         </H>
+        {action}
         {view.was !== null && !list.changed && (
           <span className="was" title={`was ${view.was}`}>
             was {view.was}
           </span>
         )}
       </div>
+      {top}
       {detail && <Fold at={at}>{detail}</Fold>}
       <div className="sheet-value">{children}</div>
       <SourceNames tags={entry?.tags} isNew={view.isNewTag} />

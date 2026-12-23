@@ -4,6 +4,7 @@ import { useEntryView } from "./sheetView.js";
 import { SheetUiContext } from "./sheetUi.js";
 import type { SheetModel } from "../builderSheet.js";
 import { article } from "./questions.js";
+import { useOpener } from "./Picker.js";
 
 export interface SlotPick {
   /** The picked name, or null when nothing is picked. */
@@ -16,6 +17,7 @@ export interface SlotPick {
 
 /** One choice inside the sentence: a button that opens its step. Pointing at a filled one keeps what came from it bright. */
 function Slot({ step, label, pick, empty, controls, onOpen, onSource }: { step: StepId; label: string; pick: SlotPick; empty: string; controls?: string; onOpen: (id: StepId) => void; onSource: (id: StepId | null) => void }) {
+  const opener = useOpener();
   const show = () => onSource(pick.value === null ? null : step);
   const hide = () => onSource(null);
   const changed = pick.preview !== undefined;
@@ -32,6 +34,7 @@ function Slot({ step, label, pick, empty, controls, onOpen, onSource }: { step: 
       onMouseLeave={hide}
       onFocus={show}
       onBlur={hide}
+      {...opener(`slot:${step}`)}
     >
       {shown ?? empty}
       <span className="sr-only">

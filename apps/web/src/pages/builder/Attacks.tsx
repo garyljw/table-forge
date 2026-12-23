@@ -3,6 +3,7 @@ import { ATTACK_KEY_PREFIX, NOT_RECORDED } from "../builderAttacks.js";
 import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
 import { Prompt } from "./parts.js";
+import { useOpener } from "./Picker.js";
 import { SourceNames } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useOpen, useValue } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
@@ -49,6 +50,7 @@ function AttackRow({ entry }: { entry: SheetEntry }) {
 
 /** The attacks: the main and off hand, the unarmed strike, then the other weapons owned. Lines are the sheet's `attack.*` entries, in model order. */
 export function Attacks({ display, onChooseGear }: { display: SheetModel; onChooseGear?: (id: StepId) => void }) {
+  const opener = useOpener();
   const lines = Object.values(display).filter((e) => e.key.startsWith(ATTACK_KEY_PREFIX));
   return (
     <Panel title="Attacks" level="h2" className="sheet-attacks" linesDim={lines.length > 0} steps={[...new Set(lines.flatMap(stepsOf))]}>
@@ -62,7 +64,7 @@ export function Attacks({ display, onChooseGear }: { display: SheetModel; onChoo
         </ul>
       )}
       {lines.some((e) => e.noWeapons) && (
-        <button type="button" className="todo" onClick={() => onChooseGear?.("equipment")}>
+        <button type="button" className="todo" onClick={() => onChooseGear?.("equipment")} {...opener("attacks")}>
           Choose or buy a weapon
         </button>
       )}

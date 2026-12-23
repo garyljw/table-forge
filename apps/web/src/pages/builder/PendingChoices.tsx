@@ -1,10 +1,12 @@
 import type { SheetEntry } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
 import { SourceNames, useEntryView } from "./sheetView.js";
+import { useOpener } from "./Picker.js";
 
 /** The picks still to make (by default those of the Skills and languages step), each a button that opens the step that makes them. */
 export function PendingChoices({ entry, label, onOpenStep, step = "skills" }: { entry: SheetEntry; label: string; onOpenStep?: (id: StepId, what?: string) => void; step?: StepId }) {
   const view = useEntryView(entry);
+  const opener = useOpener();
   return (
     <div className={`prof-pending ${view.className}`} data-key={entry.key}>
       <h4>
@@ -13,7 +15,7 @@ export function PendingChoices({ entry, label, onOpenStep, step = "skills" }: { 
       <ul>
         {(entry.items ?? []).map((t, i) => (
           <li key={i}>
-            <button type="button" className="todo pending-open" onClick={() => onOpenStep?.(step, t)}>
+            <button type="button" className="todo pending-open" onClick={() => onOpenStep?.(step, t)} {...(step === "skills" || step === "equipment" ? opener(`pending:${step}:${t}`) : {})}>
               {t}
             </button>
             <SourceNames tags={entry.itemTags?.[i]} />

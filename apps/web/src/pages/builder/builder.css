@@ -591,3 +591,34 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 .cb .ab-bonus .ab-plus:disabled { opacity: 0.4; border-style: dashed; }
 /* A skill picked for another choice: a press goes to that choice. */
 .cb-sheet .prof-row[data-pick="other"] .prof-btn { box-shadow: none; outline: 1.5px dotted var(--hot); outline-offset: -2px; }
+
+/* A wide screen with the coach hidden: the choices that are not on the sheet's own controls unfold in it. */
+.pick-fold > div { display: flow-root; }
+.cb-sheet[data-folding] { pointer-events: none; }
+.picker { display: flex; flex-direction: column; margin: 8px 0; padding: 6px 10px 10px; border: 2px solid var(--ink); border-radius: 12px; }
+.picker-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.cb-sheet .picker-head h2 { margin: 0; }
+.picker-left { flex: 1 1 8em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb .picker-close { min-height: 32px; margin: 0 0 0 auto; padding: 2px 10px; font-size: 13px; }
+.picker-body { display: flex; flex-direction: column; }
+.picker-body [data-todo] { border-radius: 10px; }
+.picker-body .b-step-title { margin: 8px 0 4px; }
+.b-names { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.cb .picker .b-name { min-height: 32px; margin: 0; padding: 3px 12px; }
+.cb .picker .b-name[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+/* The mark keeps its room in every name, so that picking rewraps nothing. */
+.cb .picker .b-name::after { content: "\2713" / ""; padding-left: 6px; visibility: hidden; }
+.cb .picker .b-name[aria-pressed="true"]::after { visibility: visible; }
+.picker.is-equipment .pick-options, .picker .eq-mode .ab-methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+/* Languages are names to choose from: small, wrapped. What a taken one says is kept for screen readers. */
+.picker.is-languages .pick-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb .picker.is-languages .pick-btn { min-height: 32px; margin: 0; padding: 3px 10px; }
+.picker.is-languages .pick-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Clear's room is there before there is anything to clear, so that a pick does not lengthen the picker just before it closes. */
+.picker .b-foot { min-height: 36px; margin: 4px 0 0; }
+.cb .picker .b-foot .b-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; }
+/* Two columns or one: what is above the equipment's picker could grow as an option is tried, so it comes first while the coach is hidden. */
+@media (min-width: 700px) and (max-width: 1180px) {
+  .cb.coach-hidden .low > .low-col:nth-child(2) { order: -1; grid-column: 1 / -1; border-left: 0; padding-inline: 4px; }
+}
+.cb-sheet .box-head .head-pick { margin-left: auto; min-height: 24px; padding: 0 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }

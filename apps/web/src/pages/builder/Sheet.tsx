@@ -9,6 +9,7 @@ import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilit
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
+import { PickerSite, useOpener } from "./Picker.js";
 import { Tallest, useSettled } from "./sheetView.js";
 import { Training } from "./Training.js";
 import { VitalsRow } from "./Vitals.js";
@@ -69,6 +70,7 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
   const toPick = increases ? increases.choices.filter((c, i) => (valid[i]?.length ?? 0) < c.count) : [];
   const skills = display.skillChoices;
+  const opener = useOpener();
   return (
     <div className="ab-notes">
       <DotLegend display={display} />
@@ -80,7 +82,7 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
       {skills && (skills.items?.length ?? 0) > 0 && <PendingChoices entry={skills} label="skills to choose" onOpenStep={onOpenStep} />}
       {!race && <p className="b-quiet">Pick a race to add its bonuses.</p>}
       {subracePending && race && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("race")}>
+        <button type="button" className="todo" onClick={() => onOpenStep?.("race", "subrace")} {...opener("note:subrace")}>
           Choose a subrace, or just {race.summary.name}
         </button>
       )}
@@ -108,6 +110,7 @@ export function SheetBody(props: SheetBodyProps) {
       <Tallest hold={hold}>
         <AbilityNotes {...props} />
       </Tallest>
+      <PickerSite at="notes" />
       <Tallest className="low" hold={hold}>
         <div className="low-col">
           <Attacks display={display} onChooseGear={onOpenStep} />
