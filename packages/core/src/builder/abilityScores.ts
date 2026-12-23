@@ -2,6 +2,9 @@
  * Ways to set the six base ability scores (before any race bonus): point buy, the standard array,
  * rolling 4d6 and dropping the lowest, or typing numbers in. Pure maths: randomness is passed in.
  */
+import type { AbilityKey } from "@table-forge/shared";
+import type { AbilityRankEntry } from "./analysis.js";
+import { ABILITY_ORDER } from "./describe.js";
 
 /** Point buy: the total you may spend. */
 export const POINT_BUY_BUDGET = 27;
@@ -166,4 +169,16 @@ export function assignWithSwap<T>(current: readonly (T | null)[], slot: number, 
   }
   next[slot] = value;
   return next;
+}
+
+/**
+ * Which of `values` each ability should take, highest value to the ability ranked heaviest, and so on down. The result is in
+ * ABILITY_ORDER and holds indexes into `values`, so that equal rolls stay distinct. Equal weights (an ability missing from the
+ * ranking weighs nothing) keep ABILITY_ORDER; equal values are taken in the order given.
+ */
+export function suggestAssignment(values: readonly number[], ranking: readonly Pick<AbilityRankEntry, "ability" | "weight">[]): number[] {
+  const weight = (a: AbilityKey) => ranking.find((e) => e.ability === a)?.weight ?? 0;
+  const byValue = values.map((_, i) => i).sort((a, b) => values[b]! - values[a]! || a - b);
+  const byWeight = [...ABILITY_ORDER].sort((a, b) => weight(b) - weight(a));
+  return ABILITY_ORDER.map((a) => byValue[byWeight.indexOf(a)]!);
 }

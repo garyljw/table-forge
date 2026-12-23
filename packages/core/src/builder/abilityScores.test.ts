@@ -16,6 +16,7 @@ import {
   rollAbilitySets,
   rollFromDice,
   roll4d6DropLowest,
+  suggestAssignment,
   unassignedRollIndexes,
   unassignedStandardValues,
 } from "./index.js";
@@ -123,5 +124,38 @@ describe("assignments", () => {
     expect(assignWithSwap([15, 14, null], 2, 12)).toEqual([15, 14, 12]);
     expect(assignWithSwap([15, 14, null], 0, null)).toEqual([null, 14, null]);
     expect(assignWithSwap([15, 14, null], 0, 15)).toEqual([15, 14, null]);
+  });
+});
+
+describe("suggested assignment", () => {
+  const given = (indexes: number[], values: readonly number[]) => indexes.map((i) => values[i]!);
+  it("gives the highest value to the heaviest ability, and so on down", () => {
+    const ranking = [
+      { ability: "wisdom" as const, weight: 9 },
+      { ability: "constitution" as const, weight: 5 },
+      { ability: "dexterity" as const, weight: 4 },
+      { ability: "strength" as const, weight: 3 },
+      { ability: "charisma" as const, weight: 2 },
+      { ability: "intelligence" as const, weight: 1 },
+    ];
+    const values = given(suggestAssignment(STANDARD_ARRAY, ranking), STANDARD_ARRAY);
+    expect(values).toEqual([12, 13, 14, 8, 15, 10]);
+    expect([...values].sort()).toEqual([...STANDARD_ARRAY].sort());
+    expect(isValidStandardArrayAssignment(values)).toBe(true);
+    expect(isValidPointBuy(values)).toBe(true);
+    expect(pointBuyLeft(values)).toBe(0);
+  });
+  it("keeps ability order for ties and for abilities missing from the ranking", () => {
+    const ranking = [{ ability: "charisma" as const, weight: 2 }, { ability: "dexterity" as const, weight: 2 }, { ability: "strength" as const, weight: 0 }];
+    // Dexterity before Charisma, then Strength, Constitution, Intelligence, Wisdom in ability order.
+    expect(given(suggestAssignment(STANDARD_ARRAY, ranking), STANDARD_ARRAY)).toEqual([13, 15, 12, 10, 8, 14]);
+    expect(given(suggestAssignment(STANDARD_ARRAY, []), STANDARD_ARRAY)).toEqual([...STANDARD_ARRAY]);
+  });
+  it("places equal rolls by their index, each used once", () => {
+    const totals = [9, 14, 9, 17, 14, 9];
+    const got = suggestAssignment(totals, [{ ability: "intelligence" as const, weight: 3 }]);
+    expect(got).toEqual([1, 4, 0, 3, 2, 5]);
+    expect(isValidRollAssignment(got, totals.length)).toBe(true);
+    expect([...got].sort()).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });

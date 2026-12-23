@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { BuilderChoice } from "@table-forge/core";
-import { choiceTitles, pickOptions, problemText, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
+import { afterPress, bestPicks, choiceTitles, expertiseRoom, pickOptions, problemText, sheetChoices, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { SKILL_HINTS } from "./skillHints.js";
@@ -11,34 +11,30 @@ import { useHint } from "./Hint.js";
  * the choice comes from, in that record's step colour. Click to pick, click again to put back; with a single pick, clicking another
  * swaps. What the character already has is shown as taken. Invalid picks stay on screen, pressed, with a message, and are never removed.
  */
-export function SkillPicks({ input, onChange, onPreview }: { input: PickInput; onChange: (choiceId: string, picks: string[]) => void; onPreview?: (choiceId: string, picks: string[] | null) => void }) {
+export function SkillPicks({ input, onChange, onPreview, reserve = false }: { input: PickInput; onChange: (choiceId: string, picks: string[]) => void; onPreview?: (choiceId: string, picks: string[] | null) => void; /** A wide screen keeps room for what Expertise may come to offer, so that picking moves nothing below. */ reserve?: boolean }) {
   const titles = choiceTitles(input);
   return (
     <>
+      {sheetChoices(input.choices).length > 0 && <p className="b-hint star-key">{input.mods === null ? "Set your ability scores to see a \u2605 beside the ones you would be best at." : "\u2605 = you would be best at these."}</p>}
       {skillStepChoices(input.choices).map((c) => (
-        <PickGroup key={c.id} title={titles.get(c.id)!} input={input} choice={c} onChange={(p) => onChange(c.id, p)} onPreview={onPreview ? (p) => onPreview(c.id, p) : undefined} />
+        <PickGroup key={c.id} title={titles.get(c.id)!} input={input} choice={c} reserve={reserve} onChange={(p) => onChange(c.id, p)} onPreview={onPreview ? (p) => onPreview(c.id, p) : undefined} />
       ))}
     </>
   );
 }
 
-function PickGroup({ title, input, choice: c, onChange, onPreview }: { title: string; input: PickInput; choice: BuilderChoice; onChange: (picks: string[]) => void; onPreview?: (picks: string[] | null) => void }) {
+function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { title: string; input: PickInput; choice: BuilderChoice; reserve: boolean; onChange: (picks: string[]) => void; onPreview?: (picks: string[] | null) => void }) {
   const headId = useId();
   const checked = input.checked[c.id];
   const picks = checked?.picks ?? [];
   const problems = checked?.problems ?? [];
   const bad = new Set(problems.map((p) => p.value));
   const full = picks.length >= c.count;
-  /** The picks a click on this value would leave, or null when the click does nothing. */
-  const after = (v: string, taken: boolean): string[] | null => {
-    if (picks.includes(v)) return picks.filter((x) => x !== v);
-    if (taken) return null;
-    if (!full) return [...picks, v];
-    return c.count === 1 ? [v] : null;
-  };
   const options = pickOptions(input, c);
   const standard = options.filter((o) => !o.exotic);
   const exotic = options.filter((o) => o.exotic);
+  const best = new Set(c.kind === "language" ? [] : bestPicks(input, c).map((o) => o.value));
+  const gaps = reserve && c.kind === "expertise" ? Math.max(0, expertiseRoom(input, c) - options.length) : 0;
   const button = (o: PickOption) => (
     <PickButton
       key={o.value}
@@ -47,7 +43,8 @@ function PickGroup({ title, input, choice: c, onChange, onPreview }: { title: st
       picks={picks}
       full={full}
       bad={bad.has(o.value)}
-      next={after(o.value, o.takenBy !== undefined)}
+      star={best.has(o.value)}
+      next={afterPress(c, picks, o.value, o.takenBy !== undefined)}
       onChange={onChange}
       onPreview={onPreview}
     />
@@ -62,7 +59,15 @@ function PickGroup({ title, input, choice: c, onChange, onPreview }: { title: st
           {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
         </span>
       </div>
-      <div className="pick-options">{standard.map(button)}</div>
+      <div className="pick-options">
+        {standard.map(button)}
+        {Array.from({ length: gaps }, (_, i) => (
+          <button key={`gap-${i}`} type="button" className="b-btn tool-btn pick-btn" style={{ visibility: "hidden" }} disabled aria-hidden="true">
+            <span className="pick-line">{"\u00a0"}</span>
+            <span className="pick-sub">{"\u00a0"}</span>
+          </button>
+        ))}
+      </div>
       {exotic.length > 0 && (
         <>
           <h4 className="pick-exotic">Exotic {"—"} ask your DM</h4>
@@ -87,6 +92,7 @@ function PickButton({
   picks,
   full,
   bad,
+  star,
   next,
   onChange,
   onPreview,
@@ -96,6 +102,7 @@ function PickButton({
   picks: string[];
   full: boolean;
   bad: boolean;
+  star: boolean;
   next: string[] | null;
   onChange: (picks: string[]) => void;
   onPreview?: (picks: string[] | null) => void;
@@ -136,7 +143,15 @@ function PickButton({
         }}
       >
         <span className="pick-line">
-          <span className="pick-name">{o.label}</span>
+          <span className="pick-name">
+            {o.label}
+            {star && (
+              <>
+                <span aria-hidden="true"> {"\u2605"}</span>
+                <span className="sr-only">, you would be best at this</span>
+              </>
+            )}
+          </span>
           {o.total && <span className="pick-total">{o.total}</span>}
         </span>
         <span className="pick-sub">

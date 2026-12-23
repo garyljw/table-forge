@@ -36,6 +36,8 @@ export function Tallest({ hold, className, children }: { hold: string; className
       kept.current = { key, height: 0 };
       el.style.minHeight = "";
     }
+    // A picker open inside is not the block's own height.
+    if (el.querySelector(".pick-fold")) return;
     const height = el.offsetHeight;
     if (height <= kept.current.height) return;
     kept.current.height = height;
@@ -46,7 +48,7 @@ export function Tallest({ hold, className, children }: { hold: string; className
     ref.current!.style.minHeight = "";
   };
   return (
-    <div ref={ref} className={className} onClickCapture={forget}>
+    <div ref={ref} className={className} onClickCapture={(e) => !(e.target as Element).closest(".pick-fold, [data-opener]") && forget()}>
       {children}
     </div>
   );

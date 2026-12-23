@@ -13,7 +13,7 @@ function footHeight(): number {
 export function reveal(first: HTMLElement, last: HTMLElement): void {
   // The bar is always on screen: tabbing to it moves nothing.
   if (first.closest(".nextbar")) return;
-  const body = first.closest<HTMLElement>(".coach-body");
+  const body = first.closest<HTMLElement>(".coach-body, .picker-body");
   const own = body !== null && getComputedStyle(body).overflowY === "auto";
   const view = own ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight - footHeight() };
   const top = first.getBoundingClientRect().top - GAP;

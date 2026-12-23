@@ -25,10 +25,7 @@ export function raceQuestion(rankedFor: string | null): Question {
   };
 }
 
-export const ABILITY_QUESTION: Question = {
-  title: "What are you naturally good at?",
-  lines: ["Each number on the sheet is worked out from the score here plus your race's bonus."],
-};
+export const ABILITY_QUESTION: Question = { title: "What are you naturally good at?", lines: ["Your race's bonus is added for you."] };
 
 /** `matchHint` says why the backgrounds are not ranked, when they are not. */
 export function backgroundQuestion(matchHint: string | null): Question {

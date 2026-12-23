@@ -143,6 +143,21 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb .ac-messages { font-size: 12px; line-height: 1.35; margin-top: 2px; }
 .cb .ac-warn { color: light-dark(#8a4b00, #ffc27a); }
 
+/* A pressed button's heavier edge is there all along, so pressing it grows nothing. */
+.coach .b-btn:is(.pick-btn, .tool-btn, .ab-pick) { border-width: 2px; }
+/* A row for each score, in the coach. */
+.ab-rows { display: grid; gap: 4px; margin: 8px 0; }
+.ab-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.9em 136px; align-items: center; gap: 6px; height: 44px; }
+.ab-row-name { font-size: 14px; font-weight: 700; line-height: 1.2; }
+.ab-row .ab-key { position: static; margin-left: 4px; }
+.ab-row-total { font-size: 14px; color: var(--csoft); white-space: nowrap; }
+.ab-row .ab-set { height: 44px; margin: 0; }
+.cb .ab-row .ab-set .ab-step { width: 44px; height: 44px; min-height: 44px; }
+.cb .ab-row .ab-set .ab-select, .cb .ab-row .ab-set .ab-input { height: 44px; min-height: 44px; }
+.coach .ab-set .ab-select, .coach .ab-set .ab-input { background: var(--coach2); color: var(--cink); border-color: #8d5560; }
+.coach .ab-set .ab-wait { color: var(--csoft); }
+.coach .star-key { margin: 4px 0; }
+
 /* Ability columns */
 .abs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1.5px solid var(--ink); }
 .ab { padding: 8px 4px 6px; border-left: 1px solid var(--line); }
@@ -173,8 +188,30 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb .prof-dot.expert { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink); }
 .cb .prof-ex { font-size: 12px; font-weight: 700; color: var(--hot); }
 .cb-sheet .ab-also { font-size: 12.5px; color: var(--soft); padding: 4px; line-height: 1.35; }
+/*
+ * The score controls, set on the sheet: one row of one height under each score, whatever the method, kept while the coach shows so
+ * that opening the step moves nothing.
+ */
+.ab-set { display: flex; align-items: center; justify-content: center; gap: 4px; height: 40px; margin: 2px 0 4px; }
+.cb .ab-set .ab-ctl { margin: 0; }
+.cb .ab-set .ab-steps { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; }
+.cb .ab-set .ab-step { flex: none; width: 40px; height: 40px; min-height: 40px; min-width: 0; padding: 0; }
+.cb .ab-set .ab-step:disabled { opacity: 0.4; border-style: dashed; }
+.cb .ab-set .ab-base { flex: 0 1 2em; text-align: center; font-weight: 700; }
+.cb .ab-set .ab-select { height: 40px; min-height: 40px; padding: 0 2px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
+.cb .ab-set .ab-wait { font-size: 13px; }
+/* The box starts at the left, so it stays put when the words about a mistyped score appear beside it. */
+.ab-set:has(.ab-input) { justify-content: flex-start; padding-left: 4px; }
+.cb .ab-set .ab-input { flex: none; width: 3.6em; height: 40px; min-height: 40px; padding: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
+.cb .ab-set .ab-input[aria-invalid="true"] { border-color: var(--hot); }
+.cb .ab-set .ab-error { flex: 0 1 6.4em; color: var(--hot); font-size: 11px; line-height: 1.15; }
+/* Out of the flow, so that marking an ability changes no height. */
+.ab-name { position: relative; }
+.ab-key { position: absolute; right: 0; top: 0; font-size: 10px; font-weight: 700; line-height: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hot); }
+.abs:focus { outline: none; }
+
 /* The legend has a line of its own, then two lines are kept for what is still to choose. */
-.ab-notes { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 4px 16px; padding: 4px; min-height: 86px; }
+.ab-notes { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 4px 16px; padding: 4px; min-height: 90px; }
 .cb .dot-legend { display: flex; flex: 1 0 100%; justify-content: flex-end; gap: 2px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--soft); }
 .dot-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .cb .prof-pending { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0; border: 0; }
@@ -268,7 +305,7 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 /* Options that can't be pressed still say why, so they stay readable (4.5:1); the dashed edge and the cursor mark them. */
 .coach .pick-btn[aria-disabled="true"], .coach .pick-btn.is-taken[aria-disabled="true"] { opacity: 0.8; border-style: dashed; }
 .coach .pick-btn[aria-disabled="true"] .pick-sub { opacity: 1; }
-.coach .ab-step:disabled, .coach .ab-pick:disabled, .coach .tool-btn:disabled { opacity: 0.7; border-style: dashed; }
+.coach .ab-pick:disabled, .coach .tool-btn:disabled { opacity: 0.7; border-style: dashed; }
 .coach-body { flex: 1; overflow-y: auto; padding: 4px 16px 24px; overscroll-behavior: contain; }
 .coach-none { padding: 16px 4px; }
 .coach [data-todo] { scroll-margin-top: 8px; border-radius: 10px; }
@@ -353,6 +390,8 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .ab-roll .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
 .coach .ab-actrow { display: flex; align-items: center; gap: 8px; height: 44px; }
 .coach .ab-actrow p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
+/* The points left are what point buy is about, so they are large. */
+.coach .ab-status strong { font: 600 34px/1 var(--head); vertical-align: -4px; }
 .coach .ab-actrow .b-btn { flex: none; min-height: 44px; margin: 0; }
 /* Every "Roll again" in the coach asks as "Start again" does: the sheet's own box, over the button and right-aligned with it, inside the coach. */
 .b-again { position: relative; flex: none; }
@@ -376,20 +415,38 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 /* Room for a result from the start: gold takes a line, a trinket's words a few. */
 .coach .gold-result { min-height: 2.9em; }
 .coach .free-trinket .roll-result { min-height: 4.35em; }
-.coach .ab-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; }
-.coach .ab-row { display: flex; flex-direction: row; align-items: center; gap: 4px 8px; height: 44px; }
-.coach .ab-row-name { flex: 0 0 6.6em; color: var(--cink); }
-.coach .ab-row-total { flex: 0 0 4.4em; color: var(--csoft); font-size: 13px; }
-/* The controls take what is left of the line: the two buttons at its right, or a box filling it. */
-.coach .ab-row .ab-ctl { flex: 1 1 0; min-width: 0; margin: 0; }
-/* A height, not only the minimum: Safari ignores that on a select. */
-.coach .ab-row .ab-select { height: 44px; }
-.coach .ab-row .ab-steps { justify-content: flex-end; gap: 4px; }
-/* A mistyped score is explained where its total would be, so the row keeps its height. */
-.coach .ab-row:has(.ab-error) .ab-row-total { display: none; }
-.coach .ab-row .ab-ctl:has(+ .ab-error) { order: 1; }
-.coach .ab-row .ab-error { flex: 0 0 4.4em; color: #ffd9a0; font-size: 12px; line-height: 1.15; }
+/* The suggestion keeps the room of its button and two lines, with or without them. */
+.ab-suggestion { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; height: 100px; margin-top: 8px; }
+.coach .ab-suggestion .ab-use { flex: none; height: 44px; line-height: 1.2; padding: 2px 8px; overflow: hidden; }
+.coach .ab-suggestion p { height: 40px; margin: 0; line-height: 20px; overflow: hidden; }
 .coach .ab-die, .coach .ab-roll { background: var(--coach2); }
+/*
+ * The Ability scores step on a wide screen is packed close, so that the method, what is left, the suggestion and a row for each score show
+ * without scrolling. The words and the rolls share one place (once rolled, the rolls are there instead), so nothing below moves.
+ */
+@media (min-width: 700px) {
+  .coach .st-abil { padding-top: 0; }
+  .coach .st-abil > h2 { font-size: 24px; margin-bottom: 2px; }
+  .coach .st-abil > .b-hint { margin: 0 0 4px; }
+  .coach .st-abil .ab-method { margin-bottom: 0; }
+  .coach .st-abil .ab-methods { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .coach .st-abil .ab-method-btn { height: 38px; min-height: 38px; padding: 2px; font-size: 13px; line-height: 1.15; }
+  .coach .st-abil .ab-text { display: grid; align-content: center; height: 44px; margin-top: 4px; }
+  .coach .st-abil .ab-text > * { grid-area: 1 / 1; min-width: 0; margin: 0; }
+  .coach .st-abil .ab-text .b-hint { font-size: 13px; line-height: 1.35; }
+  .coach .st-abil .has-rolls .b-hint, .coach .st-abil .no-rolls .ab-rolls { visibility: hidden; }
+  .coach .st-abil .ab-actrow { height: 36px; }
+  .coach .st-abil .ab-actrow .b-btn { min-height: 34px; }
+  .coach .st-abil .ab-status strong { font-size: 24px; vertical-align: -2px; }
+  .coach .st-abil .ab-suggestion { height: 56px; gap: 2px; margin-top: 2px; }
+  .coach .st-abil .ab-suggestion .ab-use { height: 36px; min-height: 36px; margin: 0; }
+  .coach .st-abil .ab-suggestion p { height: 18px; font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+  .coach .st-abil .ab-rows { gap: 2px; margin: 4px 0 8px; }
+  .coach .st-abil .ab-row { height: 38px; }
+  .coach .st-abil .ab-row .ab-set { height: 36px; }
+  .cb .coach .st-abil .ab-row .ab-set .ab-step { width: 36px; height: 36px; min-height: 36px; }
+  .cb .coach .st-abil .ab-row .ab-set :is(.ab-select, .ab-input) { height: 36px; min-height: 36px; }
+}
 
 /* The six steps: in the coach on a wide screen, above the page on a phone */
 .stepbar-wrap { margin: 0; padding: 12px 12px 4px; }
@@ -429,6 +486,8 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
   .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
   .vit-cell.open { grid-column: 1 / -1; border-left: 0; }
+  /* Room for "set your scores" over three lines above a line such as darkvision: scores set just below must not move. */
+  .vit-cell:nth-child(n + 4) .vit-main { min-height: 98px; }
 }
 /* Ability columns follow the sheet's own width: six only while the longest skill name fits whole. */
 @container (max-width: 844px) {
@@ -458,6 +517,25 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   /* At the right even when it wraps to a line of its own: its question hangs from its right edge. */
   .cb .b-reset { margin-left: auto; }
   .cb .dot-legend { flex-wrap: wrap; }
+  /*
+   * The Ability scores step has everything on one screen, so it is packed close: the methods in one line, only the room each needs for
+   * its words (nothing below changes on a press within a method), then a row for each ability.
+   */
+  .coach-body:has(> .st-abil) { padding-top: 0; }
+  .coach .st-abil > h2 { margin-bottom: 0; }
+  /* A line of words alone needs less room than the roll button beside them. */
+  .coach .st-abil .ab-actrow:not(:has(button)) { height: 32px; }
+  .coach .st-abil .b-hint { margin-bottom: 0; }
+  .coach .st-abil .ab-method { margin-bottom: 0; }
+  .coach .st-abil .ab-methods { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .coach .st-abil .ab-method-btn { padding: 2px; font-size: 13.5px; line-height: 1.15; }
+  .coach .st-abil .ab-text { height: auto; min-height: 42px; margin-top: 6px; font-size: 14px; }
+  .coach .st-abil .ab-text .b-hint { margin-bottom: 4px; font-size: 14px; line-height: 1.4; }
+  .coach .st-abil .ab-suggestion { height: 88px; gap: 4px; margin-top: 0; }
+  /* A picked bonus is bolder with a heavier edge: fixed columns keep it from pushing the others along. */
+  .coach .st-abil .ab-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .coach .st-abil .ab-pick { width: 100%; padding: 0 2px; font-size: 13.5px; }
+  .coach .ab-set :where(button, select, input) { scroll-margin-bottom: calc(var(--nav-h) + 170px); }
   .coach .sheet-select > h2 { font-size: 24px; }
   .coach .b-more-btn { height: 44px; }
   /* The tray takes the foot of the screen while it is open. */
@@ -479,3 +557,68 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb, .cb *, .coach { animation: none !important; transition: none !important; }
   .cb .glow-a, .cb .glow-b { background-color: var(--hotwash); }
 }
+
+/*
+ * A wide screen picks skills and expertise on the sheet. A row that can be picked is outlined, and your own pick is filled: neither
+ * takes any room, so nothing moves.
+ */
+.cb-sheet .prof-row[data-pick] .prof-btn { box-shadow: inset 0 0 0 1.5px var(--hot); }
+.cb-sheet .prof-row[data-pick="open"] .prof-btn:hover { background: var(--hotwash); }
+.cb-sheet .prof-row[data-pick="picked"] .prof-btn { background: var(--hot); color: var(--paper); }
+.cb .prof-row[data-pick="picked"] :is(.prof-total, .prof-ex, .was) { color: var(--paper); }
+.cb .prof-row[data-pick="picked"] .prof-dot.on { background: var(--paper); border-color: var(--paper); }
+.cb .prof-row[data-pick="picked"] .prof-dot.expert { box-shadow: 0 0 0 1.5px var(--hot), 0 0 0 3px var(--paper); }
+@media (forced-colors: active) {
+  .cb-sheet .prof-row[data-pick] .prof-btn { outline: 1px solid ButtonText; outline-offset: -2px; }
+  .cb-sheet .prof-row[data-pick="picked"] .prof-btn { outline: 3px solid Highlight; outline-offset: -3px; }
+}
+/* The sheet's own tools, while the coach is hidden. Each line keeps its height whatever it holds. */
+.sheet-tools { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+.st-methods, .st-choice { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb .st-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; font-weight: 500; border-width: 2px; }
+.cb .st-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.st-state { flex-wrap: nowrap; height: 44px; }
+.st-state .ab-status { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
+.st-state .ab-action { flex: none; margin-left: 0; }
+.st-state .b-again > .b-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; }
+.st-state .ab-rolls { flex: 0 1 27em; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.st-state .ab-roll { justify-content: center; gap: 0; height: 40px; padding: 0; font-size: 12px; line-height: 1.2; }
+.st-state .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
+.ab-bonus { display: flex; justify-content: center; gap: 4px; height: 32px; margin-bottom: 4px; }
+.cb .ab-bonus .ab-plus { min-width: 40px; min-height: 30px; height: 30px; margin: 0; padding: 0 6px; font-size: 13px; border-width: 2px; }
+.cb .ab-bonus .ab-plus[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.cb .ab-bonus .ab-plus:disabled { opacity: 0.4; border-style: dashed; }
+/* A skill picked for another choice: a press goes to that choice. */
+.cb-sheet .prof-row[data-pick="other"] .prof-btn { box-shadow: none; outline: 1.5px dotted var(--hot); outline-offset: -2px; }
+
+/* A wide screen with the coach hidden: the choices that are not on the sheet's own controls unfold in it. */
+.pick-fold > div { display: flow-root; }
+.cb-sheet[data-folding] { pointer-events: none; }
+.picker { display: flex; flex-direction: column; margin: 8px 0; padding: 6px 10px 10px; border: 2px solid var(--ink); border-radius: 12px; }
+.picker-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.cb-sheet .picker-head h2 { margin: 0; }
+.picker-left { flex: 1 1 8em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb .picker-close { min-height: 32px; margin: 0 0 0 auto; padding: 2px 10px; font-size: 13px; }
+.picker-body { display: flex; flex-direction: column; }
+.picker-body [data-todo] { border-radius: 10px; }
+.picker-body .b-step-title { margin: 8px 0 4px; }
+.b-names { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.cb .picker .b-name { min-height: 32px; margin: 0; padding: 3px 12px; }
+.cb .picker .b-name[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+/* The mark keeps its room in every name, so that picking rewraps nothing. */
+.cb .picker .b-name::after { content: "\2713" / ""; padding-left: 6px; visibility: hidden; }
+.cb .picker .b-name[aria-pressed="true"]::after { visibility: visible; }
+.picker.is-equipment .pick-options, .picker .eq-mode .ab-methods { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+/* Languages are names to choose from: small, wrapped. What a taken one says is kept for screen readers. */
+.picker.is-languages .pick-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb .picker.is-languages .pick-btn { min-height: 32px; margin: 0; padding: 3px 10px; }
+.picker.is-languages .pick-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Clear's room is there before there is anything to clear, so that a pick does not lengthen the picker just before it closes. */
+.picker .b-foot { min-height: 36px; margin: 4px 0 0; }
+.cb .picker .b-foot .b-btn { min-height: 32px; margin: 0; padding: 2px 10px; font-size: 13px; }
+/* Two columns or one: what is above the equipment's picker could grow as an option is tried, so it comes first while the coach is hidden. */
+@media (min-width: 700px) and (max-width: 1180px) {
+  .cb.coach-hidden .low > .low-col:nth-child(2) { order: -1; grid-column: 1 / -1; border-left: 0; padding-inline: 4px; }
+}
+.cb-sheet .box-head .head-pick { margin-left: auto; min-height: 24px; padding: 0 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }

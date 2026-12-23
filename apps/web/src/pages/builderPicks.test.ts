@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderChoice, CheckedChoice, Modifiers } from "@table-forge/core";
-import { choiceTitles, pickOptions, type PickInput } from "./builderPicks.js";
+import { activeAfterPick, activeChoice, afterPress, bestPicks, choiceTitles, pickOptions, rowPicks, type PickInput } from "./builderPicks.js";
 
 const mods: Modifiers = { strength: 3, dexterity: 3, constitution: 0, intelligence: 0, wisdom: 1, charisma: 0 };
 
@@ -89,5 +89,50 @@ describe("choiceTitles", () => {
       "Fighter: choose 1 language (Zorp Tongues) (1 of 2)",
       "Fighter: choose 1 language (Zorp Tongues) (2 of 2)",
     ]);
+  });
+});
+
+describe("picking on the sheet", () => {
+  const a = choice({ id: "a", options: ["athletics", "perception", "stealth"] });
+  const b = choice({ id: "b", options: ["history", "insight"], count: 1 });
+  const lang = choice({ id: "l", kind: "language", options: ["Common"] });
+  const done = (picks: string[]): CheckedChoice => ({ picks, problems: [], valid: picks, complete: true });
+
+  it("says what a press leaves: toggle, taken, full, and a single pick swapping", () => {
+    expect(afterPress(a, [], "stealth", false)).toEqual(["stealth"]);
+    expect(afterPress(a, ["stealth"], "stealth", true)).toEqual([]);
+    expect(afterPress(a, [], "stealth", true)).toBeNull();
+    expect(afterPress(a, ["athletics", "stealth"], "perception", false)).toBeNull();
+    expect(afterPress(b, ["history"], "insight", false)).toEqual(["insight"]);
+  });
+
+  it("the active choice is the one asked for, else the first unfinished, never a language one", () => {
+    expect(activeChoice([lang, a, b], {}, null)?.id).toBe("a");
+    expect(activeChoice([lang, a, b], { a: done(["athletics", "stealth"]) }, null)?.id).toBe("b");
+    expect(activeChoice([a, b], { a: done(["athletics", "stealth"]) }, "a")?.id).toBe("a");
+    expect(activeChoice([a, b], {}, "gone")?.id).toBe("a");
+    expect(activeChoice([a, b], { a: done(["athletics", "stealth"]), b: done(["history"]) }, null)).toBeNull();
+    expect(activeChoice([a, b], {}, "")).toBeNull();
+    expect(activeChoice([lang], {}, null)).toBeNull();
+  });
+
+  it("moves on only when a pick completes the choice, to the next unfinished one if any", () => {
+    const one = { a: checked(["athletics"]) };
+    expect(activeAfterPick([a, b], {}, a, ["athletics"])).toBe("a");
+    expect(activeAfterPick([a, b], one, a, ["athletics", "stealth"])).toBe("b");
+    expect(activeAfterPick([a, b], { ...one, b: done(["history"]) }, a, ["athletics", "stealth"])).toBeNull();
+    expect(activeAfterPick([a, b], { b: done(["history"]) }, b, ["insight"])).toBe("b");
+  });
+
+  it("offers the best untaken skills, none without scores", () => {
+    const other = choice({ id: "o", options: ["athletics"], count: 1 });
+    const i = input([a, other], { o: checked(["athletics"]) });
+    expect(bestPicks(i, a).map((o) => o.value)).toEqual(["stealth", "perception"]);
+    expect(bestPicks(input([a], {}, null), a)).toEqual([]);
+  });
+
+  it("gives each row its state", () => {
+    const i = input([a], { a: checked(["athletics", "stealth"]) });
+    expect(Object.fromEntries(rowPicks(i, a).map((r) => [r.skill, r.state]))).toEqual({ athletics: "picked", stealth: "picked", perception: "full" });
   });
 });

@@ -207,3 +207,66 @@ export function skillsProgress(choices: readonly BuilderChoice[], checked: Reado
     complete: list.every((c) => checked[c.id]?.complete === true),
   };
 }
+
+/** The picks a press on `value` would leave, or null when the press does nothing: taken, or the choice is full (a single pick swaps). */
+export function afterPress(c: BuilderChoice, picks: readonly string[], value: string, taken: boolean): string[] | null {
+  if (picks.includes(value)) return picks.filter((x) => x !== value);
+  if (taken) return null;
+  if (picks.length < c.count) return [...picks, value];
+  return c.count === 1 ? [value] : null;
+}
+
+/** The step's choices that are made on the sheet's skill rows: skills and expertise, not languages. */
+export const sheetChoices = (choices: readonly BuilderChoice[]) => skillStepChoices(choices).filter((c) => c.kind !== "language");
+
+type Checked = Readonly<Record<string, CheckedChoice>>;
+
+/** The choice the rows are for: the one asked for while it exists, otherwise the first unfinished one. None when `wanted` is "" (switched off). */
+export function activeChoice(choices: readonly BuilderChoice[], checked: Checked, wanted: string | null): BuilderChoice | null {
+  const list = sheetChoices(choices);
+  if (wanted === "") return null;
+  return list.find((c) => c.id === wanted) ?? list.find((c) => checked[c.id]?.complete !== true) ?? null;
+}
+
+/** The choice asked for once `next` is picked in `c`: `c` still, or when this pick completes it the next unfinished one (null: none is). */
+export function activeAfterPick(choices: readonly BuilderChoice[], checked: Checked, c: BuilderChoice, next: readonly string[]): string | null {
+  const before = checked[c.id];
+  const completes = next.length >= c.count && next.length > (before?.picks.length ?? 0) && (before?.problems.length ?? 0) === 0;
+  if (!completes) return c.id;
+  const list = sheetChoices(choices);
+  const at = list.findIndex((x) => x.id === c.id);
+  return [...list.slice(at + 1), ...list.slice(0, at)].find((x) => checked[x.id]?.complete !== true)?.id ?? null;
+}
+
+/** The most skills (and tool) Expertise could ever offer this character: what is given, plus every skill still to be picked. */
+export function expertiseRoom(i: PickInput, c: BuilderChoice): number {
+  const picked = i.choices.filter((o) => o.kind === "skill").reduce((n, o) => n + o.count, 0);
+  return fixedSkillOwners(i).size + picked + (c.options.includes(THIEVES) ? 1 : 0);
+}
+
+/** The skills with the highest totals that `c` offers and the character does not already have, in `pickOptions` order. None without ability scores. */
+export function bestPicks(i: PickInput, c: BuilderChoice, most = 5): PickOption[] {
+  return pickOptions(i, c)
+    .filter((o) => c.options.includes(o.value) && o.total !== undefined && o.takenBy === undefined)
+    .slice(0, most);
+}
+
+/** How a skill's row on the sheet stands for one choice. `next` is what a press would leave (null: pressing does not pick). */
+export interface RowPick {
+  skill: SkillKey;
+  state: "picked" | "open" | "full" | "taken";
+  next: string[] | null;
+  takenBy?: string;
+}
+
+/** The rows `c` has something to say about: the skills it offers, and its own stored picks. */
+export function rowPicks(i: PickInput, c: BuilderChoice): RowPick[] {
+  const picks = i.checked[c.id]?.picks ?? [];
+  return pickOptions(i, c)
+    .filter((o) => Object.hasOwn(SKILL_ABILITY, o.value))
+    .map((o) => {
+      const next = afterPress(c, picks, o.value, o.takenBy !== undefined);
+      const state = picks.includes(o.value) ? "picked" : o.takenBy !== undefined ? "taken" : next ? "open" : "full";
+      return { skill: o.value as SkillKey, state, next, ...(o.takenBy !== undefined ? { takenBy: o.takenBy } : {}) };
+    });
+}

@@ -18,6 +18,7 @@ export function NextBar({
   last,
   onFinish,
   said,
+  chosen,
   hold,
 }: {
   /** What the open step still needs (empty when it is done). */
@@ -37,6 +38,8 @@ export function NextBar({
   /** Given once every step is done. */
   onFinish?: () => void;
   said: Said | null;
+  /** On a phone, the card just chosen from the tray. */
+  chosen?: string;
   /** The open step (and reset): what was said for another is not shown. */
   hold: string;
 }) {
@@ -78,7 +81,7 @@ export function NextBar({
   }
   return (
     <div className={`nextbar${narrow ? " is-narrow" : ""}`}>
-      <ChangedNote said={said?.hold === hold ? said : null} narrow={narrow} />
+      <ChangedNote said={said?.hold === hold ? said : null} narrow={narrow} chosen={chosen} />
       <p className="sr-only" role="status">
         {message || (onFinish ? "Everything is chosen" : "This step is done")}
       </p>

@@ -21,7 +21,7 @@ export function useSheetUi(source: StepId | null): SheetUi {
     if (openKey === null) return;
     const onKey = (ev: KeyboardEvent) => {
       // A pop-up or hint takes Escape first, and Escape inside the coach or the tray is theirs.
-      if (ev.key !== "Escape" || ev.defaultPrevented || (ev.target as Element | null)?.closest?.(".coach, .tray")) return;
+      if (ev.key !== "Escape" || ev.defaultPrevented || (ev.target as Element | null)?.closest?.(".coach, .tray, .picker")) return;
       ev.stopPropagation();
       const had = document.activeElement?.closest("[data-opened]");
       setOpenKey(null);

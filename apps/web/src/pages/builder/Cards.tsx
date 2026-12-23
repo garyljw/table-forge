@@ -87,14 +87,39 @@ export function Ask({ question }: { question: Question }) {
 }
 
 /** A follow-up choice of the step, which the bar at the foot of the coach can lead to. `term` is its name in the rules. */
-export function Choice({ todo, term, question, children }: { todo: string; term: string; question: Question; children: ReactNode }) {
+export function Choice({ todo, term, question, compact = false, children }: { todo: string; term: string; question: Question; /** In a picker the term stands alone. */ compact?: boolean; children: ReactNode }) {
   return (
     <div role="group" aria-label={term} data-todo={todo} tabIndex={-1}>
-      <h3 className="b-step-title">{question.title}</h3>
-      {question.lines.map((l) => (
-        <p key={l} className="b-hint">{l}</p>
-      ))}
+      <h3 className="b-step-title">{compact ? term : question.title}</h3>
+      {!compact &&
+        question.lines.map((l) => (
+          <p key={l} className="b-hint">{l}</p>
+        ))}
       {children}
+    </div>
+  );
+}
+
+/** The same cards in a sheet's picker: one line for each name, alphabetically, the current one marked. */
+export function CardList({ label, cards, isSelected, onPick, onPreview }: { label: string; cards: Card[]; isSelected: (c: Card) => boolean; onPick: (c: Card) => void; onPreview?: (c: Card | null) => void }) {
+  if (cards.length === 0) return <p className="b-quiet">Nothing to choose from.</p>;
+  return (
+    <div className="b-names" role="group" aria-label={label}>
+      {[...cards].sort((a, b) => a.name.localeCompare(b.name)).map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          className="b-btn b-name"
+          aria-pressed={isSelected(c)}
+          onClick={() => onPick(c)}
+          onMouseEnter={() => onPreview?.(c)}
+          onMouseLeave={() => onPreview?.(null)}
+          onFocus={() => onPreview?.(c)}
+          onBlur={() => onPreview?.(null)}
+        >
+          {c.name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -133,8 +158,9 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     lastPicked.current = picked;
     if (arrowing.current) return;
     setUnfolded(false);
-    if (picked !== null) toReveal.current = "pick";
-  }, [picked]);
+    // A phone (`repick`) picks through the tray, and the page decides where to go from there.
+    if (picked !== null && !repick) toReveal.current = "pick";
+  }, [picked, repick]);
   useLayoutEffect(() => {
     const what = toReveal.current;
     const el = root.current;
@@ -150,7 +176,6 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     const input = el.querySelector<HTMLInputElement>("input:checked");
     const card = input?.closest<HTMLElement>(".b-card-item");
     if (!input || !card || fold === undefined) return;
-    // On a phone the tray sent focus to the sheet; the picked card takes it back.
     if (!el.contains(document.activeElement) && !document.activeElement?.closest(".coach-body")) input.focus({ preventScroll: true });
     const following = [...(el.closest(".sheet-select")?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((n) => !n.contains(el) && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
     const last = following?.querySelector<HTMLElement>("h3") ?? following ?? card;

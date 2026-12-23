@@ -1,3 +1,4 @@
+import { useOpener } from "./Picker.js";
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, goodForOf, taglineOf, type CheckedChoice } from "@table-forge/core";
 import { Link } from "wouter";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
@@ -17,7 +18,7 @@ interface AboutProps {
   subrace: SpeciesOption | null;
   background: BackgroundOption | null;
   checked: Readonly<Record<string, CheckedChoice>>;
-  onOpenStep?: (id: StepId) => void;
+  onOpenStep?: (id: StepId, what?: string) => void;
 }
 
 function Tagline({ step, text, goodFor }: { step: StepId; text: string | null; goodFor?: string[] | null }) {
@@ -56,6 +57,7 @@ function RulesLinks({ cls, subclass, race, subrace, background }: Pick<AboutProp
 
 /** About the character: what the choices say about it, what it is good at, and what the background gave. */
 export function About({ display, cls, subclass, race, subrace, background, checked, onOpenStep }: AboutProps) {
+  const opener = useOpener();
   const ranking = cls ? classRanking(cls, subclass) : null;
   const fighting = cls ? classFighting(cls, subclass) : null;
   const subclassRules = classRuleFacts(subclass?.facts);
@@ -151,7 +153,7 @@ export function About({ display, cls, subclass, race, subrace, background, check
             }
           >
             {value("subclass") ?? (
-              <button type="button" className="todo" onClick={() => onOpenStep?.("class")}>
+              <button type="button" className="todo" onClick={() => onOpenStep?.("class", "subclass")} {...opener("about:subclass")}>
                 Not picked yet. {cls.summary.name} chooses one at level 1.
               </button>
             )}
@@ -167,7 +169,7 @@ export function About({ display, cls, subclass, race, subrace, background, check
             }
           >
             {value("fightingStyle") ?? (
-              <button type="button" className="todo" onClick={() => onOpenStep?.("class")}>
+              <button type="button" className="todo" onClick={() => onOpenStep?.("class", "style")} {...opener("about:style")}>
                 Not picked yet. Pick one in the Class step.
               </button>
             )}

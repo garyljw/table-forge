@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { startingEquipment, type EquipmentData, type EquipmentPicks, type SpeciesIncreases } from "@table-forge/core";
 import { parseAbilityState } from "./abilityScoreState.js";
-import { MESSAGE_FITS, STEPS, equipmentLeft, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
+import { MESSAGE_FITS, STEPS, afterPick, equipmentLeft, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
 
 const state = (qs: string) => {
   const p = new URLSearchParams(qs);
@@ -397,5 +397,32 @@ describe("what is left in the equipment step", () => {
     const stale = left(two, (id) => ({ [id]: { option: 7, subs: [] } }));
     expect(stale).toHaveLength(1);
     expect(stale[0]!.fix).toBeUndefined();
+  });
+});
+
+describe("where a phone goes after a card is chosen", () => {
+  const all: StepInputs = { ...none, className: "Zed", raceName: "Zed", backgroundName: "Zed", abilities: state(SPENT) };
+
+  it("goes first to what the step still needs", () => {
+    expect(afterPick("class", { ...all, subclassPending: true })).toEqual({ target: "subclass" });
+    expect(afterPick("class", { ...all, stylePending: true })).toEqual({ target: "style" });
+    expect(afterPick("race", { ...all, subracePending: true })).toEqual({ target: "subrace" });
+  });
+
+  it("goes to the next unfinished step after this one", () => {
+    expect(afterPick("class", { ...none, className: "Zed" })).toEqual({ step: "race" });
+    expect(afterPick("class", { ...all, backgroundName: null })).toEqual({ step: "background" });
+  });
+
+  it("wraps round to an earlier unfinished step when nothing later is left", () => {
+    expect(afterPick("background", { ...all, abilities: state("") })).toEqual({ step: "abilities" });
+  });
+
+  it("passes over steps that cannot be used yet", () => {
+    expect(afterPick("background", { ...none, backgroundName: "Zed" })).toEqual({ step: "class" });
+  });
+
+  it("stays when every step is done", () => {
+    expect(afterPick("background", all)).toBeNull();
   });
 });

@@ -1,13 +1,16 @@
-import { ABILITY_ORDER, abilityName, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
+import type { ComponentProps } from "react";
+import type { ReactNode } from "react";
+import { ABILITY_ORDER, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { SheetModel } from "../builderSheet.js";
 import { NONE, abilityKey } from "../builderSheet.js";
 import type { BackgroundOption, ClassOption, SpeciesOption } from "../builderLogic.js";
 import type { StepId } from "../builderSteps.js";
 import { About } from "./About.js";
-import { AbilityColumns } from "./Abilities.js";
+import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilities.js";
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
+import { PickerSite, useOpener } from "./Picker.js";
 import { Tallest, useSettled } from "./sheetView.js";
 import { Training } from "./Training.js";
 import { VitalsRow } from "./Vitals.js";
@@ -25,8 +28,15 @@ export interface SheetBodyProps {
   picks: ChoicePicks;
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
-  /** A "Still to choose" button opens this step. */
-  onOpenStep?: (id: StepId) => void;
+  /** A "Still to choose" button leads to this step; `what` says which choice in it. */
+  /** The tool picks still to make. */
+  toolsToChoose?: ComponentProps<typeof Training>["toolsToChoose"];
+  onOpenStep?: (id: StepId, what?: string) => void;
+  /** Above the ability columns, and in them, while a wide screen's coach is hidden: the choices are made on the sheet. */
+  tools?: ReactNode;
+  scoreControls?: ScoreControls | null;
+  /** The skill rows that can be picked from, while the sheet is picking. */
+  skillRows?: SkillRowPicks | null;
   /** Changes with the step (and a reset): the blocks may get shorter again. */
   hold: string;
 }
@@ -63,27 +73,30 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
   const toPick = increases ? increases.choices.filter((c, i) => (valid[i]?.length ?? 0) < c.count) : [];
   const skills = display.skillChoices;
+  const opener = useOpener();
   return (
     <div className="ab-notes">
       <DotLegend display={display} />
-      {unset.length > 0 && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("abilities")}>
-          {unset.length === ABILITY_ORDER.length ? "Set your ability scores" : `Still to set: ${unset.map(abilityName).join(", ")}`}
-        </button>
-      )}
-      {toPick.length > 0 && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("abilities")}>
+      {(increases?.choices.length ?? 0) > 0 && (
+        <button type="button" className="todo" style={toPick.length > 0 ? undefined : { visibility: "hidden" }} onClick={() => onOpenStep?.("abilities", "bonus")}>
           Pick your race&apos;s ability bonus
         </button>
       )}
       {skills && (skills.items?.length ?? 0) > 0 && <PendingChoices entry={skills} label="skills to choose" onOpenStep={onOpenStep} />}
       {!race && <p className="b-quiet">Pick a race to add its bonuses.</p>}
       {subracePending && race && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("race")}>
+        <button type="button" className="todo" onClick={() => onOpenStep?.("race", "subrace")} {...opener("note:subrace")}>
           Choose a subrace, or just {race.summary.name}
         </button>
       )}
       {race && !increases && <p className="b-quiet">Race bonuses are not recorded yet for this race.</p>}
+      {/*
+        The same words however many are left (the columns show which). Last in the line, and its room always kept, so that the line wraps the
+        same with or without it and setting or clearing scores moves nothing below.
+      */}
+      <button type="button" className="todo" style={unset.length > 0 ? undefined : { visibility: "hidden" }} onClick={() => onOpenStep?.("abilities", "scores")}>
+        Set your ability scores
+      </button>
     </div>
   );
 }
@@ -94,8 +107,13 @@ export function SheetBody(props: SheetBodyProps) {
   return (
     <>
       <VitalsRow display={display} />
-      <AbilityColumns display={display} />
-      <AbilityNotes {...props} />
+      {props.tools}
+      <AbilityColumns display={display} controls={props.scoreControls} picks={props.skillRows} />
+      {/* Kept as tall as it has been, so that choosing what it lists does not pull up what follows. */}
+      <Tallest hold={hold}>
+        <AbilityNotes {...props} />
+      </Tallest>
+      <PickerSite at="notes" />
       <Tallest className="low" hold={hold}>
         <div className="low-col">
           <Attacks display={display} onChooseGear={onOpenStep} />
@@ -103,7 +121,7 @@ export function SheetBody(props: SheetBodyProps) {
         <div className="low-col">
           <EquipmentBox display={display} onOpenStep={onOpenStep} />
         </div>
-        <Training display={display} selection={{ cls, subclass, race, subrace }} onOpenStep={onOpenStep} />
+        <Training display={display} selection={{ cls, subclass, race, subrace }} toolsToChoose={props.toolsToChoose} onOpenStep={onOpenStep} />
       </Tallest>
       <Tallest hold={hold}>
         <About display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} checked={checked} onOpenStep={onOpenStep} />

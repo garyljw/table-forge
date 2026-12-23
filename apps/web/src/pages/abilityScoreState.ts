@@ -1,12 +1,7 @@
-import {
-  POINT_BUY_MIN,
-  isValidManualScore,
-  isValidPointBuy,
-  isValidRollAssignment,
-  isValidStandardArrayAssignment,
-  rollFromDice,
-  type AbilityRoll,
-} from "@table-forge/core";
+import type { AbilityKey } from "@table-forge/shared";
+import { POINT_BUY_MIN, isValidManualScore, isValidPointBuy, isValidRollAssignment, isValidStandardArrayAssignment, rollFromDice, suggestAssignment, STANDARD_ARRAY, type AbilityRankEntry, type AbilityRoll, encodeChoicePicks, speciesIncreasesByOwner, validateChoicePicks, type ChoicePicks, type IncreaseChoice, type SpeciesIncreases } from "@table-forge/core";
+import type { SpeciesOption } from "./builderLogic.js";
+import type { ParamPatch } from "../hooks/useQueryParams.js";
 
 /**
  * The ability-score method and each method's values, kept in the builder draft (browser storage).
@@ -121,3 +116,56 @@ export const rollAssignPatch = (v: readonly (number | null)[]): Patch => listPat
 /** New rolls always clear the old assignment. */
 export const rollsPatch = (rolls: readonly AbilityRoll[]): Patch => ({ abr: encodeRolls(rolls), abra: undefined });
 
+
+/** The one or two abilities the class leans on, from its ranking. */
+export const leanAbilities = (ranking: readonly AbilityRankEntry[] | null): AbilityKey[] => (ranking ?? []).filter((e) => e.weight > 0).slice(0, 2).map((e) => e.ability);
+
+/** The change that sets the suggested scores for the chosen method, or null where there is nothing to suggest (manual, or not rolled yet). */
+export function suggestionPatch(s: AbilityState, ranking: readonly AbilityRankEntry[] | null): Patch | null {
+  if (!ranking || s.method === "manual") return null;
+  if (s.method === "roll") return s.rolls && rollAssignPatch(suggestAssignment(s.rolls.map((r) => r.total), ranking));
+  // Point buy takes the standard array too: it costs exactly the budget.
+  const values = suggestAssignment(STANDARD_ARRAY, ranking).map((i) => STANDARD_ARRAY[i]!);
+  return s.method === "pointBuy" ? pointBuyPatch(values) : standardArrayPatch(values);
+}
+
+/** One of the race's free-choice increases, with the record it came from and the valid picks made in it. */
+export interface FreeChoice {
+  owner: string;
+  choice: IncreaseChoice;
+  /** Its place among the choices, which is how picks are stored. */
+  index: number;
+  picked: AbilityKey[];
+}
+
+/** Every free choice of the race and subrace, in the order of `increases.choices`. */
+export function freeChoices(race: SpeciesOption | null, subrace: SpeciesOption | null, increases: SpeciesIncreases | null, picks: ChoicePicks): FreeChoice[] {
+  if (!increases) return [];
+  const own = speciesIncreasesByOwner(race && { name: race.summary.name, facts: race.facts }, subrace && { name: subrace.summary.name, facts: subrace.facts });
+  const valid = validateChoicePicks(increases.choices, picks);
+  return own.flatMap((o) => o.inc.choices.map((choice) => ({ owner: o.name, choice }))).map((x, index) => ({ ...x, index, picked: valid[index] ?? [] }));
+}
+
+/** Whether pressing `ability` in this choice does anything: not excluded, and there is room (a single pick swaps). */
+export function canToggle({ choice, picked }: FreeChoice, ability: AbilityKey): boolean {
+  return !choice.excludes.includes(ability) && (picked.includes(ability) || choice.count === 1 || picked.length < choice.count);
+}
+
+/** The patch that picking (or unpicking) `ability` in choice `index` makes. */
+export function togglePatch(all: readonly FreeChoice[], index: number, ability: AbilityKey): ParamPatch {
+  const next = all.map((f) => [...f.picked]);
+  const group = next[index] ?? [];
+  if (group.includes(ability)) next[index] = group.filter((a) => a !== ability);
+  else if (all[index]?.choice.count === 1) next[index] = [ability];
+  else next[index] = [...group, ability];
+  return { abc: encodeChoicePicks(next) };
+}
+
+/** The abilities the class relies on most among those the choice allows, up to its count; none without a ranking. */
+export function suggestedAbilities(choice: IncreaseChoice, ranking: AbilityRankEntry[] | null): AbilityKey[] {
+  if (!ranking) return [];
+  return ranking
+    .filter((e) => e.weight > 0 && !choice.excludes.includes(e.ability))
+    .slice(0, choice.count)
+    .map((e) => e.ability);
+}
