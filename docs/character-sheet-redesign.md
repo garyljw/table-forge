@@ -32,6 +32,12 @@
   - Ability columns: six from 845px of sheet width, three below that (container query), two on a phone. The top line shares the breadcrumb row only when both fit (`useCrumbsBeside.ts`).
   - Known limits: pointing at the race does not light numbers it feeds only through an ability score (same as the mockup); several "Still to choose" links share a label ("Fighter: choose one"), to be named better in piece 2; not tried in Safari or on a real phone.
 - [ ] **2. The coach.** Questions in plain English, options as light rows, "what that changed", Next, hide and show.
+  - [ ] **2a. Questions and light rows.** Built 2026-12-23 on branch `builder-coach`, waiting for the owner to try it.
+    - The questions' wording is in `builder/questions.ts`. Each step and follow-up keeps its game term as the accessible name.
+    - A row's details unfold in the picked row, or with "More" without picking. No pop-ups and no numeric scores on rows.
+    - Also fixed (it was live): with the page scrolled down, a preview slid the coach under the pointer, so a click could pick the row above. The coach is now only as tall as the part of its column on screen (`useFillHeight` in `Coach.tsx`).
+  - [ ] **2b. "What that changed"** after each choice, and the foot bar around it. `diffSheets` and `describeChange` in `builderSheet.ts` already work out the changes for the phone tray.
+  - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.

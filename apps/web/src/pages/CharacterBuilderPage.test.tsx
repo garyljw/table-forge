@@ -174,6 +174,8 @@ const slotBtn = (panel: ReturnType<typeof within>, label: string, name: string) 
 const chooseIn = (panel: ReturnType<typeof within>, label: string, name: string) => fireEvent.click(slotBtn(panel, label, name));
 const offLocked = (panel: ReturnType<typeof within>) => slotBtns(panel, "Off hand").every((b) => b.getAttribute("aria-disabled") === "true");
 const radio = (name: string) => screen.getByRole("radio", { name });
+/** The part of a card that unfolds: what holds its "more" details. */
+const foldOf = (name: string) => radio(name).closest(".b-card")!.querySelector(".b-fold > div") as HTMLElement;
 /** Unfolds a card group that shows only its pick. */
 const change = async (what: string) => fireEvent.click(await screen.findByRole("button", { name: `Change ${what}` }));
 const cards = (group: string) => within(screen.getByRole("radiogroup", { name: group })).getAllByRole("radio").map((r) => r.closest(".b-card-item")!.textContent ?? "");
@@ -332,7 +334,7 @@ describe("character builder", () => {
     expect(sheet().getByRole("link", { name: "Skyfolk" }).getAttribute("href")).toBe("/races/zz_skyfolk");
   });
 
-  it("shows fact chips on cards and keeps weights and reasons behind Why?", async () => {
+  it("shows fact chips on cards and keeps weights and reasons folded under More", async () => {
     renderAt("/builder?name=Ada&class=zz_brawler");
     await openPick("Race");
     await screen.findByRole("radio", { name: "Rockfolk" });
@@ -341,13 +343,22 @@ describe("character builder", () => {
     expect(rec[0]).toContain("★ Great match");
     expect(rec[0]).toContain("+2 Constitution");
     expect(cards("Race: recommended").some((t) => t.includes("Drifter") && t.includes("Flexible: +1 ×2"))).toBe(true);
-    expect(screen.queryByText(/Strength is this class's top ability/)).toBeNull();
-    const why = screen.getAllByRole("button", { name: /Why\? for Rockfolk/ })[0]!;
-    expect(why.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(why);
-    expect(why.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(/Strength is this class's top ability/)).toBeTruthy();
-    expect(screen.getByText(/Best with Hillfolk/)).toBeTruthy();
+    const fold = foldOf("Rockfolk");
+    expect(fold.hasAttribute("inert")).toBe(true);
+    const more = screen.getByRole("button", { name: "More about Rockfolk" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(more.closest("label")).toBeNull();
+    fireEvent.click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(fold.hasAttribute("inert")).toBe(false);
+    expect(fold.textContent).toContain("Strength is this class's top ability");
+    expect(fold.textContent).toContain("Best with Hillfolk.");
+    expect(fold.textContent).not.toMatch(/score/);
+    // Reading is not choosing.
+    expect((radio("Rockfolk") as HTMLInputElement).checked).toBe(false);
+    expect(draftUrl()).not.toContain("race=");
+    fireEvent.click(more);
+    expect(fold.hasAttribute("inert")).toBe(true);
     const others = cards("Race: other options");
     expect(others[others.length - 1]).toContain("Mossling");
     expect(others[others.length - 1]).toContain("Details not recorded yet");
@@ -376,7 +387,7 @@ describe("character builder", () => {
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
     await screen.findByRole("radio", { name: "Flameheart" });
-    expect(screen.getByText(/Zealot chooses a subclass at level 1, so pick one to finish this step\./)).toBeTruthy();
+    expect(screen.getByText(/This is called a subclass\. A Zealot chooses it at level 1, so pick one to finish this step\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Skip subclass/ })).toBeNull();
     expect(stepBtn("Class").classList.contains("is-done")).toBe(false);
     expect(sheet().getByRole("region", { name: "Subclass" })).toBeTruthy();
@@ -785,9 +796,8 @@ describe("main nav", () => {
       renderAt("/builder?name=Ada&class=zz_brawler");
       await openPick("Race");
       await screen.findByRole("radio", { name: "Rockfolk" });
-      const info = document.getElementById(radio("Rockfolk").getAttribute("aria-describedby")!)!;
-      const kids = [...info.children].map((c) => c.className);
-      expect(kids.findIndex((c) => c.includes("b-badge"))).toBeLessThan(kids.findIndex((c) => c.includes("b-tagline")));
+      const read = radio("Rockfolk").getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent);
+      expect(read).toEqual(["\u2605 Great match", "A zz hardy mountain people."]);
     });
     it("Yes clears the draft and the sheet", async () => {
       renderAt("/builder?name=Ada&class=zz_brawler&race=zz_rockfolk&subrace=none");
@@ -1310,7 +1320,7 @@ describe("background", () => {
       expect(cards("Background")[0]).toContain("Hermit");
     });
 
-    it("ranks by the final modifiers, with a badge and the reasons behind Why?", async () => {
+    it("ranks by the final modifiers, with a badge and the reasons under More", async () => {
       renderAt("/builder?class=zz_mystic&abp=8,15,8,8,14,8");
       await openPick("Background");
       await screen.findByRole("radio", { name: "Wayfarer" });
@@ -1321,11 +1331,11 @@ describe("background", () => {
       expect(rec[0]).toContain("\u2605 Great match");
       const others = cards("Background: other options");
       expect(others[others.length - 1]).toContain("Plainfolk");
-      expect(screen.queryByText(/Sleight of Hand uses Dexterity/)).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: /Why\? for Wayfarer/ }));
+      expect(foldOf("Wayfarer").hasAttribute("inert")).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "More about Wayfarer" }));
+      expect(foldOf("Wayfarer").hasAttribute("inert")).toBe(false);
       expect(screen.getByText("Sleight of Hand uses Dexterity, where you have +2.")).toBeTruthy();
       expect(screen.getByText("Insight uses Wisdom, where you have +2.")).toBeTruthy();
-      expect(screen.getByText("\u2605 Great match", { selector: "p" })).toBeTruthy();
       expect(screen.queryByText(/score \d/)).toBeNull();
     });
   });
@@ -1876,17 +1886,52 @@ describe("seeing where things come from", () => {
     expect(rowOf("Saves", "Strength").classList.contains("is-explained")).toBe(false);
   });
 
-  it("a card's Why? opens a pop-up with the reasons and does not select the card", async () => {
+  it("asks each step in plain English and keeps the game term as the section's name", async () => {
+    renderAt("/builder");
+    for (const [step, region, question] of [
+      ["Class", "Choose a class", "What do you want to do in a fight?"],
+      ["Race", "Choose a race", "Who are your people?"],
+      ["Ability scores", "Ability scores", "What are you naturally good at?"],
+      ["Background", "Choose a background", "What did you do before all this?"],
+      ["Skills and languages", "Choose skills and languages", "What have you learned to do?"],
+      ["Equipment", "Choose equipment", "What are you carrying?"],
+    ] as const) {
+      await screen.findByLabelText("Character name");
+      if (stepBtn(step).getAttribute("aria-expanded") !== "true") fireEvent.click(stepBtn(step));
+      expect(within(screen.getByRole("region", { name: region })).getByRole("heading", { level: 2 }).textContent).toBe(question);
+    }
+  });
+
+  it("unfolds the picked card's details in place, with no score and no More button", async () => {
     renderAt("/builder?name=Ada&class=zz_brawler");
     await openPick("Race");
-    await screen.findByRole("radio", { name: "Rockfolk" });
-    const why = screen.getAllByRole("button", { name: /Why\? for Rockfolk/ })[0]!;
-    fireEvent.click(why);
-    const pop = screen.getByRole("region", { name: /Why\? for Rockfolk/ });
-    expect(pop.textContent).toMatch(/Strength is this class's top ability/);
-    expect(pop.closest(".b-card")).toBeNull();
-    expect((radio("Rockfolk") as HTMLInputElement).checked).toBe(false);
-    expect(draftUrl()).not.toContain("race=");
+    fireEvent.click(await screen.findByRole("radio", { name: "Rockfolk" }));
+    const fold = foldOf("Rockfolk");
+    expect(fold.hasAttribute("inert")).toBe(false);
+    expect(fold.textContent).toContain("+2 Constitution");
+    expect(fold.textContent).toContain("Strength is this class's top ability");
+    expect(fold.textContent).not.toMatch(/score/);
+    expect(screen.queryByRole("button", { name: "More about Rockfolk" })).toBeNull();
+    expect(radio("Rockfolk").getAttribute("aria-describedby")!.split(" ")).toContain(fold.parentElement!.id);
+  });
+
+  it("waits for the picked row to finish unfolding before scrolling to it", async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    const proto = HTMLElement.prototype as unknown as { getAnimations?: () => { finished: Promise<void> }[] };
+    proto.getAnimations = () => [{ finished }];
+    const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    try {
+      renderAt("/builder?name=Ada");
+      await openPick("Race");
+      fireEvent.click(await screen.findByRole("radio", { name: "Rockfolk" }));
+      expect(scroll).not.toHaveBeenCalled();
+      await act(async () => finish());
+      expect(scroll).toHaveBeenCalledOnce();
+    } finally {
+      delete proto.getAnimations;
+      scroll.mockRestore();
+    }
   });
 });
 
@@ -4055,7 +4100,7 @@ describe("Armour Class and the Fighting Style (step 6, piece 2)", () => {
     renderAt(BASE);
     await screen.findByLabelText("Character name");
     expect(isDone("Class")).toBe(false);
-    expect(screen.getByText(/Zorp-guardian picks a Fighting Style at level 1/)).toBeTruthy();
+    expect(screen.getByText(/This is your Fighting Style\. A Zorp-guardian picks one at level 1/)).toBeTruthy();
     expect(boxOf("Fighting Style").textContent).toContain("Not picked yet");
     fireEvent.click(radio("Zz Guarding"));
     expect(stored().fs).toBe("zz_guardian:Zz%20Guarding");
@@ -4761,14 +4806,13 @@ describe("the redesigned sheet", () => {
     expect(slot("class").classList.contains("is-preview")).toBe(false);
   });
 
-  it("closes a card's open 'Why?' when the step changes", async () => {
+  it("closes an open pop-up when the step changes", async () => {
     renderAt("/builder?class=zz_brawler");
-    await openPick("Race");
-    await screen.findByRole("radio", { name: "Rockfolk" });
-    fireEvent.click(screen.getAllByRole("button", { name: /Why\? for Rockfolk/ })[0]!);
-    expect(screen.getByRole("region", { name: /Why\? for Rockfolk/ })).toBeTruthy();
+    await openAbilities();
+    fireEvent.click(screen.getByRole("button", { name: /Why\? about ability bonuses/ }));
+    expect(screen.getByRole("region", { name: /Why\? about ability bonuses/ })).toBeTruthy();
     fireEvent.click(stepBtn("Background"));
-    expect(screen.queryByRole("region", { name: /Why\? for Rockfolk/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Why\? about ability bonuses/ })).toBeNull();
     expect(document.querySelector(".ab-pop")).toBeNull();
   });
 

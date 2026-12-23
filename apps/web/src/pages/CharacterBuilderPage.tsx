@@ -16,7 +16,8 @@ import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
-import { CardGroup, Choice } from "./builder/Cards.js";
+import { Ask, CardGroup, Choice } from "./builder/Cards.js";
+import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { reveal } from "./builder/reveal.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
@@ -505,18 +506,17 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
           {openId === "class" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
-              <h2>Choose a class</h2>
-              {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
+              <Ask question={classQuestion(narrow, increases && race ? race.summary.name : null)} />
               <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || stylePendingAfter(classPatch(c)) || toolsPendingAfter(classPatch(c), "class")))} />
               </div>
               {cls && clsSubs.length > 0 && (
-                <Choice todo="subclass" title="Subclass" hint={`${cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.`}>
+                <Choice todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
                   <CardGroup label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", stylePendingAfter(subclassPatch(c)) || toolsPendingAfter(subclassPatch(c), "class")))} />
                 </Choice>
               )}
               {cls && styleChoice && (
-                <Choice todo="style" title="Fighting Style" hint={`${cls.summary.name} picks a Fighting Style at level 1, so pick one to finish this step.`}>
+                <Choice todo="style" term="Fighting Style" question={styleQuestion(cls.summary.name)}>
                   <CardGroup
                     label="Fighting Style"
                     name="fightingStyle"
@@ -540,13 +540,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "race" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
-              <h2>Choose a race</h2>
-              {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
+              <Ask question={raceQuestion(cls && races.base.some((c) => c.fit) ? cls.summary.name : null)} />
               <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0 || toolsPendingAfter(racePatch(c), "race")))} />
               </div>
               {race && raceSubs.length > 0 && (
-                <Choice todo="subrace" title="Subrace">
+                <Choice todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
                   <CardGroup
                     label="Subrace"
                     name="subrace"
@@ -580,8 +579,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "background" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
-              <h2>Choose a background</h2>
-              {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
+              <Ask question={backgroundQuestion(bgMatch.hint)} />
               <div role="group" aria-label="Backgrounds" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Background" name="background" fold={toolPicks("background") !== null ? "background" : undefined} cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, (c) => after("background", toolsPendingAfter(backgroundPatch(c), "background")))} />
               </div>
@@ -597,30 +595,19 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "skills" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("skills")} aria-label="Choose skills and languages">
-              <h2>Choose skills and languages</h2>
-              {!cls || !race || !background ? (
-                <p className="b-hint">Pick your class, race and background first: they decide which skills and languages you can pick, and which you already have.</p>
-              ) : skillStepChoices(choices).length === 0 ? (
-                <p className="b-hint">Nothing to pick: your class, race and background give no skill or language choices.</p>
-              ) : (
-                <p className="b-hint">Skills and languages you already have are marked as taken.</p>
-              )}
+              <Ask question={skillsQuestion(!cls || !race || !background ? "waiting" : skillStepChoices(choices).length === 0 ? "none" : "choose")} />
               <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
             </section>
           )}
           {openId === "equipment" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("equipment")} aria-label="Choose equipment">
-              <h2>Choose equipment</h2>
-              {!cls || !background ? (
-                <p className="b-hint">Pick your class and background first: they decide what equipment you start with.</p>
-              ) : (
-                <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />
-              )}
-              {cls && background && !goldOn && (equipment.groups.length === 0 ? (
-                <p className="b-hint">Nothing to choose: no starting equipment is recorded for your class and background yet.</p>
-              ) : (
-                <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
-              ))}
+              <Ask
+                question={equipmentQuestion(
+                  !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
+                  narrow,
+                )}
+              />
+              {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
               {goldOn && wealth ? (
                 <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
               ) : (
