@@ -51,7 +51,7 @@
     - Every "Roll again" asks over its own button (`Confirm.tsx`).
     - Still to do: the owner tries it in Safari and on a real phone.
     - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
-- [x] **3. Scores and skills on the sheet.** Built and reviewed 2026-12-23 (two `/code-review` rounds: four real bugs fixed, then none). Not pushed.
+- [x] **3. Scores and skills on the sheet.** Built and reviewed 2026-12-23 (two `/code-review` rounds: four real bugs fixed, then none). Merged in #49 and live.
   - [x] **3a. Scores.** Built and approved by the owner 2026-12-23, on branch `builder-scores-on-sheet` (not pushed).
     - Each ability column has its control (`AbilityControl`) while the step is open. The coach keeps the method, the rolls, what is left, the race's bonus picks and Why.
     - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
@@ -80,7 +80,18 @@
     - Between 700 and 1180px wide, Equipment comes first and full width in the lower sheet.
     - Known: Equipment is very long and narrow in its box (for piece 4). A subrace list sorts "Just <race>" in among the names. The Dwarf's tool link says only "choose 1 of these". With a picker open at 1180 x 800, the abilities are below the window.
     - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
-- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above.
+- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above. **Proposed plan, 2026-12-23; not yet agreed by the owner.** The rules, draft keys and core logic do not change.
+  - [ ] **4a. Choosing equipment.**
+    - Coach on: first "Take the equipment" or "Take gold", then one plain question per choice, with options as light rows like the classes. A weapon's row shows what this character would roll with it (from `attackLines`), and armour the Armour Class it would give. "Any martial weapon" is a list of rows, not a dropdown. What you get without choosing is one short line at the end.
+    - Coach off: Equipment unfolds across the full width of the sheet, above the three lower boxes, one line of buttons per choice. A "Still to choose" link opens it at that choice.
+    - Also: the Dwarf's tool link says what it is for; "Just Elf" comes first in its list; on a phone, picks no longer make the content below jump.
+  - [ ] **4b. Wearing and holding.** Still filled in with the best choice until the player changes it.
+    - Coach on: one summary line ("Chosen for you: chain mail, longsword and shield") with Change, which unfolds the choices.
+    - Coach off: changed where the result shows. Armour under the Armour Class number; main hand and off hand (a weapon or the shield) in Attacks.
+  - [ ] **4c. Gold shop and trinket.**
+    - Coach on: roll or type the gold, then the shop opens on weapons and armour, with the other groups folded. What is left to spend stays in view.
+    - Coach off: the shop is full width, items on one side and the basket on the other.
+    - The free trinket is one quiet line at the end, in both.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 
 ## Not in the redesign yet
