@@ -146,6 +146,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const trinket = useTrinketTable((cls !== null && background !== null) || sel.trinketRoll !== null);
   const equipmentEnv: EquipmentEnv = useMemo(() => ({ trinket, weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [trinket, weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
   const equipment = equipmentOf(sel, equipmentEnv);
+  const trinketValid = sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null);
+  /** The free trinket as the Equipment step announces it (null when there is none to announce). It is never something left to do. */
+  const trinketOffer = !cls || !background ? null : trinket.status === "loading" ? "loading" : trinket.status !== "loaded" ? null : trinketValid ? "chosen" : "open";
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
     className: cls?.summary.name ?? null,
@@ -402,6 +405,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setPhoneView("sheet");
   };
 
+  const equipmentAsk = equipmentQuestion(
+    !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
+    narrow,
+  );
+  // One section, placed by the mode: after the equipment, or between the gold roll and the shop.
+  const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
   // The three names in the sentence, as picked and as a preview would leave them.
   const sentenceNames = (s: typeof sel) => ({
     race: s.subrace?.summary.name ?? s.race?.summary.name ?? null,
@@ -603,19 +612,30 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "equipment" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("equipment")} aria-label="Choose equipment">
-              <Ask
-                question={equipmentQuestion(
-                  !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
-                  narrow,
-                )}
-              />
+              {/* Once there is a choice of how to get it, the words that differ between the two go below the buttons, so that those stay put. */}
+              <Ask question={cls && background ? { ...equipmentAsk, lines: [] } : equipmentAsk} />
+              {trinketOffer && (
+                // Its room is kept while the table loads.
+                <p className="trinket-line">
+                  {trinketOffer !== "loading" && (
+                    <button type="button" className="b-btn" onClick={() => showTodo("trinket")}>
+                      {trinketOffer === "chosen" ? "Free trinket chosen" : "You can also have a free trinket (optional)"}
+                    </button>
+                  )}
+                </p>
+              )}
               {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
+              {cls && background && equipmentAsk.lines.map((l) => (
+                <p key={l} className="b-hint">{l}</p>
+              ))}
               {goldOn && wealth ? (
-                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
+                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket}>
+                  {freeTrinket}
+                </GoldShop>
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
-              {cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null)} onSet={(value) => commit({ tk: value })} />}
+              {!(goldOn && wealth) && freeTrinket}
               {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
             </section>
           )}
@@ -636,7 +656,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
               )}
             </Coach>
           )}

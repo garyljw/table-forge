@@ -14,6 +14,7 @@ export function NextBar({
   onShow,
   onGo,
   onSheet,
+  onTrinket,
   said,
   hold,
 }: {
@@ -27,6 +28,8 @@ export function NextBar({
   onGo: (step: StepId) => void;
   /** Given on the last step on a phone. */
   onSheet?: () => void;
+  /** Given while the open step offers a free trinket not yet taken. It is optional: offered only once nothing else is left. */
+  onTrinket?: () => void;
   said: Said | null;
   /** The open step (and reset): what was said for another is not shown. */
   hold: string;
@@ -66,6 +69,7 @@ export function NextBar({
         {message || (next || onSheet ? "This step is done" : "Everything is chosen")}
       </p>
       {buttons}
+      {!first && onTrinket && quiet("Add a free trinket (optional)", onTrinket)}
     </div>
   );
 }

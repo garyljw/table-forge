@@ -12,7 +12,7 @@ export function FreeTrinket({ source, stored, valid, onSet }: { source: TrinketT
   if (source.status === "failed" && source.list && stored === null && !hadRoll) return null;
   const table = source.status === "loaded" ? source.table : null;
   return (
-    <section className="skill-pick st-equipment" aria-labelledby={headId}>
+    <section className="skill-pick st-equipment free-trinket" aria-labelledby={headId} data-todo="trinket" tabIndex={-1}>
       <h3 id={headId} className="b-step-title">
         {FREE_TRINKET} (optional)
       </h3>

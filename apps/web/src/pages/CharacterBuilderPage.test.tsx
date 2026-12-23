@@ -1090,7 +1090,7 @@ describe("ability score methods", () => {
     expect(document.activeElement).toBe(asked.getByRole("button", { name: "Yes, roll again" }));
     // The button keeps its room, hidden; the words, the dice and what is left to give out stay.
     expect(sheet().queryByRole("button", { name: "Roll again" })).toBeNull();
-    expect(document.querySelector<HTMLElement>(".ab-again > button")!.style.visibility).toBe("hidden");
+    expect(document.querySelector<HTMLElement>(".b-again > button")!.style.visibility).toBe("hidden");
     expect(document.querySelector(".ab-text")!.textContent).toBe(before);
     expect(sheet().getByText(/^Not assigned yet/)).toBeTruthy();
     fireEvent.click(asked.getByRole("button", { name: "Cancel" }));
@@ -3496,7 +3496,7 @@ describe("equipment step", () => {
       openDetail("equipment");
       expect((await screen.findByRole("region", { name: "Where equipment comes from" })).textContent).toContain("rolled 37 on the Zorp oddments table");
       fireEvent.click(panel.getByRole("button", { name: "Roll again" }));
-      expect(panel.getByText("Throw away this result?")).toBeTruthy();
+      expect(panel.getByText("Clear roll?")).toBeTruthy();
     });
 
     it("keeps the roll when the choice is put back or changed, and glows on leaving the background", async () => {
@@ -3595,7 +3595,110 @@ describe("equipment step", () => {
       openDetail("equipment");
       expect((await screen.findByRole("region", { name: "Where equipment comes from" })).textContent).toContain("A zorp thimble (Free trinket; rolled 37 on the Zorp oddments table)");
       fireEvent.click(s.getByRole("button", { name: "Roll again" }));
-      expect(s.getByText("Throw away this result?")).toBeTruthy();
+      expect(s.getByText("Clear roll?")).toBeTruthy();
+    });
+
+    const OFFER = "You can also have a free trinket (optional)";
+    const footOffer = () => within(document.querySelector(".nextbar") as HTMLElement).queryByRole("button", { name: "Add a free trinket (optional)" });
+    const trinketSection = () => screen.getByRole("region", { name: "Free trinket (optional)" });
+
+    it("asks about rolling again over its button, and a typed roll answers the question", async () => {
+      renderAt(`${BASE}&tk=37`);
+      await openEquipment();
+      const s = await section();
+      const result = () => trinketSection().querySelector(".roll-result")!.textContent;
+      const before = result();
+      const ask = () => fireEvent.click(s.getByRole("button", { name: "Roll again" }));
+      const asked = () => s.queryByRole("group", { name: "Confirm roll again" });
+      const backOnButton = () => waitFor(() => expect(document.activeElement).toBe(s.getByRole("button", { name: "Roll again" })));
+      ask();
+      expect(within(asked()!).getByText("Clear roll?")).toBeTruthy();
+      expect(document.activeElement).toBe(s.getByRole("button", { name: "Yes, roll again" }));
+      expect(document.querySelector<HTMLElement>(".free-trinket .b-again > button")!.style.visibility).toBe("hidden");
+      expect(result()).toBe(before);
+      fireEvent.keyDown(asked()!, { key: "Escape" });
+      await backOnButton();
+      expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
+      ask();
+      fireEvent.click(within(asked()!).getByRole("button", { name: "Cancel" }));
+      await backOnButton();
+      expect(stored().tk).toBe("37");
+      ask();
+      typeRoll(s, "88");
+      expect(asked()).toBeNull();
+      await backOnButton();
+      expect(stored().tk).toBe("88");
+    });
+
+    it("is announced at the top of the step, and pressing the line goes to it", async () => {
+      renderAt(BASE);
+      const panel = await openEquipment();
+      const s = await section();
+      fireEvent.click(panel.getByRole("button", { name: OFFER }));
+      expect(document.activeElement).toBe(trinketSection());
+      typeRoll(s, "37");
+      expect(panel.queryByRole("button", { name: OFFER })).toBeNull();
+      fireEvent.click(panel.getByRole("button", { name: "Free trinket chosen" }));
+      expect(document.activeElement).toBe(trinketSection());
+      fireEvent.click(s.getByRole("button", { name: "No trinket" }));
+      expect(panel.getByRole("button", { name: OFFER })).toBeTruthy();
+    });
+
+    it("is offered at the foot only once the step's own choices are made, and never counts as one of them", async () => {
+      renderAt(`${BASE}&gm=1`);
+      const panel = await openEquipment();
+      const s = await section();
+      expect(panel.getByRole("button", { name: OFFER })).toBeTruthy();
+      expect(footOffer()).toBeNull();
+      fireEvent.change(panel.getByLabelText(/Or type in your own roll as gold/), { target: { value: "110" } });
+      fireEvent.click(panel.getByRole("button", { name: "Use this gold" }));
+      const main = document.querySelector(".nextbar-main")!.textContent;
+      expect(stepBtn("Equipment").textContent).toContain("(done)");
+      fireEvent.click(footOffer()!);
+      expect(document.activeElement).toBe(trinketSection());
+      typeRoll(s, "37");
+      expect(footOffer()).toBeNull();
+      expect(document.querySelector(".nextbar-main")!.textContent).toBe(main);
+      expect(stepBtn("Equipment").textContent).toContain("(done)");
+    });
+
+    it("is offered at the foot when the equipment leaves nothing to choose", async () => {
+      renderAt("/builder?class=zz_plain-class&background=zz_gambler");
+      await openEquipment();
+      await section();
+      await waitFor(() => expect(footOffer()).toBeTruthy());
+      expect(stepBtn("Equipment").textContent).toContain("(done)");
+    });
+
+    it("is not announced without a table, or when it cannot be loaded", async () => {
+      for (const [list, one] of [
+        [() => new Response(JSON.stringify(page([]))), undefined],
+        [() => new Response("{}", { status: 500 }), undefined],
+        [found, () => new Response("{}", { status: 500 })],
+      ] as const) {
+        mockTables(list, one);
+        renderAt("/builder?class=zz_plain-class&background=zz_gambler&tk=37");
+        await openEquipment();
+        await act(async () => {});
+        await waitFor(() => expect(document.querySelector(".trinket-line")).toBeNull());
+        expect(footOffer()).toBeNull();
+        cleanup();
+      }
+    });
+
+    it("sits between the gold roll and the shop, and there is only ever one", async () => {
+      renderAt(`${BASE}&gm=1&gr=t.11`);
+      const panel = await openEquipment();
+      await section();
+      const sections = () => screen.getAllByRole("region", { name: "Free trinket (optional)" });
+      const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      await waitFor(() => expect(document.querySelector(".shop")).toBeTruthy());
+      expect(sections()).toHaveLength(1);
+      expect(follows(document.querySelector(".gold-roll")!, sections()[0]!)).toBe(true);
+      expect(follows(sections()[0]!, document.querySelector(".shop")!)).toBe(true);
+      fireEvent.click(panel.getByRole("button", { name: "Take the equipment" }));
+      expect(sections()).toHaveLength(1);
+      expect(document.querySelector(".shop")).toBeNull();
     });
 
     it("is offered with gold too, costs nothing, and stays when switching between the two", async () => {
@@ -3942,11 +4045,11 @@ describe("equipment step", () => {
       renderAt(`${BASE}${GOLD}&gr=t.11`);
       const panel = await openEquipment();
       fireEvent.click(panel.getByRole("button", { name: "Roll again" }));
-      expect(panel.getByText("Throw away this gold?")).toBeTruthy();
+      expect(panel.getByText("Clear gold?")).toBeTruthy();
       fireEvent.change(panel.getByLabelText(/Or type in your own roll/), { target: { value: "80" } });
       fireEvent.click(panel.getByRole("button", { name: "Use this gold" }));
       expect(stored().gr).toBe("t.8");
-      await waitFor(() => expect(panel.queryByText("Throw away this gold?")).toBeNull());
+      await waitFor(() => expect(panel.queryByText("Clear gold?")).toBeNull());
       await waitFor(() => expect(document.activeElement).toBe(panel.getByRole("button", { name: "Roll again" })));
     });
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   POINT_BUY_BUDGET,
   assignWithSwap,
@@ -26,8 +26,7 @@ import {
   type AbilityMethod,
   type AbilityState,
 } from "../abilityScoreState.js";
-import { Confirm } from "./Confirm.js";
-import { reveal } from "./reveal.js";
+import { RollAgain, useAskAgain } from "./Confirm.js";
 
 type OnChange = (patch: ParamPatch) => void;
 
@@ -72,7 +71,7 @@ export function AbilityMethodPanel({
   const hintId = useId();
   const method = METHODS.find((m) => m.id === state.method)!;
   const rolling = state.method === "roll";
-  const { confirming, setConfirming, yesRef, againRef, doRoll, cancel } = useRoller(onChange, rolling);
+  const { asked, doRoll } = useRoller(onChange, rolling);
   return (
     <div className="ab-method">
       <div
@@ -103,13 +102,7 @@ export function AbilityMethodPanel({
         <MethodStatus state={state} />
         {rolling &&
           (state.rolls ? (
-            <span className="ab-action ab-again">
-              {/* Kept, hidden, while asking: the question lies over it and nothing moves. */}
-              <button type="button" ref={againRef} className="b-btn" style={confirming ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
-                Roll again
-              </button>
-              {confirming && <Confirm label="Confirm roll again" question="Clear rolls?" yes="Yes, roll again" yesRef={yesRef} onYes={doRoll} onCancel={cancel} />}
-            </span>
+            <RollAgain asked={asked} question="Clear rolls?" onYes={doRoll} />
           ) : (
             <button type="button" className="b-btn ab-action" onClick={doRoll}>
               Roll dice
@@ -147,41 +140,19 @@ function Unassigned({ items }: { items: string[] }) {
   );
 }
 
-/** Rolling the dice, and the "roll again" confirm that guards rolls already made. */
+/** Rolling the dice, and the "roll again" question that guards rolls already made. */
 function useRoller(onChange: OnChange, active: boolean) {
-  const [confirming, setConfirming] = useState(false);
-  const yesRef = useRef<HTMLButtonElement>(null);
-  const againRef = useRef<HTMLButtonElement>(null);
-  /** The "Roll again" button is hidden while asking, so focus goes back to it once it shows again. */
-  const refocus = useRef(false);
-  // The panel stays mounted across method switches, so drop an open confirm when the roll method is left.
+  const asked = useAskAgain();
+  const { drop } = asked;
+  // The panel stays mounted across method switches, so drop an open question when the roll method is left.
   useEffect(() => {
-    if (!active) {
-      refocus.current = false;
-      setConfirming(false);
-    }
+    if (!active) drop();
   }, [active]);
-  useEffect(() => {
-    const yes = yesRef.current;
-    if (confirming && yes) {
-      yes.focus({ preventScroll: true });
-      // Clear of the coach's edges, and of its foot on a phone.
-      reveal(yes.parentElement!, yes.parentElement!);
-    } else if (refocus.current) {
-      refocus.current = false;
-      againRef.current?.focus();
-    }
-  }, [confirming]);
   const doRoll = () => {
-    refocus.current = confirming;
+    asked.answer();
     onChange(rollsPatch(rollAbilitySets(rollDie)));
-    setConfirming(false);
   };
-  const cancel = () => {
-    refocus.current = true;
-    setConfirming(false);
-  };
-  return { confirming, setConfirming, yesRef, againRef, doRoll, cancel };
+  return { asked, doRoll };
 }
 
 /** The six rolls, as empty boxes until the dice are rolled. */
