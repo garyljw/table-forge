@@ -4673,13 +4673,28 @@ describe("the redesigned sheet", () => {
   it("writes the character as a sentence whose parts open their steps", async () => {
     renderAt("/builder?background=zz_outlier");
     await screen.findByLabelText("Character name");
-    expect(document.querySelector(".sentence")!.textContent).toContain("Level 1 race (choose race, next step) class (choose class) who used to be a");
+    expect(document.querySelector(".sentence")!.textContent).toContain("Level 1 class (choose class), a race (choose race, next step) who used to be a");
     fireEvent.click(slot("race"));
     expect(stepBtn("Race").getAttribute("aria-expanded")).toBe("true");
     expect(slot("race").getAttribute("aria-current")).toBe("step");
     expect(slot("class").hasAttribute("aria-current")).toBe(false);
     expect(document.querySelectorAll(".slot[aria-expanded]")).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Choose a race" }));
+  });
+
+  it("puts the class first, and takes a or an from the race on show, preview included", async () => {
+    const species = [...OPTIONS.species, { summary: sp("zz_oakfolk", "Oakfolk"), facts: null }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, species }))));
+    renderAt("/builder?class=zz_brawler&race=zz_skyfolk");
+    await openPick("Race");
+    await screen.findByRole("radio", { name: "Oakfolk" });
+    const sentence = () => document.querySelector(".sentence")!.textContent!.replace(/ \([^()]*(choose|change)[^()]*\)/g, "");
+    expect([...document.querySelectorAll(".sentence .slot")].map((s) => s.getAttribute("data-slot"))).toEqual(["class", "race", "background"]);
+    expect(sentence()).toContain("Level 1 Brawler, a Skyfolk who used to be");
+    fireEvent.mouseEnter(radio("Oakfolk").closest(".b-card")!);
+    expect(sentence()).toContain("Brawler, an Oakfolk who used to be");
+    fireEvent.mouseLeave(radio("Oakfolk").closest(".b-card")!);
+    expect(sentence()).toContain("Brawler, a Skyfolk who used to be");
   });
 
   it("fades values that did not come from the part of the sentence pointed at, but not during a preview", async () => {

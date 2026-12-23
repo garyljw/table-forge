@@ -78,6 +78,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .who .name::placeholder { color: var(--soft); opacity: 1; }
 .cb-sheet .sentence { font-size: 18px; color: var(--soft); margin: 0 0 8px; line-height: 1.9; }
 .cb-sheet .slot { color: var(--ink); font-weight: 600; padding: 3px 9px; margin: 0 1px; border-radius: 8px; box-shadow: inset 0 -2px var(--line); transition: background 0.2s; }
+/* The comma stays with the class box, which may still wrap inside itself. */
+.sentence .with-comma { white-space: nowrap; }
+.cb-sheet .with-comma .slot { white-space: normal; margin-right: 0; }
 .cb-sheet .slot:hover, .cb-sheet .slot.on { background: var(--wash); }
 .cb-sheet .slot:not(.empty) { box-shadow: inset 0 -2px var(--soft); }
 .cb-sheet .slot.empty { color: var(--soft); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }

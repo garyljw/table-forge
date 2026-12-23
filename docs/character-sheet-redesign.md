@@ -12,7 +12,7 @@
 ## The design
 - **One page, two planes.** The white sheet, and a deep red coach panel beside it (laptop) or below it (phone). The coach can be hidden, which leaves a clean sheet to play from.
 - **The whole sheet is in view on a laptop** (about 1440 × 860) at every step, blank from the start and filling in as choices land.
-- **Order on the sheet:** name; a sentence that holds the choices ("Level 1 Human Fighter who used to be a Soldier", each part a button); vitals row (Armour Class, hit points, initiative, speed, proficiency, passive Perception); six ability columns; then attacks, equipment, training and languages, and about.
+- **Order on the sheet:** name; a sentence that holds the choices ("Level 1 Fighter, a Human who used to be a Soldier", each part a button; class first, as the owner asked 2026-12-23); vitals row (Armour Class, hit points, initiative, speed, proficiency, passive Perception); six ability columns; then attacks, equipment, training and languages, and about.
 - **Skills and saves sit under the ability they use** (owner agreed). The large ability number is the modifier, the small one the score.
 - **Press any number** and it opens in place: the parts of the sum, then when to roll it. Vitals widen sideways; rows unfold downwards.
 - **Source highlighting:** pointing at a part of the sentence keeps what came from it bright and fades the rest. It replaces the coloured tags and the "Why?" / "Where from?" links.
