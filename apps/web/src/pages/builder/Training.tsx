@@ -1,8 +1,8 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, type ComponentProps, type ReactNode } from "react";
 import { trainingEmptyText, type SheetEntry, type SheetModel, type Selection } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
-import { PendingChoices } from "./PendingChoices.js";
+import { PendingChoices, PendingTools } from "./PendingChoices.js";
 import { PickerContext, PickerSite, useOpener } from "./Picker.js";
 import { Meaning, Prompt } from "./parts.js";
 import { RemovedItems, SourceNames, Tallest, useListDiff, useSettled } from "./sheetView.js";
@@ -56,7 +56,7 @@ function ListPanel({ title, entry, meaning, none, hint, action, top, children }:
 }
 
 /** Armour, weapon and tool training, and languages. */
-export function Training({ display, selection, onOpenStep }: { display: SheetModel; selection: Pick<Selection, "cls" | "subclass" | "race" | "subrace">; onOpenStep?: (id: StepId, what?: string) => void }) {
+export function Training({ display, selection, toolsToChoose = [], onOpenStep }: { display: SheetModel; selection: Pick<Selection, "cls" | "subclass" | "race" | "subrace">; toolsToChoose?: ComponentProps<typeof PendingTools>["items"]; onOpenStep?: (id: StepId, what?: string) => void }) {
   // Nothing to show means nothing is picked, a record has no recorded facts, or there is no training.
   const none = trainingEmptyText(selection);
   const pending = useSettled(display).languageChoices;
@@ -68,7 +68,9 @@ export function Training({ display, selection, onOpenStep }: { display: SheetMod
       <h2 id="sheet-training-title">Training and languages</h2>
       <ListPanel title="Armour" entry={display.armor} none={none} hint={VITAL_HINTS.armor} meaning="The kinds of armour you are trained in. Your class and race can give it." />
       <ListPanel title="Weapons" entry={display.weapons} none={none} hint={VITAL_HINTS.weapons} meaning="The weapons you are trained in: whole groups (simple, martial) and individual weapons. A weapon already in a group you have is dimmed." />
-      <ListPanel title="Tools" entry={display.tools} none="None yet." meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others." />
+      <ListPanel title="Tools" entry={display.tools} none="None yet." meaning="Tools you are proficient with: your class, race and background give some outright, and you pick others.">
+        {toolsToChoose.length > 0 && <PendingTools items={toolsToChoose} onOpenStep={onOpenStep} />}
+      </ListPanel>
       <ListPanel title="Languages" entry={display.languages} none="None yet." meaning="Languages you can speak and read: your race and background give some outright, and you pick others."
         action={
           "data-opener" in attrs && (

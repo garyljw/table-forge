@@ -332,14 +332,14 @@ export function nextStep(done: Record<StepId, boolean>, open: StepId | null): St
 
 /**
  * Where a phone goes once a card has been chosen in `open`: to what that step still needs, else to the next unfinished step
- * (wrapping round to earlier ones), else nowhere.
+ * (wrapping round to earlier ones) that can be used now, else nowhere.
  */
 export function afterPick(open: StepId, i: StepInputs): { target: string } | { step: StepId } | null {
   const left = outstanding(open, i);
   const first = left.find((t) => t.reload) ?? left[0];
   if (first) return { target: first.target };
   const at = STEPS.findIndex((s) => s.id === open);
-  const step = [...STEPS.slice(at + 1), ...STEPS.slice(0, at)].find((s) => outstanding(s.id, i).length > 0);
+  const step = [...STEPS.slice(at + 1), ...STEPS.slice(0, at)].find((s) => outstanding(s.id, i).some((t) => !t.blockedBy));
   return step ? { step: step.id } : null;
 }
 

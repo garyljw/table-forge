@@ -418,6 +418,10 @@ describe("where a phone goes after a card is chosen", () => {
     expect(afterPick("background", { ...all, abilities: state("") })).toEqual({ step: "abilities" });
   });
 
+  it("passes over steps that cannot be used yet", () => {
+    expect(afterPick("background", { ...none, backgroundName: "Zed" })).toEqual({ step: "class" });
+  });
+
   it("stays when every step is done", () => {
     expect(afterPick("background", all)).toBeNull();
   });

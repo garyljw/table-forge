@@ -145,7 +145,7 @@ export function PickerSection({
   target?: string;
   /** The button that opened it, or null once it has gone. */
   anchor: () => HTMLElement | null;
-  bodyRef: React.RefObject<HTMLDivElement | null>;
+  bodyRef: React.RefCallback<HTMLDivElement>;
   onClose: () => void;
   children: ReactNode;
 }) {

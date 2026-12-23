@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { ReactNode } from "react";
 import { ABILITY_ORDER, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { SheetModel } from "../builderSheet.js";
@@ -28,6 +29,8 @@ export interface SheetBodyProps {
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
   /** A "Still to choose" button leads to this step; `what` says which choice in it. */
+  /** The tool picks still to make. */
+  toolsToChoose?: ComponentProps<typeof Training>["toolsToChoose"];
   onOpenStep?: (id: StepId, what?: string) => void;
   /** Above the ability columns, and in them, while a wide screen's coach is hidden: the choices are made on the sheet. */
   tools?: ReactNode;
@@ -118,7 +121,7 @@ export function SheetBody(props: SheetBodyProps) {
         <div className="low-col">
           <EquipmentBox display={display} onOpenStep={onOpenStep} />
         </div>
-        <Training display={display} selection={{ cls, subclass, race, subrace }} onOpenStep={onOpenStep} />
+        <Training display={display} selection={{ cls, subclass, race, subrace }} toolsToChoose={props.toolsToChoose} onOpenStep={onOpenStep} />
       </Tallest>
       <Tallest hold={hold}>
         <About display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} checked={checked} onOpenStep={onOpenStep} />

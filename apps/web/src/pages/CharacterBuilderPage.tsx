@@ -3,7 +3,7 @@ import "@fontsource/grenze/600.css";
 import "@fontsource/grenze/700.css";
 import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
@@ -37,12 +37,12 @@ import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { groupTitles } from "./builderEquipment.js";
-import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
+import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
-import { activeAfterPick, activeChoice, choiceTitles, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
+import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
-import { ToolPicks } from "./builder/ToolPicks.js";
+import { ToolPicks, toolPrompt } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
 import { SheetTools } from "./builder/SheetTools.js";
 import type { SkillRowPicks } from "./builder/Abilities.js";
@@ -104,7 +104,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const coachId = useId();
   // Whether the coach is folded away (wide screens). Remembered, apart from the draft.
   const [coachHidden, setCoachHidden] = useState(loadCoachHidden);
+  // With the coach hidden a wide screen picks skills on the sheet: the choice the player asked for ("" for none). It is not kept.
+  const [wantedChoice, setWantedChoice] = useState<string | null>(null);
   const hideCoach = (hidden: boolean) => {
+    setWantedChoice(null);
     setCoachHidden(hidden);
     saveCoachHidden(hidden);
   };
@@ -247,8 +250,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (!narrow) setTray(null);
   }, [narrow]);
   useEffect(() => setPreview(null), [openId, coachHidden]);
-  // With the coach hidden a wide screen picks skills on the sheet: which choice the rows are for. It is not kept.
-  const [wantedChoice, setWantedChoice] = useState<string | null>(null);
   /** Commits a change to the draft: the preview is over. */
   const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
     setPreview(null);
@@ -349,6 +350,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   const skillInput = pickInput(sel, finalModifiers(committedModel));
   const active = onSheet ? activeChoice(choices, checked, wantedChoice) : null;
+  // Rows switched off come back when there are other choices to make.
+  const choiceIds = sheetChoices(choices).map((c) => c.id).join();
+  useEffect(() => setWantedChoice((w) => (w === "" ? null : w)), [choiceIds]);
   const pickSkill = (c: NonNullable<typeof active>, next: string[]) => {
     setSkillPick(c.id, next);
     setWantedChoice(activeAfterPick(choices, checked, c, next));
@@ -380,6 +384,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={setToolPick} />;
   };
+  // The tool picks still to make, for the sheet's "Still to choose": as they are picked, never as a preview would leave them.
+  const openTools = choices.filter((c) => c.kind === "tool" && checked[c.id]?.complete !== true);
+  const toolTitles = distinctTitles(openTools, (c) => c.id, toolPrompt, (c) => `${toolPrompt(c)} (${c.sourceName})`);
+  const toolsToChoose = openTools.map((c) => {
+    const step = STEP_OF_ROLE[c.ownerRole];
+    return { id: c.id, title: toolTitles.get(c.id)!, step, tag: { text: c.ownerName, step } };
+  });
   /** A pick from a card: on a phone it opens the tray first, elsewhere it commits at once. */
   const pick = (cardName: string, patch: ParamPatch) => {
     if (!narrow) return commit(patch);
@@ -466,6 +477,17 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setFocusRequest((n) => n + 1);
   };
   const panelRef = useRef<HTMLElement>(null);
+  // The open picker's choices. One folding away elsewhere unmounts after the new one, so only its own detach empties this.
+  const pickerBody = useRef<HTMLDivElement | null>(null);
+  const setPickerBody = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    pickerBody.current = el;
+    return () => {
+      if (pickerBody.current === el) pickerBody.current = null;
+    };
+  }, []);
+  /** Where the choices are: the open picker with the coach hidden, otherwise the coach's panel. */
+  const choicesEl = () => (onSheet ? pickerBody.current : panelRef.current);
   const closeOnEscape = (e: React.KeyboardEvent) => {
     // A hidden coach has no step to close.
     if (e.key !== "Escape" || openId === null || (!narrow && coachHidden)) return;
@@ -479,8 +501,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   /** Focuses a choice in the open step's panel and brings it into view. */
   const focusTodo = (target: string) => {
-    const all = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])];
-    const el = all.find((x) => x.dataset.todo === target) ?? panelRef.current;
+    const all = [...(choicesEl()?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])];
+    const el = all.find((x) => x.dataset.todo === target) ?? choicesEl();
     if (!el) return;
     el.focus({ preventScroll: true });
     reveal(el, el);
@@ -720,7 +742,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       const later = window.setTimeout(closePicker, PICK_SEEN);
       return () => window.clearTimeout(later);
     }
-    const el = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((x) => x.dataset.todo === next.target);
+    const el = [...(pickerBody.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((x) => x.dataset.todo === next.target);
     if (el && next.target !== "cards") el.scrollIntoView?.({ block: "nearest" });
     // Only a new pick decides: everything else it reads is as of that render.
   }, [pickedCard]);
@@ -743,7 +765,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       opener={p.opener}
       target={p.target}
       anchor={() => openerEl(p.opener)}
-      bodyRef={panelRef as React.RefObject<HTMLDivElement | null>}
+      bodyRef={setPickerBody}
       onClose={closePicker}
     >
       {pickerContent(p.step)}
@@ -844,10 +866,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   subracePending={subracePending}
                   picks={picks}
                   checked={checked}
+                  toolsToChoose={toolsToChoose}
                   display={display}
                   hold={`${hold}:${folds}`}
                   onOpenStep={chooseFromSheet}
-                  tools={onSheet && <SheetTools scores={abilities} onChange={commit} input={skillInput} active={active?.id ?? null} onActivate={setWantedChoice} onPick={pickSkill} />}
+                  tools={onSheet && <SheetTools scores={abilities} onChange={commit} input={skillInput} active={active?.id ?? null} onActivate={(id) => setWantedChoice(id === active?.id ? "" : id)} onPick={pickSkill} />}
                   scoreControls={scoreControls}
                   skillRows={skillRows}
                 />

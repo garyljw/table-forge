@@ -111,14 +111,16 @@ describe("picking on the sheet", () => {
     expect(activeChoice([lang, a, b], { a: done(["athletics", "stealth"]) }, null)?.id).toBe("b");
     expect(activeChoice([a, b], { a: done(["athletics", "stealth"]) }, "a")?.id).toBe("a");
     expect(activeChoice([a, b], {}, "gone")?.id).toBe("a");
+    expect(activeChoice([a, b], { a: done(["athletics", "stealth"]), b: done(["history"]) }, null)).toBeNull();
+    expect(activeChoice([a, b], {}, "")).toBeNull();
     expect(activeChoice([lang], {}, null)).toBeNull();
   });
 
-  it("moves on only when a pick completes the choice and another is unfinished", () => {
+  it("moves on only when a pick completes the choice, to the next unfinished one if any", () => {
     const one = { a: checked(["athletics"]) };
     expect(activeAfterPick([a, b], {}, a, ["athletics"])).toBe("a");
     expect(activeAfterPick([a, b], one, a, ["athletics", "stealth"])).toBe("b");
-    expect(activeAfterPick([a, b], { ...one, b: done(["history"]) }, a, ["athletics", "stealth"])).toBe("a");
+    expect(activeAfterPick([a, b], { ...one, b: done(["history"]) }, a, ["athletics", "stealth"])).toBeNull();
     expect(activeAfterPick([a, b], { b: done(["history"]) }, b, ["insight"])).toBe("b");
   });
 

@@ -2398,6 +2398,24 @@ describe("tool picks inside their step", () => {
     expect(within(again).getByRole("button", { name: "Salt tools" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("says on the sheet that a tool is still to pick, and leads to it", async () => {
+    localStorage.setItem("table-forge.builder.coach", "hidden");
+    renderAt("/builder?class=zz_ascetic&race=zz_deepfolk");
+    await screen.findByLabelText("Character name");
+    const tools = () => within(sheet().getByRole("region", { name: "Tools" }));
+    expect(tools().getByRole("button", { name: "Deepfolk: choose 1 of these" })).toBeTruthy();
+    fireEvent.click(tools().getByRole("button", { name: "Ascetic: choose 1 artisan's tool or musical instrument" }));
+    expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
+    const picker = within(screen.getByRole("region", { name: "Choose a class" }));
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("tool:zz_ascetic#0");
+    fireEvent.click(picker.getByRole("button", { name: "Lute" }));
+    expect(tools().queryByRole("button", { name: /^Ascetic/ })).toBeNull();
+    // With the coach on, the link opens its step.
+    fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
+    fireEvent.click(tools().getByRole("button", { name: "Deepfolk: choose 1 of these" }));
+    expect(stepBtn("Race").getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("a class that allows two kinds of tool offers both lists, and one pick finishes it", async () => {
     renderAt("/builder");
     await openPick("Class");
@@ -2813,6 +2831,9 @@ describe("skills and languages step", () => {
       expect(rowOf("Skills", "Stealth").querySelector(".prof-dot")!.classList.contains("expert")).toBe(true);
       fireEvent.click(choiceBtn("Thieves' tools"));
       expect(choiceBtn("Thieves' tools").getAttribute("aria-pressed")).toBe("true");
+      // Finished: the rows are ordinary until the choice's button is pressed.
+      expect(marked()).toEqual([]);
+      fireEvent.click(onSheet().querySelector("[data-choice-id]") as HTMLElement);
       expect(marked()).toEqual(["stealth:picked"]);
     });
 
@@ -2835,6 +2856,43 @@ describe("skills and languages step", () => {
       fireEvent.click(within(onSheet()).getByRole("button", { name: "Keenfolk: choose 1 language" }));
       expect(screen.getByRole("button", { name: "Show coach" })).toBeTruthy();
       expect(screen.getByRole("region", { name: "Choose languages" })).toBeTruthy();
+    });
+
+    it("with every choice made, a chosen skill's row explains it and unpicks nothing", async () => {
+      const done = `${BASE}${pk({ "zz_brawler#5": ["athletics", "history"], "dup#insight": ["perception"] })}`;
+      await hidden(done);
+      expect(marked()).toEqual([]);
+      expect(onSheet().querySelector('[data-choice-id][aria-pressed="true"]')).toBeNull();
+      const before = stored().pk;
+      expect(openDetail("athletics")).toBeTruthy();
+      expect(stored().pk).toBe(before);
+      // Asked for by its button, the rows pick again; pressed once more, they stop.
+      fireEvent.click(choiceBtn(BRAWLER));
+      expect(marked()).toContain("athletics:picked");
+      fireEvent.click(choiceBtn(BRAWLER));
+      expect(marked()).toEqual([]);
+    });
+
+    it("goes back to ordinary rows when the last choice is finished by hand, and a mis-pick is easy to undo", async () => {
+      await hidden(`${BASE}${pk({ "dup#insight": ["perception"] })}`);
+      fireEvent.click(rowBtn("Athletics"));
+      fireEvent.click(rowBtn("History"));
+      expect(marked()).toEqual([]);
+      fireEvent.click(choiceBtn(BRAWLER));
+      fireEvent.click(rowBtn("History"));
+      expect(stored().pk).not.toContain("history");
+      expect(activeTitle()).toBe(BRAWLER);
+      fireEvent.click(rowBtn("Nature"));
+      expect(marked()).toEqual([]);
+    });
+
+    it("can switch an unfinished choice off, and toggling the coach forgets what was asked for", async () => {
+      await hidden(BASE);
+      fireEvent.click(onSheet().querySelector('[data-choice-id="zz_brawler#5"]') as HTMLElement);
+      expect(marked()).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "Show coach" }));
+      hide();
+      expect(activeTitle()).toBe(BRAWLER);
     });
 
     it("shows nothing to pick before a class is chosen", async () => {
@@ -3841,6 +3899,16 @@ describe("equipment step", () => {
     });
 
     const OFFER = "You can also have a free trinket (optional)";
+
+    it("the offer in the sheet's picker still works after the picker has moved there from another", async () => {
+      localStorage.setItem("table-forge.builder.coach", "hidden");
+      renderAt(BASE);
+      await screen.findByLabelText("Character name");
+      fireEvent.click(document.querySelector('[data-slot="class"]') as HTMLElement);
+      fireEvent.click(screen.getByRole("button", { name: "Change equipment" }));
+      fireEvent.click(await screen.findByRole("button", { name: OFFER }));
+      expect(document.activeElement).toBe(trinketSection());
+    });
     const footOffer = () => within(document.querySelector(".nextbar") as HTMLElement).queryByRole("button", { name: "Add a free trinket (optional)" });
     const trinketSection = () => screen.getByRole("region", { name: "Free trinket (optional)" });
 
@@ -5848,6 +5916,29 @@ describe("choosing on a wide screen with the coach hidden", () => {
     for (const skill of ["Athletics", "History"]) press(rowOf("Skills", skill).querySelector("button")!);
     expect([...onSheet().querySelectorAll(".todo")].filter((el) => (el as HTMLElement).style.visibility !== "hidden").map((el) => el.textContent)).toEqual(["Choose or buy a weapon"]); // none in this gear
     for (const part of ["class=zz_brawler", "race=zz_drifter", "background=zz_hermit", "Elvish", "fs="]) expect(decodeURIComponent(draftUrl())).toContain(part);
+  });
+
+  it("lists the names in a picker alphabetically", async () => {
+    await hidden("/builder?class=zz_brawler");
+    for (const id of ["class", "race", "background"]) {
+      press(slot(id));
+      const names = [...dialog()!.querySelectorAll('[data-todo="cards"] .b-name')].map((b) => b.textContent!);
+      expect(names.length).toBeGreaterThan(1);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    }
+  });
+
+  it("still brings what is left into view after the picker has moved to another part of the sheet", async () => {
+    await hidden();
+    press(sheetBtn("Change equipment"));
+    press(slot("class"));
+    const seen: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.dataset.todo);
+    };
+    press(option("Zealot"));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    expect(seen).toContain("subclass");
   });
 
   it("picks a subclass in the class's picker", async () => {

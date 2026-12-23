@@ -221,20 +221,21 @@ export const sheetChoices = (choices: readonly BuilderChoice[]) => skillStepChoi
 
 type Checked = Readonly<Record<string, CheckedChoice>>;
 
-/** The choice the rows are for: the one asked for while it exists, otherwise the first unfinished one, otherwise the first. */
+/** The choice the rows are for: the one asked for while it exists, otherwise the first unfinished one. None when `wanted` is "" (switched off). */
 export function activeChoice(choices: readonly BuilderChoice[], checked: Checked, wanted: string | null): BuilderChoice | null {
   const list = sheetChoices(choices);
-  return list.find((c) => c.id === wanted) ?? list.find((c) => checked[c.id]?.complete !== true) ?? list[0] ?? null;
+  if (wanted === "") return null;
+  return list.find((c) => c.id === wanted) ?? list.find((c) => checked[c.id]?.complete !== true) ?? null;
 }
 
-/** The active choice once `next` is picked in `c`: the next unfinished one when this pick completes `c`, otherwise `c` still. */
-export function activeAfterPick(choices: readonly BuilderChoice[], checked: Checked, c: BuilderChoice, next: readonly string[]): string {
+/** The choice asked for once `next` is picked in `c`: `c` still, or when this pick completes it the next unfinished one (null: none is). */
+export function activeAfterPick(choices: readonly BuilderChoice[], checked: Checked, c: BuilderChoice, next: readonly string[]): string | null {
   const before = checked[c.id];
   const completes = next.length >= c.count && next.length > (before?.picks.length ?? 0) && (before?.problems.length ?? 0) === 0;
   if (!completes) return c.id;
   const list = sheetChoices(choices);
   const at = list.findIndex((x) => x.id === c.id);
-  return [...list.slice(at + 1), ...list.slice(0, at)].find((x) => checked[x.id]?.complete !== true)?.id ?? c.id;
+  return [...list.slice(at + 1), ...list.slice(0, at)].find((x) => checked[x.id]?.complete !== true)?.id ?? null;
 }
 
 /** The most skills (and tool) Expertise could ever offer this character: what is given, plus every skill still to be picked. */
