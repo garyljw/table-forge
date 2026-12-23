@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
  * A wide screen with the coach hidden chooses on the sheet: what is chosen elsewhere in the coach's steps unfolds in the sheet, below the
  * button that asks for it. Only a press moves anything: hovering and previewing move nothing.
  */
-export type PickerSiteName = "who" | "notes" | "equipment" | "languages";
+export type PickerSiteName = "who" | "notes" | "equipment" | "languages" | "armour" | "hands";
 
 export interface Openers {
   /** The `data-opener` of the button whose picker is open, or null. */
@@ -139,8 +139,8 @@ export function PickerSection({
   title: string;
   /** The region's name (the sheet already has parts headed Equipment and Languages). */
   label: string;
-  /** What it still has to choose (empty when nothing). */
-  left: string;
+  /** What it still has to choose (empty when nothing; null where there is never anything to choose). */
+  left: string | null;
   opener: string;
   /** The `data-todo` asked for: it comes first, and takes focus. */
   target?: string;
@@ -204,7 +204,7 @@ export function PickerSection({
         <h2>{title}</h2>
         {/* Always there, so that finishing moves nothing. */}
         <p className="picker-left" aria-live="polite">
-          {left === "" ? "All chosen." : `Still to choose: ${left}`}
+          {left === null ? "" : left === "" ? "All chosen." : `Still to choose: ${left}`}
         </p>
         <button type="button" className="b-btn picker-close" onClick={onClose}>
           Close

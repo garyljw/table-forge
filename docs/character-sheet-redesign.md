@@ -81,7 +81,7 @@
     - Known: Equipment is very long and narrow in its box (for piece 4). A subrace list sorts "Just <race>" in among the names. The Dwarf's tool link says only "choose 1 of these". With a picker open at 1180 x 800, the abilities are below the window.
     - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above. **Plan agreed 2026-12-23** (the owner said to start). The rules, draft keys and core logic do not change.
-  - [ ] **4a. Choosing equipment.** Built 2026-12-23 on branch `builder-gear` (not pushed); waiting for the owner to try it. `/code-review` comes once 4a to 4c are all built.
+  - [x] **4a. Choosing equipment.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed). `/code-review` comes once 4a to 4c are all built.
     - A row's figures are read from the sheet as it would be after the pick (`builder/figures.ts`), so the two always agree. Armour that would not be put on by itself says "if you wear it". Before the scores are set, a row shows the item's own stats.
     - The questions are in `equipmentQuestions` (`questions.ts`): weapon, armour and pack have their own words; a mixed choice is named from its options.
     - Coach off: a picker taller than the room above its button pushes the button down, so that its top (or the choice asked for) shows. The lower boxes keep 96px spare while it is open, so previews move nothing.
@@ -89,7 +89,10 @@
     - Coach on: first "Take the equipment" or "Take gold", then one plain question per choice, with options as light rows like the classes. A weapon's row shows what this character would roll with it (from `attackLines`), and armour the Armour Class it would give. "Any martial weapon" is a list of rows, not a dropdown. What you get without choosing is one short line at the end.
     - Coach off: Equipment unfolds across the full width of the sheet, above the three lower boxes, one line of buttons per choice. A "Still to choose" link opens it at that choice.
     - Also: the Dwarf's tool link says what it is for; "Just Elf" comes first in its list; on a phone, picks no longer make the content below jump.
-  - [ ] **4b. Wearing and holding.** Still filled in with the best choice until the player changes it.
+  - [ ] **4b. Wearing and holding.** Built 2026-12-23 on branch `builder-gear` (not pushed); waiting for the owner to try it. Still filled in with the best choice until the player changes it.
+    - Code: `builder/Wearing.tsx`; `GearButton.tsx` is the row or chip shared with 4a. `figures.ts` works out the figures for both. Pickers are described by one table, so they need not be steps.
+    - Armour Class warnings on the sheet follow what is picked, not what is pointed at (the text appearing moved the page).
+    - Known: pointing at the shield while a two-handed weapon is filled in reorders the Attacks list (about 30px, inside the box). A gap above the wearing line is the free trinket's kept room (for 4c).
     - Coach on: one summary line ("Chosen for you: chain mail, longsword and shield") with Change, which unfolds the choices.
     - Coach off: changed where the result shows. Armour under the Armour Class number; main hand and off hand (a weapon or the shield) in Attacks.
   - [ ] **4c. Gold shop and trinket.**

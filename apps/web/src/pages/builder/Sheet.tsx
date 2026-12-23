@@ -25,6 +25,11 @@ export interface SheetBodyProps {
   increases: SpeciesIncreases | null;
   subracePending: boolean;
   picks: ChoicePicks;
+  /** While the sheet is choosing: what is worn, under Armour Class (null when nothing owned goes there). */
+  worn: string | null;
+  canChangeHands: boolean;
+  /** Opens the picker of armour, or of what is held. */
+  onWear: (what: "armour" | "hands") => void;
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
   /** A "Still to choose" button leads to this step; `what` says which choice in it. */
@@ -104,10 +109,12 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
 export function SheetBody(props: SheetBodyProps) {
   const { display, cls, subclass, race, subrace, background, checked, onOpenStep, hold } = props;
   // Trying equipment can lengthen the lists under its picker: room for that is made as the picker opens, so that a preview moves nothing.
-  const tryingGear = useContext(PickerContext)?.site === "equipment";
+  const site = useContext(PickerContext)?.site;
+  const tryingGear = site === "equipment";
   return (
     <>
-      <VitalsRow display={display} />
+      <VitalsRow display={display} worn={props.worn} onWear={() => props.onWear("armour")} />
+      <PickerSite at="armour" />
       {props.tools}
       <AbilityColumns display={display} controls={props.scoreControls} picks={props.skillRows} />
       {/* Kept as tall as it has been, so that choosing what it lists does not pull up what follows. */}
@@ -119,7 +126,7 @@ export function SheetBody(props: SheetBodyProps) {
       <PickerSite at="equipment" />
       <Tallest className="low" hold={hold} spare={tryingGear ? 96 : 0}>
         <div className="low-col">
-          <Attacks display={display} onChooseGear={onOpenStep} />
+          <Attacks display={display} onChooseGear={onOpenStep} onChangeHands={props.canChangeHands ? () => props.onWear("hands") : undefined} />
         </div>
         <div className="low-col">
           <EquipmentBox display={display} onOpenStep={onOpenStep} />

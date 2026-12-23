@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { describeEntry, itemDetailLine, itemStatLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, weaponPropertiesText, type RollTableData, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
+import { describeEntry, itemDetailLine, itemStatLine, optionPick, parseTypedRoll, rollOnDice, rowText, dieRange, type RollTableData, type CheckedGroup, type CheckedSlot, type EquipmentData, type EquipmentPick, type StartingEquipment } from "@table-forge/core";
 import type { BackgroundEquipmentEntry, EquipmentTable } from "@table-forge/shared";
 import { alsoGet, groupTitles, isQuestion, namedQuestion, positionLabel, problemTexts, questionKind } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { RollAgain, useAskAgain } from "./Confirm.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { rollDie } from "./AbilityInputs.js";
-import type { PickFigures } from "./figures.js";
+import type { Figures } from "./figures.js";
+import { GearButton, ItemText } from "./GearButton.js";
 import { Unfold } from "./Picker.js";
 import { equipmentQuestions } from "./questions.js";
 import { keepInPlace } from "./reveal.js";
@@ -26,7 +27,7 @@ const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 interface Ctx {
   data: EquipmentData;
   compact: boolean;
-  figures: PickFigures;
+  figures: Figures;
 }
 
 /**
@@ -34,18 +35,11 @@ interface Ctx {
  * or its own stat line while that cannot be worked out. `pick` is the group's pick that would give the item; null when it cannot be picked.
  */
 function ItemWords({ name, itemRef, itemId, groupId, pick, ctx }: { name: string; itemRef: EquipmentTable | null; itemId: string | null; groupId: string; pick: EquipmentPick | null; ctx: Ctx }) {
-  const figure = pick ? ctx.figures(groupId, pick, itemRef, itemId) : null;
+  const figure = pick ? ctx.figures.pick(groupId, pick, itemRef, itemId) : null;
   const weapon = itemRef === "weapons" ? ctx.data.weapons?.find((w) => w.id === itemId) : undefined;
   // A small button has room for the figures only.
-  const stats = figure ?? (ctx.compact ? itemStatLine(itemRef, itemId, ctx.data) : itemDetailLine(itemRef, itemId, ctx.data));
-  const props = figure && weapon && !ctx.compact ? weaponPropertiesText(weapon) : null;
-  return (
-    <span className="eq-item">
-      <span className="eq-name">{name}</span>
-      {stats && <> <span className="eq-fig">{stats}</span></>}
-      {props && <> <span className="eq-props">{props}</span></>}
-    </span>
-  );
+  const stats = ctx.compact ? itemStatLine(itemRef, itemId, ctx.data) : itemDetailLine(itemRef, itemId, ctx.data);
+  return <ItemText name={name} figure={figure} stats={stats} weapon={weapon} compact={ctx.compact} />;
 }
 
 /**
@@ -66,7 +60,7 @@ export function EquipmentPicks({
   data: EquipmentData;
   /** For an experienced player, on the sheet: no questions, and everything stays open. */
   compact: boolean;
-  figures: PickFigures;
+  figures: Figures;
   onChange: (groupId: string, pick: EquipmentPick) => void;
   onPreview?: (groupId: string, pick: EquipmentPick | null) => void;
 }) {
@@ -137,25 +131,21 @@ function Group({ title, question, c, ctx, onChange, onPreview }: { title: string
               const bad = on && !a.available;
               const gives = !a.available ? null : on ? { option: i, subs: [...subsOf(c), ...c.kept] } : next;
               return (
-                <button
+                <GearButton
                   key={i}
-                  type="button"
-                  className={`b-btn ${compact ? "b-name eq-chip" : "eq-row"}${bad ? " is-bad" : ""}`}
-                  aria-pressed={on}
-                  aria-disabled={disabled || undefined}
-                  onClick={() => {
-                    if (disabled) return;
+                  compact={compact}
+                  pressed={on}
+                  bad={bad}
+                  disabled={disabled}
+                  onPress={() => {
                     onChange(next);
                     onPreview?.(null);
                   }}
-                  onMouseEnter={() => !disabled && onPreview?.(next)}
-                  onMouseLeave={() => onPreview?.(null)}
-                  onFocus={() => !disabled && onPreview?.(next)}
-                  onBlur={() => onPreview?.(null)}
+                  onPoint={(at) => onPreview?.(at ? next : null)}
                 >
                   {words(i, gives)}
                   {!a.available && <span className="eq-why">Needs training in {a.missing.join(" or ")}</span>}
-                </button>
+                </GearButton>
               );
             })}
           </div>
@@ -267,22 +257,19 @@ function PickList({ label, sections, picked, fallback, folds, compact, onSet, on
   const button = (r: Row) => {
     const on = r.value === picked;
     return (
-      <button
-        type="button"
-        className={`b-btn ${compact ? "b-name eq-chip" : "eq-row"}${r.bad ? " is-bad" : ""}`}
-        aria-pressed={on}
-        onClick={(e) => {
+      <GearButton
+        compact={compact}
+        pressed={on}
+        bad={r.bad}
+        onPress={(e) => {
           if (on && r.value === fallback) return;
           held.current = { el: e.currentTarget, top: e.currentTarget.getBoundingClientRect().top };
           onSet(on ? (fallback ?? "") : r.value);
         }}
-        onMouseEnter={() => !on && onPreview?.(r.value)}
-        onMouseLeave={() => onPreview?.(null)}
-        onFocus={() => !on && onPreview?.(r.value)}
-        onBlur={() => onPreview?.(null)}
+        onPoint={(at) => (at ? !on && onPreview?.(r.value) : onPreview?.(null))}
       >
         {r.words}
-      </button>
+      </GearButton>
     );
   };
   return (

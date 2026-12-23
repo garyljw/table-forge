@@ -683,3 +683,16 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 /* Across the whole sheet the dice controls start at the left, with everything else. */
 .picker .table-roll .ab-toolbar { justify-content: flex-start; }
 .picker .table-roll .ab-action { margin-left: 0; }
+
+/* What is worn and held. In the coach and on a phone, one line that unfolds into the same rows as the equipment. */
+.eq-wear { margin: 18px 0 0; }
+.eq-wear-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.eq-summary { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.eq-note { margin: 4px 0 0; font-size: 13px; }
+.coach .b-btn.eq-wear-btn { width: 84px; min-height: 44px; padding: 0; }
+.eq-wear-ac { margin: 8px 0 0; }
+/* On the sheet: what is worn, under Armour Class. Two lines at most, so that the row keeps its height. */
+.cb-sheet .vit-worn { display: block; max-width: 100%; min-height: 24px; font-size: 12.5px; line-height: 1.3; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.cb-sheet .vit-worn span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.picker .eq-worn .eq-list-head { margin-top: 2px; }
+.sheet-attacks .picker { margin-top: 2px; }

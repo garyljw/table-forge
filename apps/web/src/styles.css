@@ -344,17 +344,11 @@ thead th { background: var(--tag-bg); }
 .ac-warn { color: #8a4b00; }
 .ac-note { color: var(--muted); }
 @media (prefers-color-scheme: dark) { .ac-warn { color: #ffc27a; } }
-.eq-wear { margin: 14px 0 0; padding: 8px 10px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 8%, var(--surface)); border-radius: 0 8px 8px 0; display: grid; gap: 6px; }
-.eq-wear h3 { margin: 0; }
-.eq-wear .b-hint { margin: 0; }
-.eq-wear-ac { margin: 0; }
-.wear-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
-.wear-label { font-weight: 600; }
 
 /* Equipment step and sheet box */
 .eq-fixed { margin: 0 0 6px; }
 /* A select is as wide as its longest option unless every box around it may shrink, so none of these may be wider than the panel. */
-.eq-wear, .gold-shop, .table-roll { grid-template-columns: minmax(0, 1fr); }
+.gold-shop, .table-roll { grid-template-columns: minmax(0, 1fr); }
 .pick-name, .pick-sub, .shop-name, .eq-fixed { min-width: 0; overflow-wrap: anywhere; }
 .pick-btn { min-width: 0; }
 .table-roll { display: grid; gap: 6px; }

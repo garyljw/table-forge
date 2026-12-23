@@ -1,10 +1,11 @@
+import { useContext } from "react";
 import { type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { ATTACK_KEY_PREFIX, NOT_RECORDED } from "../builderAttacks.js";
 import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
 import { Prompt } from "./parts.js";
-import { useOpener } from "./Picker.js";
-import { SourceNames } from "./sheetView.js";
+import { PickerContext, PickerSite, useOpener } from "./Picker.js";
+import { SourceNames, Tallest } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useOpen, useValue } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
 
@@ -49,11 +50,23 @@ function AttackRow({ entry }: { entry: SheetEntry }) {
 }
 
 /** The attacks: the main and off hand, the unarmed strike, then the other weapons owned. Lines are the sheet's `attack.*` entries, in model order. */
-export function Attacks({ display, onChooseGear }: { display: SheetModel; onChooseGear?: (id: StepId) => void }) {
+export function Attacks({ display, onChooseGear, onChangeHands }: { display: SheetModel; onChooseGear?: (id: StepId) => void; /** While the sheet is choosing, and a weapon is owned. */ onChangeHands?: () => void }) {
   const opener = useOpener();
+  // Trying another weapon can lengthen the list under the picker: room for that is made as it opens, so that a preview moves nothing below.
+  const trying = useContext(PickerContext)?.site === "hands";
   const lines = Object.values(display).filter((e) => e.key.startsWith(ATTACK_KEY_PREFIX));
   return (
-    <Panel title="Attacks" level="h2" className="sheet-attacks" linesDim={lines.length > 0} steps={[...new Set(lines.flatMap(stepsOf))]}>
+    <Panel title="Attacks" level="h2" className="sheet-attacks" linesDim={lines.length > 0} steps={[...new Set(lines.flatMap(stepsOf))]}
+      action={
+        onChangeHands && (
+          <button type="button" className="quiet-btn head-pick" aria-label="Change what you hold" {...opener("head:hands")} onClick={onChangeHands}>
+            Change
+          </button>
+        )
+      }
+      top={<PickerSite at="hands" />}
+    >
+      <Tallest hold={trying ? "trying" : ""} spare={trying ? 96 : 0}>
       {lines.length === 0 ? (
         <Prompt>Your weapons appear here, with exactly what to roll.</Prompt>
       ) : (
@@ -68,6 +81,7 @@ export function Attacks({ display, onChooseGear }: { display: SheetModel; onChoo
           Choose or buy a weapon
         </button>
       )}
+      </Tallest>
     </Panel>
   );
 }

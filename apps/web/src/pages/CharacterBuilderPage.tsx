@@ -22,7 +22,7 @@ import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from ".
 import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { keepInPlace, reveal } from "./builder/reveal.js";
-import { pickFigures } from "./builder/figures.js";
+import { makeFigures } from "./builder/figures.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { Coach, loadCoachHidden, saveCoachHidden } from "./builder/Coach.js";
 import { closeAllPopups } from "./builder/Popup.js";
@@ -35,7 +35,7 @@ import { Confirm } from "./builder/Confirm.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
-import { WearingPanel } from "./builder/WearingPanel.js";
+import { ArmourChoices, HandChoices, WearingLine, wornLine, type Gear } from "./builder/Wearing.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
@@ -56,10 +56,21 @@ type PickerId = "class" | "race" | "background";
 /** How long a finished pick stays on show before its picker closes itself. */
 export const PICK_SEEN = 350;
 
-/** What a sheet's picker chooses, when the coach is hidden. */
-type PickerStep = PickerId | "languages" | "equipment";
-const PICKER_TITLE: Record<PickerStep, string> = { class: "Class", race: "Race", background: "Background", languages: "Languages", equipment: "Equipment" };
-const PICKER_LABEL: Record<PickerStep, string> = { class: "Choose a class", race: "Choose a race", background: "Choose a background", languages: "Choose languages", equipment: "Choose equipment" };
+/** The pickers for a step's choices, which can have something still to choose. */
+type StepPicker = PickerId | "languages" | "equipment";
+/** What a sheet's picker chooses, when the coach is hidden. What is worn and held is always filled in, so those are not steps. */
+type PickerName = StepPicker | "armour" | "hands";
+/** Each picker's heading, its region's name, where it unfolds, and the button that takes focus if the one that opened it has gone. */
+const PICKERS: Record<PickerName, { title: string; label: string; site: PickerSiteName; fallback: string }> = {
+  class: { title: "Class", label: "Choose a class", site: "who", fallback: "slot:class" },
+  race: { title: "Race", label: "Choose a race", site: "who", fallback: "slot:race" },
+  background: { title: "Background", label: "Choose a background", site: "who", fallback: "slot:background" },
+  languages: { title: "Languages", label: "Choose languages", site: "languages", fallback: "head:languages" },
+  equipment: { title: "Equipment", label: "Choose equipment", site: "equipment", fallback: "head:equipment" },
+  armour: { title: "Armour", label: "Choose armour", site: "armour", fallback: "head:armour" },
+  hands: { title: "In your hands", label: "Choose what you hold", site: "hands", fallback: "head:hands" },
+};
+const isStepPicker = (p: PickerName): p is StepPicker => p !== "armour" && p !== "hands";
 
 /** The width below which the builder uses the phone layout (the same breakpoint as the stylesheet). */
 export const NARROW_QUERY = "(max-width: 699px)";
@@ -298,12 +309,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // One place to choose at a time: the coach while it shows (and on a phone, always), otherwise the sheet.
   const onSheet = !narrow && coachHidden;
   // What is chosen on the sheet in a picker (the rest have their own controls on it). Not kept, and never the coach's open step.
-  const [picker, setPicker] = useState<{ step: PickerStep; opener: string; target?: string } | null>(null);
+  const [picker, setPicker] = useState<{ step: PickerName; opener: string; target?: string } | null>(null);
   const pickerId = useId();
   const pressed = useRef("");
   const openerEl = (key: string) => [...(sheetRef.current?.querySelectorAll<HTMLElement>("[data-opener]") ?? [])].find((el) => el.dataset.opener === key) ?? null;
   /** Where focus goes once the picker has closed. */
-  const returnTo = useRef<{ step: PickerStep; opener: string } | null>(null);
+  const returnTo = useRef<{ step: PickerName; opener: string } | null>(null);
   /** `follow`: bring the page to where an equipment picker was, when its top is off the screen (not for its own button, which stays put). */
   const closePicker = (follow = true) => {
     if (picker) returnTo.current = picker;
@@ -318,7 +329,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (picker !== null || !to) return;
     returnTo.current = null;
     // The button may have gone with what it asked for: then the step's part of the sentence, or its heading's button.
-    const el = openerEl(to.opener) ?? openerEl(to.step === "equipment" || to.step === "languages" ? `head:${to.step}` : `slot:${to.step}`) ?? sheetRef.current;
+    const el = openerEl(to.opener) ?? openerEl(PICKERS[to.step].fallback) ?? sheetRef.current;
     el?.focus({ preventScroll: true });
     // Focus brought back is not pointing at that part of the sentence, so nothing fades.
     setSource(null);
@@ -328,10 +339,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (!onSheet) setPicker(null);
   }, [onSheet]);
   /** Where a picker unfolds: below the row its button is in, or (for the far buttons about the class) in the class's usual place. */
-  const siteOf = (step: PickerStep, opener: string): PickerSiteName => (step === "equipment" || step === "languages" ? step : opener.startsWith("note:") ? "notes" : "who");
+  const siteOf = (step: PickerName, opener: string): PickerSiteName => (opener.startsWith("note:") ? "notes" : PICKERS[step].site);
   /** A card picked in a picker: it closes once its step has nothing left. */
   const [pickedCard, setPickedCard] = useState<object | null>(null);
-  const openPicker = (step: PickerStep, target?: string) => {
+  const openPicker = (step: PickerName, target?: string) => {
     const opener = pressed.current;
     const button = openerEl(opener);
     // The equipment's picker opens above its buttons, so the page follows the one pressed, open or closed.
@@ -708,8 +719,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const draft = params.toString();
   const figures = useMemo(() => {
     const at = new URLSearchParams(draft);
-    return pickFigures(options, (k) => at.get(k), weaponCategories, equipmentEnv);
+    return makeFigures(options, (k) => at.get(k), weaponCategories, equipmentEnv);
   }, [options, draft, weaponCategories, equipmentEnv]);
+  const gear: Gear = { ...wearing, weaponsFailed, figures, onChange: setWearing, onPreview: narrow ? undefined : previewWearing };
   /** The Equipment step's choices. */
   const equipmentChoices = (compact: boolean) => (
     <>
@@ -738,15 +750,18 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
         <EquipmentPicks equipment={equipment} data={equipmentData} compact={compact} figures={figures} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
       )}
       {!(goldOn && wealth) && freeTrinket}
-      {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
+      {/* On the sheet, what is worn and held is changed where it shows: under Armour Class and in the Attacks box. */}
+      {!compact && cls && background && <WearingLine gear={gear} ac={committedModel.armorClass} showAc={narrow} />}
     </>
   );
   const languages = skillStepChoices(choices).filter((c) => c.kind === "language");
-  const leftIn = (step: PickerStep) =>
+  /** Null where there is never anything left to choose. */
+  const leftIn = (step: PickerName) =>
+    !isStepPicker(step) ? null :
     (step === "languages" ? skillsLeft(languages, checked) : outstanding(step, stepInputs)).map((t) => t.label).join(", ");
   // A class, race or background pick that leaves its step done closes the picker, after a moment to see it; otherwise what is left comes into view.
   useEffect(() => {
-    if (!pickedCard || !picker || picker.step === "languages" || picker.step === "equipment") return;
+    if (!pickedCard || !picker || !isStepPicker(picker.step) || picker.step === "languages" || picker.step === "equipment") return;
     const next = outstanding(picker.step, stepInputs)[0];
     if (!next) {
       const later = window.setTimeout(() => closePicker(), PICK_SEEN);
@@ -756,7 +771,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (el && next.target !== "cards") el.scrollIntoView?.({ block: "nearest" });
     // Only a new pick decides: everything else it reads is as of that render.
   }, [pickedCard]);
-  const pickerContent = (step: PickerStep) => {
+  const pickerContent = (step: PickerName) => {
+    if (step === "armour") return <ArmourChoices gear={gear} />;
+    if (step === "hands") return <HandChoices gear={gear} />;
     if (step === "class") return classChoices(true);
     if (step === "race") return raceChoices(true);
     if (step === "background") return backgroundChoices(true);
@@ -769,8 +786,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       key={p.opener}
       id={pickerId}
       kind={p.step}
-      title={PICKER_TITLE[p.step]}
-      label={PICKER_LABEL[p.step]}
+      title={PICKERS[p.step].title}
+      label={PICKERS[p.step].label}
       left={leftIn(p.step)}
       opener={p.opener}
       target={p.target}
@@ -868,6 +885,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <Who name={name} onName={setName} race={slot("race")} cls={slot("class")} background={slot("background")} controls={panelOnScreen} onOpen={chooseFromSheet} onSource={setSource} display={display} />
                 <PickerSite at="who" />
                 <SheetBody
+                  worn={onSheet && cls && background ? wornLine(wearing) : null}
+                  canChangeHands={onSheet && !!cls && !!background && wearing.weapons.length > 0}
+                  onWear={openPicker}
                   race={race}
                   subrace={subrace}
                   background={background}
