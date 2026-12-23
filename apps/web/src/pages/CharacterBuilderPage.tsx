@@ -5,7 +5,7 @@ import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, skillName, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -37,11 +37,13 @@ import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
-import { skillStepChoices, skillsProgress } from "./builderPicks.js";
+import { activeAfterPick, activeChoice, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks } from "./builder/ToolPicks.js";
-import { SkillPicks } from "./builder/SkillPicks.js";
+import { SkillCoach, SkillPicks, type About } from "./builder/SkillPicks.js";
+import { SKILL_HINTS } from "./builder/skillHints.js";
+import type { SkillRowPicks } from "./builder/Abilities.js";
 
 /** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`); `tk` is the number rolled for the free trinket. */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", ...ABILITY_PARAMS] as const;
@@ -233,6 +235,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (!narrow) setTray(null);
   }, [narrow]);
   useEffect(() => setPreview(null), [openId]);
+  // A wide screen picks skills and expertise on the sheet: which choice the rows are for, and which skill is pointed at. Neither is kept.
+  const [wantedChoice, setWantedChoice] = useState<string | null>(null);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const aboutId = useId();
+  useEffect(() => {
+    setWantedChoice(null);
+    setPointed(null);
+  }, [openId]);
   /** Commits a change to the draft: the preview is over. */
   const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
     setPreview(null);
@@ -277,6 +287,32 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const wearingPatch = (current: WearingChoice, patch: Partial<WearingChoice>): ParamPatch => encodeWearing({ ...current, ...patch });
   const setWearing = (patch: Partial<WearingChoice>) => commit((cur) => wearingPatch(parseWearing(cur.wa, cur.ws, cur.hm, cur.ho), patch));
   const previewWearing = (patch: Partial<WearingChoice> | null) => setPreview(patch ? wearingPatch(sel.wearing, patch) : null);
+  const skillInput = pickInput(sel, finalModifiers(committedModel));
+  const active = narrow ? null : activeChoice(choices, checked, wantedChoice);
+  const pickSkill = (c: NonNullable<typeof active>, next: string[]) => {
+    setSkillPick(c.id, next);
+    setWantedChoice(activeAfterPick(choices, checked, c, next));
+  };
+  let skillRows: SkillRowPicks | null = null;
+  let about: About | null = null;
+  if (active && !coachHidden && openId === "skills") {
+    skillRows = {};
+    for (const r of rowPicks(skillInput, active)) {
+      if (r.state === "full") continue;
+      const { skill, state, next } = r;
+      const what = active.kind === "expertise" ? " for expertise" : "";
+      skillRows[skill] = {
+        state,
+        ...(next && { action: state === "picked" ? `Your pick${what}: press to remove it` : `Press to pick this skill${what}`, onPress: () => pickSkill(active, next) }),
+        onPoint: (on) => {
+          setPointed(on ? skill : null);
+          previewSkillPick(active.id, on ? next : null);
+        },
+        ...(pointed === skill && { describedBy: aboutId }),
+      };
+      if (pointed === skill) about = { label: skillName(skill), hint: SKILL_HINTS[skill], ...(r.takenBy !== undefined && { takenBy: r.takenBy }) };
+    }
+  }
   const toolPicks = (step: PickerId) => {
     const list = choices.filter((c) => c.kind === "tool" && c.step === step);
     return list.length === 0 ? null : <ToolPicks choices={list} checked={checked} onChange={setToolPick} />;
@@ -372,17 +408,28 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const panelRef = useRef<HTMLElement>(null);
   const closeOnEscape = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || openId === null) return;
-    // Only from inside the open panel, the bar under it or its own button (not, say, the name box). The sheet's score controls count as inside.
+    // Only from inside the open panel, the bar under it or its own button (not, say, the name box). The sheet's score controls and pickable rows count as inside.
     const t = e.target as Element;
     const btn = btnFor(openId);
-    const inScores = openId === "abilities" && t.closest(".ab-set, [data-todo=scores]") !== null;
-    if (!panelRef.current?.contains(t) && !btn.current?.contains(t) && !t.closest(".nextbar") && !inScores) return;
+    const onSheet = (openId === "abilities" && t.closest(".ab-set, [data-todo=scores]") !== null) || (openId === "skills" && t.closest("[data-pick]") !== null);
+    if (!panelRef.current?.contains(t) && !btn.current?.contains(t) && !t.closest(".nextbar") && !onSheet) return;
     e.stopPropagation();
     setOpenId(null);
     btn.current?.focus();
   };
-  /** Focuses a choice and brings it into view: in the open step's panel, except that a wide screen has the scores on the sheet. */
+  /** Focuses a choice and brings it into view: in the open step's panel, except that a wide screen has the scores and skills on the sheet. */
   const focusTodo = (target: string) => {
+    const choiceId = target.startsWith("pick:") ? target.slice("pick:".length) : null;
+    if (!narrow && sheetChoices(choices).some((c) => c.id === choiceId)) {
+      // At once, so that the rows are that choice's by the time one takes focus.
+      flushSync(() => setWantedChoice(choiceId));
+      const row = sheetRef.current?.querySelector<HTMLElement>("[data-pick] button");
+      if (row) {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView?.({ block: "nearest", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        return;
+      }
+    }
     if (target === "scores" && !narrow) {
       const el = sheetRef.current?.querySelector<HTMLElement>("[data-todo=scores]");
       if (!el) return;
@@ -539,6 +586,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   onOpenStep={openStep}
                   scoreRoom={!narrow && !coachHidden}
                   scoreControls={scoreControls}
+                  skillRows={skillRows}
                 />
               </>
             )}
@@ -654,8 +702,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "skills" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("skills")} aria-label="Choose skills and languages">
-              <Ask question={skillsQuestion(!cls || !race || !background ? "waiting" : skillStepChoices(choices).length === 0 ? "none" : "choose")} />
-              <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
+              <Ask question={skillsQuestion(!cls || !race || !background ? "waiting" : skillStepChoices(choices).length === 0 ? "none" : "choose", active !== null)} />
+              {active && <SkillCoach input={skillInput} active={active.id} about={about} aboutId={aboutId} onActivate={setWantedChoice} onPick={pickSkill} onPoint={(c, next) => previewSkillPick(c.id, next)} />}
+              <SkillPicks input={skillInput} languagesOnly={!narrow} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
             </section>
           )}
           {openId === "equipment" && (

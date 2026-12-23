@@ -528,3 +528,35 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb, .cb *, .coach { animation: none !important; transition: none !important; }
   .cb .glow-a, .cb .glow-b { background-color: var(--hotwash); }
 }
+
+/*
+ * A wide screen picks skills and expertise on the sheet. A row that can be picked is outlined, and your own pick is filled: neither
+ * takes any room, so nothing moves.
+ */
+.cb-sheet .prof-row[data-pick] .prof-btn { box-shadow: inset 0 0 0 1.5px var(--hot); }
+.cb-sheet .prof-row[data-pick="open"] .prof-btn:hover { background: var(--hotwash); }
+.cb-sheet .prof-row[data-pick="picked"] .prof-btn { background: var(--hot); color: var(--paper); }
+.cb .prof-row[data-pick="picked"] :is(.prof-total, .prof-ex, .was) { color: var(--paper); }
+.cb .prof-row[data-pick="picked"] .prof-dot.on { background: var(--paper); border-color: var(--paper); }
+.cb .prof-row[data-pick="picked"] .prof-dot.expert { box-shadow: 0 0 0 1.5px var(--hot), 0 0 0 3px var(--paper); }
+@media (forced-colors: active) {
+  .cb-sheet .prof-row[data-pick] .prof-btn { outline: 1px solid ButtonText; outline-offset: -2px; }
+  .cb-sheet .prof-row[data-pick="picked"] .prof-btn { outline: 3px solid Highlight; outline-offset: -3px; }
+}
+.sk-coach { margin-bottom: 14px; }
+.sk-choices { display: grid; gap: 6px; }
+.coach .sk-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 6px 10px; text-align: left; border-width: 2px; }
+.coach .sk-choice[aria-pressed="true"] { border-color: var(--pink); background: var(--coach2); }
+.sk-single { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 8px; margin: 0; }
+.sk-choices .pick-count, .sk-single .pick-count { font-size: 13px; font-weight: 500; }
+/* One height, whatever it says. */
+.coach .sk-about { height: 84px; overflow: hidden; margin: 10px 0 6px; font-size: 14px; line-height: 1.4; color: var(--csoft); }
+.sk-about b { color: var(--cink); }
+.sk-stack { display: grid; }
+.sk-stack > * { grid-area: 1 / 1; align-content: start; min-width: 0; }
+.coach .sk-best { margin: 0 0 4px; font-size: 14px; color: var(--csoft); }
+/* Every row is one height (the longest hint takes three lines), so the list's room is known before its rows are. */
+.coach .sk-row { width: 100%; height: 88px; min-height: 0; margin: 0 0 4px; padding: 5px 10px; justify-content: flex-start; overflow: hidden; border-width: 2px; border-color: transparent; }
+.sk-gap { height: 88px; margin-bottom: 4px; }
+.coach .sk-row .pick-sub { font-size: 12.5px; line-height: 1.3; }
+.coach .sk-remove { min-height: 28px; padding: 0 8px; }

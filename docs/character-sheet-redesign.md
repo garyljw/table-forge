@@ -48,7 +48,7 @@
     - Still to do: the owner tries it in Safari and on a real phone.
     - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
 - [ ] **3. Scores and skills on the sheet.**
-  - [ ] **3a. Scores.** Built 2026-12-23 on branch `builder-scores-on-sheet` (not pushed); waiting for the owner to try it. No `/code-review` yet: it runs once 3a and 3b are both built.
+  - [x] **3a. Scores.** Built and approved by the owner 2026-12-23, on branch `builder-scores-on-sheet` (not pushed).
     - Each ability column has its control (`AbilityControl`) while the step is open. The coach keeps the method, the rolls, what is left, the race's bonus picks and Why.
     - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
     - "Use the suggestion for a ..." gives the highest value to the ability the class relies on most (core `suggestAssignment`, from the class ability ranking). The top one or two are marked "key".
@@ -56,7 +56,12 @@
     - **After "Choose X" a phone moves on (owner, 2026-12-23):** to what the step still needs, else to the next unfinished step, with "X chosen" in the foot (`afterPick` in `builderSteps.ts`). Things that commit on one tap (tools, skills, scores, equipment) never move the player on. A laptop stays put.
     - Known: on a phone, some Equipment picks shift the content below by up to about 24px when text above rewraps (that code was not changed here); to fix with piece 4.
     - Not yet tried: Safari on a Mac, a real phone.
-  - [ ] **3b. Skills and Expertise.** On a laptop, picked on the sheet's skill rows; languages and tools stay in the coach. On a phone, all of it stays on the Choose view.
+  - [ ] **3b. Skills and Expertise.** Built 2026-12-23 on the same branch (not pushed); waiting for the owner to try it. Then `/code-review` over 3a and 3b together.
+    - Laptop: one choice at a time (`activeChoice`, `activeAfterPick` in `builderPicks.ts`). The coach lists the choices; the skills the active one offers are outlined on the sheet, and its picks are filled. It moves on when a choice is complete. Which one is active is never stored.
+    - Pointing at a skill says what it is for in the coach, which also lists up to five the character would be best at. Languages and thieves' tools stay in the coach.
+    - Phone: all of it stays on the Choose view, as before.
+    - Known: at 1180px wide, finishing a Rogue's Expertise shortens the "Still to choose" line and moves what is below it up 31px.
+    - Not yet tried: Safari.
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 

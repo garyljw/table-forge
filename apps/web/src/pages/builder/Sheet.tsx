@@ -4,7 +4,7 @@ import { NONE, abilityKey } from "../builderSheet.js";
 import type { BackgroundOption, ClassOption, SpeciesOption } from "../builderLogic.js";
 import type { StepId } from "../builderSteps.js";
 import { About } from "./About.js";
-import { AbilityColumns, type ScoreControls } from "./Abilities.js";
+import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilities.js";
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
@@ -30,6 +30,8 @@ export interface SheetBodyProps {
   /** Whether the ability columns keep a row for their score controls, and the controls while that step is in hand. */
   scoreRoom?: boolean;
   scoreControls?: ScoreControls | null;
+  /** The skill rows that can be picked from, while a wide screen has the skills step in hand. */
+  skillRows?: SkillRowPicks | null;
   /** Changes with the step (and a reset): the blocks may get shorter again. */
   hold: string;
 }
@@ -101,7 +103,7 @@ export function SheetBody(props: SheetBodyProps) {
   return (
     <>
       <VitalsRow display={display} />
-      <AbilityColumns display={display} room={props.scoreRoom} controls={props.scoreControls} />
+      <AbilityColumns display={display} room={props.scoreRoom} controls={props.scoreControls} picks={props.skillRows} />
       <AbilityNotes {...props} />
       <Tallest className="low" hold={hold}>
         <div className="low-col">

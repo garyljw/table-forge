@@ -45,8 +45,9 @@ const SKILLS_LINES = {
   choose: "Skills and languages you already have are marked as taken.",
 };
 
-export function skillsQuestion(state: keyof typeof SKILLS_LINES): Question {
-  return { title: "What have you learned to do?", lines: [SKILLS_LINES[state]] };
+export function skillsQuestion(state: keyof typeof SKILLS_LINES, onSheet = false): Question {
+  const line = onSheet && state === "choose" ? "Press the outlined skills on the sheet to pick them. What you already have is filled in." : SKILLS_LINES[state];
+  return { title: "What have you learned to do?", lines: [line] };
 }
 
 /** `waiting`: no class or background yet. `gold`: buying instead. `empty`: nothing recorded. `fixed`: lists with nothing to choose between. */
