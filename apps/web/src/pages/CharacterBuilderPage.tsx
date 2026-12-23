@@ -29,6 +29,7 @@ import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
 import { SheetUiContext, useSheetUi } from "./builder/sheetUi.js";
 import { Who } from "./builder/Who.js";
 import { useArmorCategories, useItemGroups, useRollTables, useShopItems, useTrinketTable, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { Confirm } from "./builder/Confirm.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
@@ -450,17 +451,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <button type="button" ref={startAgainRef} className="quiet-btn" style={hasPicks && !confirmingReset ? undefined : { visibility: "hidden" }} onClick={() => setConfirmingReset(true)}>
                   Start again
                 </button>
-                {confirmingReset && (
-                  <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
-                    <span>Clear all choices?</span>
-                    <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
-                      Yes, start again
-                    </button>
-                    <button type="button" className="b-btn" onClick={cancelReset}>
-                      Cancel
-                    </button>
-                  </div>
-                )}
+                {confirmingReset && <Confirm label="Confirm start again" question="Clear all choices?" yes="Yes, start again" yesRef={yesRef} onYes={startAgain} onCancel={cancelReset} passEscape />}
               </div>
               {!narrow && (
                 <button type="button" className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>

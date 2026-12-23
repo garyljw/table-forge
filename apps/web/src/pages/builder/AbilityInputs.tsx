@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   POINT_BUY_BUDGET,
   assignWithSwap,
@@ -26,6 +26,8 @@ import {
   type AbilityMethod,
   type AbilityState,
 } from "../abilityScoreState.js";
+import { Confirm } from "./Confirm.js";
+import { reveal } from "./reveal.js";
 
 type OnChange = (patch: ParamPatch) => void;
 
@@ -59,10 +61,7 @@ export const rollDie = dieRollerFromUint32(() => {
   return a[0]!;
 });
 
-/**
- * The method chooser, then a text area and an action row that are the same size for every method, so the ability rows never move. The
- * "roll again" question takes the place of the explanation and its answers the place of the button.
- */
+/** The method chooser, then a text area and an action row that are the same size for every method, so the ability rows never move. */
 export function AbilityMethodPanel({
   state,
   onChange,
@@ -74,7 +73,6 @@ export function AbilityMethodPanel({
   const method = METHODS.find((m) => m.id === state.method)!;
   const rolling = state.method === "roll";
   const { confirming, setConfirming, yesRef, againRef, doRoll, cancel } = useRoller(onChange, rolling);
-  const asking = rolling && confirming;
   return (
     <div className="ab-method">
       <div
@@ -95,49 +93,28 @@ export function AbilityMethodPanel({
           </button>
         ))}
       </div>
-      <div
-        {...(asking && {
-          role: "group",
-          "aria-label": "Confirm roll again",
-          onKeyDown: (e: KeyboardEvent) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            cancel();
-          },
-        })}
-      >
-        <div className="ab-text">
-          <p id={hintId} className="b-hint">
-            {asking ? "Throw away these rolls?" : method.hint}
-          </p>
-          {rolling && <RollBoxes state={state} />}
-        </div>
-        <div className="ab-actrow">
-          {asking ? (
-            <>
-              <button type="button" ref={yesRef} className="b-btn b-danger ab-action" onClick={doRoll}>
-                Yes, roll again
+      <div className="ab-text">
+        <p id={hintId} className="b-hint">
+          {method.hint}
+        </p>
+        {rolling && <RollBoxes state={state} />}
+      </div>
+      <div className="ab-actrow">
+        <MethodStatus state={state} />
+        {rolling &&
+          (state.rolls ? (
+            <span className="ab-action ab-again">
+              {/* Kept, hidden, while asking: the question lies over it and nothing moves. */}
+              <button type="button" ref={againRef} className="b-btn" style={confirming ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
+                Roll again
               </button>
-              <button type="button" className="b-btn" onClick={cancel}>
-                Cancel
-              </button>
-            </>
+              {confirming && <Confirm label="Confirm roll again" question="Clear rolls?" yes="Yes, roll again" yesRef={yesRef} onYes={doRoll} onCancel={cancel} />}
+            </span>
           ) : (
-            <>
-              <MethodStatus state={state} />
-              {rolling &&
-                (state.rolls ? (
-                  <button type="button" ref={againRef} className="b-btn ab-action" onClick={() => setConfirming(true)}>
-                    Roll again
-                  </button>
-                ) : (
-                  <button type="button" className="b-btn ab-action" onClick={doRoll}>
-                    Roll dice
-                  </button>
-                ))}
-            </>
-          )}
-        </div>
+            <button type="button" className="b-btn ab-action" onClick={doRoll}>
+              Roll dice
+            </button>
+          ))}
       </div>
     </div>
   );
@@ -175,7 +152,7 @@ function useRoller(onChange: OnChange, active: boolean) {
   const [confirming, setConfirming] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const againRef = useRef<HTMLButtonElement>(null);
-  /** The "Roll again" button is replaced by the confirm while asking, so focus goes back to it once it is back. */
+  /** The "Roll again" button is hidden while asking, so focus goes back to it once it shows again. */
   const refocus = useRef(false);
   // The panel stays mounted across method switches, so drop an open confirm when the roll method is left.
   useEffect(() => {
@@ -185,8 +162,12 @@ function useRoller(onChange: OnChange, active: boolean) {
     }
   }, [active]);
   useEffect(() => {
-    if (confirming) yesRef.current?.focus();
-    else if (refocus.current) {
+    const yes = yesRef.current;
+    if (confirming && yes) {
+      yes.focus({ preventScroll: true });
+      // Clear of the coach's edges, and of its foot on a phone.
+      reveal(yes.parentElement!, yes.parentElement!);
+    } else if (refocus.current) {
       refocus.current = false;
       againRef.current?.focus();
     }

@@ -1058,10 +1058,10 @@ describe("ability score methods", () => {
     mockDice(Array(24).fill(6));
     fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
     fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
-    expect(sheet().getByText("Throw away these rolls?")).toBeTruthy();
+    expect(sheet().getByText("Clear rolls?")).toBeTruthy();
     method("Point buy");
     method("Roll");
-    expect(sheet().queryByText("Throw away these rolls?")).toBeNull();
+    expect(sheet().queryByText("Clear rolls?")).toBeNull();
     expect(sheet().getByRole("button", { name: "Roll again" })).toBeTruthy();
   });
 
@@ -1076,6 +1076,25 @@ describe("ability score methods", () => {
     fireEvent.keyDown(sheet().getByRole("button", { name: "Yes, roll again" }), { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(sheet().getByRole("button", { name: "Roll again" })));
     expect(score("STR")).toBe("18");
+  });
+
+  it("asks about rolling again over its button, leaving what is underneath", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    method("Roll");
+    mockDice(Array(24).fill(6));
+    fireEvent.click(sheet().getByRole("button", { name: "Roll dice" }));
+    const before = document.querySelector(".ab-text")!.textContent;
+    fireEvent.click(sheet().getByRole("button", { name: "Roll again" }));
+    const asked = within(sheet().getByRole("group", { name: "Confirm roll again" }));
+    expect(document.activeElement).toBe(asked.getByRole("button", { name: "Yes, roll again" }));
+    // The button keeps its room, hidden; the words, the dice and what is left to give out stay.
+    expect(sheet().queryByRole("button", { name: "Roll again" })).toBeNull();
+    expect(document.querySelector<HTMLElement>(".ab-again > button")!.style.visibility).toBe("hidden");
+    expect(document.querySelector(".ab-text")!.textContent).toBe(before);
+    expect(sheet().getByText(/^Not assigned yet/)).toBeTruthy();
+    fireEvent.click(asked.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(sheet().getByRole("button", { name: "Roll again" })));
   });
 
   it("gives every ability control an accessible name with the full ability name, for every method", async () => {

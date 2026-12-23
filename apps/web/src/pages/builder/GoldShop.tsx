@@ -26,6 +26,7 @@ import {
   type Wealth,
 } from "@table-forge/core";
 import { contentText } from "../builderEquipment.js";
+import { Confirm } from "./Confirm.js";
 import { rollDie } from "./AbilityInputs.js";
 
 /** The choice at the top of the Equipment step: the class and background packages, or gold instead. */
@@ -331,33 +332,18 @@ function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }
         Empty basket
       </button>
       {asking && (
-        <div
-          role="group"
-          aria-label="Confirm empty basket"
-          className="b-reset-confirm"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.stopPropagation();
-            close();
+        <Confirm
+          label="Confirm empty basket"
+          question="Put everything back?"
+          yes="Yes, empty it"
+          yesRef={yesRef}
+          onYes={() => {
+            // The button is hidden once the basket is empty; there is nothing to return focus to.
+            setConfirming(false);
+            onClear();
           }}
-        >
-          <span>Put everything back?</span>
-          <button
-            type="button"
-            ref={yesRef}
-            className="b-btn b-danger"
-            onClick={() => {
-              // The button is hidden once the basket is empty; there is nothing to return focus to.
-              setConfirming(false);
-              onClear();
-            }}
-          >
-            Yes, empty it
-          </button>
-          <button type="button" className="b-btn" onClick={close}>
-            Cancel
-          </button>
-        </div>
+          onCancel={close}
+        />
       )}
     </>
   );
