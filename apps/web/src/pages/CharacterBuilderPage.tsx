@@ -36,7 +36,7 @@ import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
 import { WearingPanel } from "./builder/WearingPanel.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { BUILDER_LEVEL, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
-import { STEPS, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
+import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
 import { skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
@@ -215,6 +215,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // What the coach says about a change lasts while this does.
   const hold = `${openId}:${resets}`;
   const { glow, said } = useGlow(committedModel, arrived, hold);
+  // Phone only: the card just chosen from the tray, which the foot bar confirms where the player now is. It goes with the next change or step change.
+  const [note, setNote] = useState<{ name: string; hold: string } | null>(null);
+  useEffect(() => setNote((n) => (n && n.hold !== hold ? null : n)), [hold]);
+  const [justChosen, setJustChosen] = useState<{ name: string } | null>(null);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
@@ -232,6 +236,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** Commits a change to the draft: the preview is over. */
   const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
     setPreview(null);
+    setNote(null);
     update(patch);
   };
   // Picks of choices that are gone (the background changed, say) are removed from the draft too, so they cannot come back.
@@ -288,20 +293,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   const chooseFromTray = () => {
     if (!tray) return;
-    const { patch } = tray;
-    // At once, so that the step shows the pick by the time it takes focus.
+    const { name: chosen, patch } = tray;
+    // At once: where to go is decided from the step as it is with the pick in it.
     flushSync(() => {
       setTray(null);
       commit(patch);
+      setJustChosen({ name: chosen });
     });
-    // A card group that folds takes focus to the pick itself.
-    if (panelRef.current?.contains(document.activeElement)) return;
-    const opener = trayOpener.current;
-    const inStep = opener && panelRef.current?.contains(opener);
-    const el = inStep ? opener : panelRef.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    reveal(el, el);
   };
   const cardProps = (patchOf: (c: Card) => ParamPatch) => ({
     onPick: (c: Card) => pick(c.name, patchOf(c)),
@@ -401,6 +399,33 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   /** The foot bar leads to what is left. Unrolled dice come before the scores they give. */
   const showTodo = (target: string) => focusTodo(target === "scores" && abilities.method === "roll" && !abilities.rolls ? "rolls" : target);
+  // A phone moves on visibly after a card is chosen: to what the step still needs, or to the next unfinished step.
+  useEffect(() => {
+    if (!justChosen || openId === null) return;
+    const to = afterPick(openId, stepInputs);
+    setNote({ name: justChosen.name, hold: to && "step" in to ? `${to.step}:${resets}` : hold });
+    if (to && "step" in to) return goTo(to.step);
+    const panel = panelRef.current;
+    if (!panel) return;
+    const opener = trayOpener.current;
+    const go = () => {
+      if (to) return showTodo(to.target);
+      // Nothing left anywhere: stay on the pick, with Finish in the bar.
+      const el = opener && panel.contains(opener) ? opener : panel;
+      el.focus({ preventScroll: true });
+      reveal(el, el);
+    };
+    // The picked card unfolds, moving what is below it: measure once it has.
+    const moving = [...panel.querySelectorAll(".b-fold")].flatMap((x) => x.getAnimations?.() ?? []);
+    if (moving.length === 0) go();
+    else
+      Promise.all(moving.map((m) => m.finished)).then(
+        () => panel.isConnected && go(),
+        // Cut short by another pick, which moves on for itself.
+        () => {},
+      );
+    // Only a new choice moves: everything else it reads is as of that render.
+  }, [justChosen]);
   const backToSheet = () => {
     setOpenId(null);
     setPhoneView("sheet");
@@ -680,7 +705,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} chosen={note?.hold === hold ? note.name : undefined} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
               )}
             </Coach>
           )}

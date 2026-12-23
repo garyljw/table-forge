@@ -133,8 +133,9 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     lastPicked.current = picked;
     if (arrowing.current) return;
     setUnfolded(false);
-    if (picked !== null) toReveal.current = "pick";
-  }, [picked]);
+    // A phone (`repick`) picks through the tray, and the page decides where to go from there.
+    if (picked !== null && !repick) toReveal.current = "pick";
+  }, [picked, repick]);
   useLayoutEffect(() => {
     const what = toReveal.current;
     const el = root.current;
@@ -150,7 +151,6 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     const input = el.querySelector<HTMLInputElement>("input:checked");
     const card = input?.closest<HTMLElement>(".b-card-item");
     if (!input || !card || fold === undefined) return;
-    // On a phone focus went with the tray; the picked card takes it.
     if (!el.contains(document.activeElement) && !document.activeElement?.closest(".coach-body")) input.focus({ preventScroll: true });
     const following = [...(el.closest(".sheet-select")?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((n) => !n.contains(el) && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
     const last = following?.querySelector<HTMLElement>("h3") ?? following ?? card;

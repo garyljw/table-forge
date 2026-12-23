@@ -1761,30 +1761,27 @@ describe("phone layout", () => {
     fireEvent.click(screen.getByRole("button", { name: `Choose ${name}` }));
   };
 
-  it("keeps a pick on the choices, with focus in the step and Next offered", async () => {
+  it("moves on from a finished step after a pick, staying on the choices", async () => {
     await open();
     await chooseCard("Mystic");
     expect(onChoose()).toBe(true);
-    expect(screen.getByRole("region", { name: "Choose a class" }).contains(document.activeElement)).toBe(true);
-    expect(main().textContent).toBe("Next: Race \u2192");
+    expect(screen.getByRole("region", { name: "Choose a race" }).contains(document.activeElement)).toBe(true);
+    expect(main().textContent).toBe("Choose a race");
   });
 
   it("never changes view by itself, from the class to the equipment", async () => {
     await open();
     await chooseCard("Mystic");
     expect(onChoose()).toBe(true);
-    fireEvent.click(main());
     await chooseCard("Skyfolk");
     expect(onChoose()).toBe(true);
-    fireEvent.click(main());
     expect(onChoose()).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Use the suggestion for a Mystic" }));
     expect(onChoose()).toBe(true);
     fireEvent.click(main());
     await chooseCard("Hermit");
     expect(onChoose()).toBe(true);
-    // The language pick finishes the background's last choice.
-    fireEvent.click(main());
+    // A finished background leads straight to the skills.
     expect(screen.getByRole("region", { name: "Choose skills and languages" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Elvish/ }));
     expect(onChoose()).toBe(true);
@@ -2285,6 +2282,45 @@ describe("phone tray", () => {
     expect(screen.queryByLabelText("Character name")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     expect(sheet().getByRole("region", { name: "Hit dice" }).classList.contains("glow-a")).toBe(true);
+  });
+
+  const choose = async (name: string) => {
+    fireEvent.click(await screen.findByRole("radio", { name }));
+    fireEvent.click(within(tray()).getByRole("button", { name: `Choose ${name}` }));
+  };
+  const note = () => document.querySelector(".nextbar .did")!.textContent;
+  const panel = (name: string) => screen.getByRole("region", { name });
+
+  it("a pick that finishes the step opens the next one, says what was chosen, and drops that at the next step change", async () => {
+    renderAt("/builder");
+    await choose("Brawler");
+    await waitFor(() => expect(document.activeElement).toBe(panel("Choose a race")));
+    expect(note()).toBe("Brawler chosen");
+    expect(screen.queryByLabelText("Character name")).toBeNull();
+    fireEvent.click(stepBtn("Class"));
+    expect(note()).not.toContain("chosen");
+  });
+
+  it("a race with subraces goes to the subrace, then on", async () => {
+    renderAt("/builder?class=zz_brawler");
+    await choose("Rockfolk");
+    await waitFor(() => expect(document.activeElement).toBe(within(panel("Choose a race")).getByRole("group", { name: "Subrace" })));
+    expect(note()).toContain("Rockfolk chosen");
+    await choose("Hillfolk");
+    await waitFor(() => expect(document.activeElement).toBe(panel("Ability scores")));
+    expect(note()).toBe("Hillfolk chosen");
+  });
+
+  it("a class with a Fighting Style goes to that choice, then on", async () => {
+    const style = { kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 1, source: src("Fighting Style") };
+    const guardian = { summary: cls("zz_guardian", "Guardian"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [style] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, classes: [guardian] }))));
+    renderAt("/builder");
+    await choose("Guardian");
+    await waitFor(() => expect(document.activeElement).toBe(within(panel("Choose a class")).getByRole("group", { name: "Fighting Style" })));
+    await choose("Zz Guarding");
+    await waitFor(() => expect(document.activeElement).toBe(panel("Choose a race")));
+    expect(note()).toBe("Zz Guarding chosen");
   });
 
   it("says so when nothing would change", async () => {
@@ -5284,13 +5320,13 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
   describe("on a phone", () => {
     beforeEach(narrow);
 
-    it("folds once the tray's choice is made, keeping focus on the picked card", async () => {
+    it("folds once the tray's choice is made, and goes to the choice that follows", async () => {
       renderAt("/builder");
       fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
       expect(main().textContent).toBe("Choose a class");
       fireEvent.click(screen.getByRole("button", { name: "Choose Zealot" }));
       expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
-      expect(document.activeElement).toBe(radio("Zealot"));
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
       expect(main().textContent).toBe("Choose a subclass");
     });
 
@@ -5368,14 +5404,13 @@ describe("what the coach says a choice changed", () => {
     expect(lines()).toEqual(BRAWLER);
   });
 
-  it("shows two lines on a phone and counts the rest", async () => {
+  it("on a phone, names the chosen card above what it changed, within the two lines", async () => {
     asPhone();
     renderAt(`/builder?${scored}`);
-    await pickClass("Brawler");
-    fireEvent.click(screen.getByRole("button", { name: "Choose Brawler" }));
-    // A finished step shows the sheet: the coach says it on the way back.
-    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
-    expect(lines()).toEqual([BRAWLER[0], "and 3 more, marked on the sheet"]);
+    await pickClass("Zealot");
+    fireEvent.click(screen.getByRole("button", { name: "Choose Zealot" }));
+    // The step still has its subclass to choose, so the player stays in it.
+    expect(lines()).toEqual(["Zealot chosen", expect.stringMatching(/^\d+ changes, marked on the sheet$/)]);
   });
 
   const asPhone = () => vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));

@@ -53,6 +53,7 @@
     - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
     - "Use the suggestion for a ..." gives the highest value to the ability the class relies on most (core `suggestAssignment`, from the class ability ranking). The top one or two are marked "key".
     - **Phone (owner, 2026-12-23): swapping between the coach and the sheet is confusing on a small screen.** So on a phone everything a step needs is on the Choose view, scores included (six rows with the same controls), and the app never changes view by itself: only a press that says so does. The phone's Sheet view is read-only. New steps follow this too.
+    - **After "Choose X" a phone moves on (owner, 2026-12-23):** to what the step still needs, else to the next unfinished step, with "X chosen" in the foot (`afterPick` in `builderSteps.ts`). Things that commit on one tap (tools, skills, scores, equipment) never move the player on. A laptop stays put.
     - Known: on a phone, some Equipment picks shift the content below by up to about 24px when text above rewraps (that code was not changed here); to fix with piece 4.
     - Not yet tried: Safari on a Mac, a real phone.
   - [ ] **3b. Skills and Expertise.** On a laptop, picked on the sheet's skill rows; languages and tools stay in the coach. On a phone, all of it stays on the Choose view.
