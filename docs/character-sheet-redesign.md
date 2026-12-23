@@ -12,7 +12,7 @@
 ## The design
 - **One page, two planes.** The white sheet, and a deep red coach panel beside it (laptop) or below it (phone). The coach can be hidden, which leaves a clean sheet to play from.
 - **The whole sheet is in view on a laptop** (about 1440 × 860) at every step, blank from the start and filling in as choices land.
-- **Order on the sheet:** name; a sentence that holds the choices ("Level 1 Human Fighter who used to be a Soldier", each part a button); vitals row (Armour Class, hit points, initiative, speed, proficiency, passive Perception); six ability columns; then attacks, equipment, training and languages, and about.
+- **Order on the sheet:** name; a sentence that holds the choices ("Level 1 Fighter, a Human who used to be a Soldier", each part a button; class first, as the owner asked 2026-12-23); vitals row (Armour Class, hit points, initiative, speed, proficiency, passive Perception); six ability columns; then attacks, equipment, training and languages, and about.
 - **Skills and saves sit under the ability they use** (owner agreed). The large ability number is the modifier, the small one the score.
 - **Press any number** and it opens in place: the parts of the sum, then when to roll it. Vitals widen sideways; rows unfold downwards.
 - **Source highlighting:** pointing at a part of the sentence keeps what came from it bright and fades the rest. It replaces the coloured tags and the "Why?" / "Where from?" links.
@@ -28,10 +28,25 @@
   - Every number's `parts` add up to its total and show as chips; `caveat` holds what is unknown and is always shown when the value is opened. One value open at a time; Escape or a second press closes it.
   - Source highlighting uses recorded origins only (`builderOrigins.ts` for items, the training record for proficiency). An item with no recorded origin gets no step.
   - List previews mark added items with "+" and strike removed ones; items already covered stay plain.
-  - The coach's Hide setting is `table-forge.builder.coach` in localStorage; only its button writes it.
+  - The coach's Hide setting is `table-forge.builder.coach` in localStorage; its button, Finish and Start again write it.
   - Ability columns: six from 845px of sheet width, three below that (container query), two on a phone. The top line shares the breadcrumb row only when both fit (`useCrumbsBeside.ts`).
   - Known limits: pointing at the race does not light numbers it feeds only through an ability score (same as the mockup); several "Still to choose" links share a label ("Fighter: choose one"), to be named better in piece 2; not tried in Safari or on a real phone.
 - [ ] **2. The coach.** Questions in plain English, options as light rows, "what that changed", Next, hide and show.
+  - [x] **2a. Questions and light rows.** Built 2026-12-23 on branch `builder-coach`; the owner tried it and said to go on to 2b.
+    - The questions' wording is in `builder/questions.ts`. Each step and follow-up keeps its game term as the accessible name.
+    - A row's details unfold in the picked row, or with "More" without picking. No pop-ups and no numeric scores on rows.
+    - Also fixed (it was live): with the page scrolled down, a preview slid the coach under the pointer, so a click could pick the row above. The coach is now only as tall as the part of its column on screen (`useFillHeight` in `Coach.tsx`).
+  - [x] **2b. "What that changed"** after each choice, and the foot bar around it. Built 2026-12-23; the owner tried it and asked for the no-movement rule below.
+    - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` has four rows (two on a phone), the last being "and N more, marked on the sheet" when they do not all fit. Only things the sheet really marks are counted, and only gains or new values are said.
+    - The lines are a snapshot of one choice. They go when the step changes, on Start again and on Clear. Rules data arriving never changes them.
+    - **Nothing on screen moves to make room (owner, 2026-12-23).** Space is reserved up front: the foot is one height on every step; questions like "Clear all choices?" lie over the page; the four score methods share one layout; "Still to choose" ignores previews and changes only after a pick. New work on the builder follows this too.
+    - Still moves, by design: "More", a list folding to the pick, and a number opened on the sheet. About and the page end can move down when the lower sheet columns or About grow past their room; they stay down until the step changes.
+  - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
+    - **Finish (owner, 2026-12-23), built.** Once every step is done, the last step's main button is "Finish" and earlier steps offer it quietly. It closes the coach (on a phone, it goes to the sheet); "Show coach" brings the same step back. It follows the list of steps, so when the spells step is added it goes before Finish and Finish waits for it.
+    - The free trinket is announced at the top of Equipment and offered at the foot once the required items are done. It is never something left to do.
+    - Every "Roll again" asks over its own button (`Confirm.tsx`).
+    - Still to do: the owner tries it in Safari and on a real phone.
+    - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.

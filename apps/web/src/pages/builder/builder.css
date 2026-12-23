@@ -15,7 +15,8 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
   --soft: light-dark(#6b5c5f, #b9a8ab);
   --line: light-dark(#e6dfe0, #3a2e31);
   --wash: light-dark(#f7f3f3, #251d1f);
-  --hot: light-dark(#bd2a14, #ff8a74);
+  --red: light-dark(#bd2a14, #ff8a74);
+  --hot: var(--red);
   --hotwash: light-dark(#ffe9e3, #47211b);
   --coach: light-dark(#4a1420, #350d16);
   --coach2: light-dark(#5e1f2d, #4a1722);
@@ -66,6 +67,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb-top .b-quiet { font-size: 13px; }
 .cb-top .builder-note { flex-basis: 100%; color: var(--hot); }
 .cb-space { flex: 1; }
+/* The question lies over the top line, from where its button is, so nothing moves. */
+.cb .b-reset { position: relative; }
+.cb .b-reset-confirm { position: absolute; right: 0; top: 50%; translate: 0 -50%; z-index: 10; width: max-content; max-width: calc(100vw - 24px); background: var(--paper); color: var(--ink); box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
 .cb-top .quiet-btn { padding: 6px 10px; border-radius: 8px; min-height: 32px; }
 .cb-top .quiet-btn:hover { background: var(--wash); color: var(--ink); }
 .cb .src { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -77,11 +81,20 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .who .name { font: 600 clamp(34px, 3.2vw, 44px)/1 var(--head); width: 100%; padding: 0; border: 0; background: none; color: var(--ink); }
 .who .name::placeholder { color: var(--soft); opacity: 1; }
 .cb-sheet .sentence { font-size: 18px; color: var(--soft); margin: 0 0 8px; line-height: 1.9; }
+/* On a narrow sheet a longer previewed name would wrap the sentence, so two lines are kept from the start. */
+@media (min-width: 700px) {
+  @container (max-width: 860px) { .cb-sheet .sentence { min-height: 69px; } }
+}
 .cb-sheet .slot { color: var(--ink); font-weight: 600; padding: 3px 9px; margin: 0 1px; border-radius: 8px; box-shadow: inset 0 -2px var(--line); transition: background 0.2s; }
+/* The comma stays with the class box, which may still wrap inside itself. */
+.sentence .with-comma { white-space: nowrap; }
+.cb-sheet .with-comma .slot { white-space: normal; margin-right: 0; }
 .cb-sheet .slot:hover, .cb-sheet .slot.on { background: var(--wash); }
 .cb-sheet .slot:not(.empty) { box-shadow: inset 0 -2px var(--soft); }
 .cb-sheet .slot.empty { color: var(--soft); font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
-.cb-sheet .slot.next { color: var(--hot); box-shadow: inset 0 0 0 1.5px var(--hot); }
+/* Where you are: the open step's slot, or else the next one. A previewed open slot keeps the dashed preview outline alone. */
+.cb-sheet .slot.next, .cb-sheet .slot.on { color: var(--hot); box-shadow: inset 0 0 0 1.5px var(--hot); }
+.cb-sheet .slot.on.is-preview { box-shadow: none; }
 
 /* Numbers and marks shared by every value */
 .cb .big { font-family: var(--head); font-weight: 600; white-space: nowrap; }
@@ -112,6 +125,8 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .vit-cell { flex: 1 1 0; padding: 8px 8px 8px 12px; border-left: 1px solid var(--line); transition: flex-grow 0.45s var(--ease), background-color 0.3s, opacity 0.25s; }
 .vit-cell:first-child { border-left: 0; padding-left: 4px; }
 .vit-cell.open { flex-grow: 3.4; background: var(--wash); display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 14px; }
+/* Room for the value and the line under it from the start, so a number arriving moves nothing. */
+.vit-main { min-height: 94px; }
 .cb-sheet .vit-btn { display: block; width: 100%; }
 .vit-lab { display: block; font-size: 13px; color: var(--soft); line-height: 1.3; }
 .vit-num { display: flex; align-items: baseline; gap: 0 6px; }
@@ -158,8 +173,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb .prof-dot.expert { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink); }
 .cb .prof-ex { font-size: 12px; font-weight: 700; color: var(--hot); }
 .cb-sheet .ab-also { font-size: 12.5px; color: var(--soft); padding: 4px; line-height: 1.35; }
-.ab-notes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 4px; }
-.cb .dot-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 12px; color: var(--soft); }
+/* The legend has a line of its own, then two lines are kept for what is still to choose. */
+.ab-notes { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 4px 16px; padding: 4px; min-height: 86px; }
+.cb .dot-legend { display: flex; flex: 1 0 100%; justify-content: flex-end; gap: 2px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--soft); }
 .dot-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .cb .prof-pending { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 0; border: 0; }
 .cb .prof-pending h4 { font-size: 12.5px; font-weight: 500; color: var(--soft); }
@@ -167,13 +183,13 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb-sheet .todo { color: var(--hot); font-weight: 600; padding: 3px 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; min-height: 26px; }
 
 /* Attacks, equipment, training */
-.low { display: grid; grid-template-columns: 1.35fr 1.2fr 1fr; }
+.low { display: grid; grid-template-columns: 1.35fr 1.2fr 1fr; align-content: start; min-height: 320px; }
 .low-col { padding: 8px 14px; border-left: 1px solid var(--line); }
 .low-col:first-child { border-left: 0; padding-left: 4px; }
 .cb-sheet h2 { font: 600 21px/1.15 var(--head); color: var(--ink); margin-bottom: 4px; }
 .cb .sheet-box { padding: 0; background: none; border: 0; border-radius: 8px; }
 .box-head { display: flex; align-items: baseline; gap: 0 8px; }
-.cb .box-head .was { flex: 1 1 0; white-space: normal; }
+.cb .box-head .was { flex: 1 1 0; }
 /* A previewed list colours only what is new, and strikes through what would go. */
 .cb .is-preview.is-list > .sheet-value { color: var(--ink); }
 .cb .is-preview.is-list:not(:has(.was)) { outline: none; }
@@ -246,6 +262,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach-in { position: sticky; top: 0; width: var(--coach-w); height: 100vh; display: flex; flex-direction: column; }
 .coach [class*="st-"] { --c: var(--pink); --c-ink: #3a0f18; }
 .coach .b-quiet, .coach .b-hint { color: var(--csoft); }
+/* The lines under a question read as one paragraph. */
+.coach .b-hint:has(+ .b-hint) { margin-bottom: 4px; }
+.coach .b-hint + .b-hint { margin-top: 0; }
 /* Options that can't be pressed still say why, so they stay readable (4.5:1); the dashed edge and the cursor mark them. */
 .coach .pick-btn[aria-disabled="true"], .coach .pick-btn.is-taken[aria-disabled="true"] { opacity: 0.8; border-style: dashed; }
 .coach .pick-btn[aria-disabled="true"] .pick-sub { opacity: 1; }
@@ -256,20 +275,51 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .b-card-item[hidden], .coach .b-grid[hidden], .coach .b-group-title[hidden] { display: none; }
 .coach .b-change { margin: 4px 0 2px; font-size: 13.5px; border-color: var(--coach2); text-decoration: underline; text-underline-offset: 3px; }
 /* The bar at the foot of the coach: what the open step still needs, or the way on. */
-.nextbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--coach); border-top: 1px solid #8d5560; }
-.coach .nextbar-main { flex: 1 1 200px; margin: 0; padding-block: 8px; line-height: 1.3; overflow-wrap: anywhere; }
-.coach .nextbar-skip { flex: 0 1 auto; margin: 0 0 0 auto; min-height: 36px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
-.nextbar-note { flex: 1; margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; color: var(--csoft); }
+.nextbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 94px 44px 32px; row-gap: 4px; padding: 10px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--coach2); }
+/* What the last choice changed, above the way on: a row each, cut short rather than wrapped. */
+.did { font-size: 14px; color: var(--csoft); }
+.did-in { animation: cb-up 0.5s var(--ease); }
+.did-wait { line-height: 22px; }
+.did ul { margin: 0; padding: 0; list-style: none; }
+.did li { line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.did b { color: var(--cink); }
+@keyframes cb-up { from { opacity: 0; transform: translateY(10px); } }
+.coach .nextbar-main { grid-row: 2; height: 44px; margin: 0; padding-block: 2px; line-height: 1.25; border-radius: 12px; overflow: hidden; overflow-wrap: anywhere; }
+.coach .nextbar-skip { grid-row: 3; justify-self: end; margin: 0; min-height: 0; height: 32px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
+/* The foot has the usual hover colour, so the quiet button takes the darker one. */
+.coach .nextbar .nextbar-skip:hover { background: var(--coach); }
 .coach .sheet-select { margin: 0; padding: 8px 0; background: none; border: 0; border-radius: 0; animation: cb-in 0.4s var(--ease); }
-.coach .sheet-select > h2 { font: 600 28px/1.1 var(--head); color: var(--cink); margin: 0 0 6px; text-wrap: balance; }
+.coach .sheet-select > h2 { font: 600 30px/1.05 var(--head); color: var(--cink); margin: 0 0 8px; text-wrap: balance; }
 .coach .b-grid, .coach .pick-options { grid-template-columns: minmax(0, 1fr); }
-.coach .b-grid { gap: 4px; }
-.coach .b-card { border-color: transparent; background: none; }
+.coach .b-grid { gap: 2px; }
+/* Options are light rows: no border or chips until picked or asked for. */
+.coach .b-card { height: auto; border: 0; background: none; }
 .coach .b-card:hover, .coach .b-card:focus-within { background: var(--coach2); }
-.coach .b-card.is-selected { background: var(--cink); border-color: var(--cink); box-shadow: none; --text: #3a0f18; --muted: #6b3a42; --accent: #a82a17; --accent-text: #fff; --link: #a82a17; --bg: #fff; --tag-bg: #ffe0d9; --border: #d8b0b4; color: #3a0f18; }
+.coach .b-card.is-selected { background: var(--cink); box-shadow: none; --text: #3a0f18; --muted: #6b3a42; --accent: #a82a17; --accent-text: #fff; --link: #a82a17; --bg: #fff; --tag-bg: #ffe0d9; --border: #d8b0b4; color: #3a0f18; }
 .coach .b-card.is-selected .b-quiet { color: #6b3a42; }
-.coach .b-card-main { padding: 10px 12px 6px; gap: 6px; }
-.coach .tier-good { background: var(--csoft); color: #3a0f18; }
+.coach .b-card-main { flex: none; padding: 11px 12px; gap: 2px; }
+.coach .b-card-name { font-size: 17px; }
+.coach .b-fit { flex: none; font-size: 13px; font-weight: 600; color: var(--pink); }
+.coach .is-selected .b-fit { color: #a82a17; }
+.coach .b-card-info { gap: 2px; }
+.coach .b-card-info > * { margin: 0; font-size: 14px; }
+/* The row's width beside the tagline is kept for the button, picked or not, so picking never rewraps it. */
+.b-row { position: relative; }
+.coach .has-more .b-card-info { padding-right: 52px; }
+.coach .has-more:has(.b-card-info:empty) .b-card-top { padding-right: 52px; }
+/* Its text ends level with the tagline's last line: the same size, and the row's own padding under it. */
+.coach .b-more-btn { position: absolute; right: 4px; bottom: 0; display: flex; align-items: flex-end; justify-content: center; width: 52px; height: 32px; padding: 0 0 11px; border: 0; border-radius: 8px; background: none; color: var(--csoft); font: inherit; font-size: 14px; line-height: 1.35; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.coach .b-more-btn:hover { color: var(--cink); }
+.coach .b-more-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.b-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.38s var(--ease); }
+.b-fold.is-open { grid-template-rows: 1fr; }
+/* Folded away it is also out of reach: hidden once it has finished closing. */
+.b-fold > div { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0.38s; }
+.b-fold.is-open > div { visibility: visible; }
+.coach .b-more { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 12px 11px; font-size: 14px; }
+.coach .b-more .b-goodfor { margin: 0; font-size: 14px; }
+.coach .b-reasons { margin: 0; padding-left: 18px; list-style: disc; }
+@media (forced-colors: active) { .coach .b-card.is-selected { outline: 2px solid Highlight; } }
 .coach .b-btn { background: none; color: var(--cink); }
 .coach .b-btn:hover { background: var(--coach2); }
 .coach .b-btn.b-next { background: var(--pink); border-color: var(--pink); color: #3a0f18; font-weight: 700; }
@@ -277,6 +327,12 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .tool-btn[aria-pressed="true"], .coach .ab-pick[aria-pressed="true"], .coach .ab-method-btn[aria-pressed="true"] { background: var(--cink); border-color: var(--cink); color: #3a0f18; font-weight: 700; }
 .coach select, .coach input[type="number"], .coach input[type="text"], .coach input[type="search"], .coach input:not([type]) { background: var(--coach2); color: var(--cink); border: 1px solid #8d5560; border-radius: 8px; }
 .coach .b-reset-confirm, .coach .shop-total { background: var(--coach2); }
+/* One height, with or without a basket or a warning; the question about emptying lies over it. */
+.coach .shop-total { flex-wrap: nowrap; height: 62px; }
+.coach .shop-sum { flex: 1 1 0; line-height: 1.3; }
+.coach .shop-empty { flex: none; }
+.coach .shop-total .b-reset-confirm { position: absolute; inset: -1px -1px auto; min-height: 62px; translate: none; width: auto; max-width: none; justify-content: center; gap: 4px 6px; padding: 6px 4px; font-size: 13.5px; color: var(--cink); box-shadow: none; }
+.coach .shop-total .b-reset-confirm .b-btn { padding-inline: 8px; }
 .coach .tool-problems, .coach .tool-btn.is-bad, .coach .shop-total.is-over, .coach .ac-warn { color: #ffd9a0; border-color: #ffd9a0; }
 /* A pressed button is pale, so a problem on it is marked in dark red instead. */
 .coach .tool-btn[aria-pressed="true"].is-bad { color: #7a1408; border-color: #a82a17; }
@@ -286,11 +342,53 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .ac-note, .coach .eq-stat { color: var(--csoft); }
 .coach [aria-pressed="true"] .eq-stat, .coach .is-selected .eq-stat { color: inherit; }
 .coach .pack-toggle { color: inherit; }
-.coach .ab-rows { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.coach .ab-row { flex-direction: row; align-items: center; gap: 8px; }
+/* The same room for every method: four equal buttons, the words (and the rolls), then a row for what is left and the roll button. */
+.coach .ab-method .ab-methods { display: grid; grid-template-columns: 1fr 1fr; }
+.coach .ab-method-btn { min-height: 44px; }
+.ab-text { height: 112px; margin-top: 8px; }
+.coach .ab-text .b-hint { margin: 0 0 6px; }
+.coach .ab-rolls { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.coach .ab-roll { justify-content: center; gap: 0; height: 40px; padding: 0; line-height: 1.2; }
+.coach .ab-roll .ab-dice { font-size: 11px; white-space: nowrap; }
+.coach .ab-roll .ab-die { min-width: 0; border: 0; padding: 0 1px; background: none; }
+.coach .ab-actrow { display: flex; align-items: center; gap: 8px; height: 44px; }
+.coach .ab-actrow p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.3; }
+.coach .ab-actrow .b-btn { flex: none; min-height: 44px; margin: 0; }
+/* Every "Roll again" in the coach asks as "Start again" does: the sheet's own box, over the button and right-aligned with it, inside the coach. */
+.b-again { position: relative; flex: none; }
+.coach .b-again > .b-btn { min-height: 44px; }
+.coach .b-again .b-reset-confirm { --surface: var(--paper); --text: var(--ink); --muted: var(--soft); --border: var(--line); --parchment-border: var(--line); --accent: var(--red); --accent-text: var(--paper); --focus: var(--red); --hot: var(--red); background: var(--paper); max-width: calc(var(--coach-w) - 20px); gap: 8px; padding-inline: 10px; font-size: 13px; }
+.coach .b-again .b-reset-confirm .b-btn { color: var(--ink); white-space: nowrap; }
+.coach .b-again .b-reset-confirm .b-btn:hover { background: var(--wash); }
+/* The narrower coach: tighter, so the question stays on one line. */
+@media (min-width: 700px) and (max-width: 1180px) {
+  .coach .b-again .b-reset-confirm { gap: 5px; padding-inline: 6px; }
+  .coach .b-again .b-reset-confirm .b-btn { padding-inline: 7px; }
+}
+@media (max-width: 699px) { .coach .b-again .b-reset-confirm { max-width: calc(100vw - 24px); } }
+/* The free trinket, announced at the top of the Equipment step: one line, the same height in every state. */
+.coach .trinket-line { height: 44px; margin: 0 0 8px; }
+.coach .trinket-line .b-btn { height: 44px; max-width: 100%; padding: 0; border: 0; text-align: left; line-height: 1.25; text-decoration: underline; text-underline-offset: 3px; }
+.coach .trinket-line .b-btn:hover { background: none; color: var(--pink); }
+/* The two ways to get equipment: stacked, the same size whichever is chosen. */
+.coach .eq-mode .ab-methods { display: grid; grid-template-columns: minmax(0, 1fr); }
+.coach .eq-mode .ab-method-btn { min-height: 46px; border-width: 2px; }
+/* Room for a result from the start: gold takes a line, a trinket's words a few. */
+.coach .gold-result { min-height: 2.9em; }
+.coach .free-trinket .roll-result { min-height: 4.35em; }
+.coach .ab-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; }
+.coach .ab-row { display: flex; flex-direction: row; align-items: center; gap: 4px 8px; height: 44px; }
 .coach .ab-row-name { flex: 0 0 6.6em; color: var(--cink); }
 .coach .ab-row-total { flex: 0 0 4.4em; color: var(--csoft); font-size: 13px; }
-.coach .ab-row .ab-ctl { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+/* The controls take what is left of the line: the two buttons at its right, or a box filling it. */
+.coach .ab-row .ab-ctl { flex: 1 1 0; min-width: 0; margin: 0; }
+/* A height, not only the minimum: Safari ignores that on a select. */
+.coach .ab-row .ab-select { height: 44px; }
+.coach .ab-row .ab-steps { justify-content: flex-end; gap: 4px; }
+/* A mistyped score is explained where its total would be, so the row keeps its height. */
+.coach .ab-row:has(.ab-error) .ab-row-total { display: none; }
+.coach .ab-row .ab-ctl:has(+ .ab-error) { order: 1; }
+.coach .ab-row .ab-error { flex: 0 0 4.4em; color: #ffd9a0; font-size: 12px; line-height: 1.15; }
 .coach .ab-die, .coach .ab-roll { background: var(--coach2); }
 
 /* The six steps: in the coach on a wide screen, above the page on a phone */
@@ -331,7 +429,6 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
   .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
   .vit-cell.open { grid-column: 1 / -1; border-left: 0; }
-  .coach .ab-row { flex-wrap: wrap; }
 }
 /* Ability columns follow the sheet's own width: six only while the longest skill name fits whole. */
 @container (max-width: 844px) {
@@ -355,8 +452,14 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .coach-in { position: static; width: auto; height: auto; }
   .coach-body { overflow: visible; padding-top: 12px; }
   /* Just above the app's own bar at the foot of the screen (which keeps to the safe area). */
-  .nextbar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; padding-bottom: 10px; }
-  .coach .nextbar-skip { min-height: 44px; }
+  .nextbar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; grid-template-rows: 46px 44px 44px; padding-bottom: 8px; }
+  .coach .nextbar-skip { height: 44px; }
+  .cb-top .quiet-btn { min-height: 44px; }
+  /* At the right even when it wraps to a line of its own: its question hangs from its right edge. */
+  .cb .b-reset { margin-left: auto; }
+  .cb .dot-legend { flex-wrap: wrap; }
+  .coach .sheet-select > h2 { font-size: 24px; }
+  .coach .b-more-btn { height: 44px; }
   /* The tray takes the foot of the screen while it is open. */
   .cb:has(.tray) .nextbar { position: static; }
   .step-item { flex: 1 1 auto; }

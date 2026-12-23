@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   MAX_QUANTITY,
   SHOP_GROUPS,
@@ -26,6 +26,7 @@ import {
   type Wealth,
 } from "@table-forge/core";
 import { contentText } from "../builderEquipment.js";
+import { Confirm, RollAgain, useAskAgain } from "./Confirm.js";
 import { rollDie } from "./AbilityInputs.js";
 
 /** The choice at the top of the Equipment step: the class and background packages, or gold instead. */
@@ -70,6 +71,7 @@ export function GoldShop({
   onRoll,
   onAdjust,
   onClear,
+  children,
 }: {
   equipment: StartingEquipment;
   wealth: Wealth;
@@ -84,11 +86,14 @@ export function GoldShop({
   onAdjust: (itemId: string, delta: number) => void;
   /** Put everything in the basket back (the gold roll stays). */
   onClear: () => void;
+  /** Shown between the gold roll and the shop, so that it is not left below the whole item list. */
+  children?: ReactNode;
 }) {
   const checked = checkGoldRoll(wealth, roll);
   return (
     <div className="skill-pick st-equipment gold-shop" role="group" aria-label="Starting gold and shop" data-todo="gold" tabIndex={-1}>
       <GoldRollPanel wealth={wealth} roll={roll} gp={checked.ok ? checked.gp : null} onRoll={onRoll} />
+      {children}
       {equipment.problems.length > 0 && checked.ok && equipment.shop !== null && (
         <ul className="tool-problems" role="alert">
           {equipment.problems.map((p, i) => (
@@ -107,21 +112,10 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
   const errId = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const yesRef = useRef<HTMLButtonElement>(null);
-  const againRef = useRef<HTMLButtonElement>(null);
-  const refocus = useRef(false);
-  useEffect(() => {
-    if (confirming) yesRef.current?.focus();
-    else if (refocus.current) {
-      refocus.current = false;
-      againRef.current?.focus();
-    }
-  }, [confirming]);
+  const asked = useAskAgain();
   const roll_ = () => {
-    refocus.current = confirming;
+    asked.answer();
     onRoll(rollWealth(wealth, rollDie));
-    setConfirming(false);
     setError(null);
   };
   const submit = (e: FormEvent) => {
@@ -133,11 +127,8 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
     }
     setError(null);
     setText("");
-    // A typed roll replaces the gold, so an open "Throw away this gold?" question is answered; put focus on "Roll again".
-    if (confirming) {
-      refocus.current = true;
-      setConfirming(false);
-    }
+    // A typed roll replaces the gold, so an open "Clear gold?" question is answered.
+    asked.answer();
     onRoll({ kind: "typed", total });
   };
   const hasRoll = roll !== null;
@@ -154,37 +145,8 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
           <button type="button" className="b-btn ab-action" onClick={roll_}>
             Roll {wealth.dice}d{wealth.sides}
           </button>
-        ) : confirming ? (
-          <div
-            role="group"
-            aria-label="Confirm roll again"
-            className="b-reset-confirm ab-action"
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              refocus.current = true;
-              setConfirming(false);
-            }}
-          >
-            <span>Throw away this gold?</span>
-            <button type="button" ref={yesRef} className="b-btn b-danger" onClick={roll_}>
-              Yes, roll again
-            </button>
-            <button
-              type="button"
-              className="b-btn"
-              onClick={() => {
-                refocus.current = true;
-                setConfirming(false);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
         ) : (
-          <button type="button" ref={againRef} className="b-btn ab-action" onClick={() => setConfirming(true)}>
-            Roll again
-          </button>
+          <RollAgain asked={asked} question="Clear gold?" onYes={roll_} />
         )}
         <form className="gold-typed" onSubmit={submit} noValidate>
           <label htmlFor={typedId}>Or type in your own roll as gold ({range.minGp} to {range.maxGp} gp)</label>{" "}
@@ -199,16 +161,16 @@ function GoldRollPanel({ wealth, roll, gp, onRoll }: { wealth: Wealth; roll: Gol
           {error}
         </p>
       )}
-      {roll !== null && <GoldResult wealth={wealth} roll={roll} gp={gp} />}
+      {/* Always there, so that the first roll pushes nothing down. */}
+      <GoldResult wealth={wealth} roll={roll} gp={gp} />
     </div>
   );
 }
 
-function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll; gp: number | null }) {
-  if (gp === null) return null;
+function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll | null; gp: number | null }) {
   return (
     <p className="gold-result" aria-live="polite">
-      {roll.kind === "rolled" ? (
+      {roll === null || gp === null ? null : roll.kind === "rolled" ? (
         <>
           <span className="ab-dice" aria-label="Your dice">
             {roll.dice.map((d, i) => (
@@ -218,13 +180,13 @@ function GoldResult({ wealth, roll, gp }: { wealth: Wealth; roll: GoldRoll; gp: 
             ))}
           </span>{" "}
           = {roll.dice.reduce((a, b) => a + b, 0)} × {wealth.multiplier} = <strong>{gp} gp</strong>
+          <span className="b-sr"> ({rollText(wealth, roll, gp)})</span>
         </>
       ) : (
         <>
           Typed in: <strong>{gp} gp</strong>
         </>
       )}
-      {roll.kind === "rolled" && <span className="b-sr"> ({rollText(wealth, roll, gp)})</span>}
     </p>
   );
 }
@@ -255,7 +217,7 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
         <p className="shop-sum" aria-live="polite">
           <span>Spent {formatCopper(shop.spentCp)}</span> {"·"} <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong>
         </p>
-        {basket.length > 0 && <EmptyBasket onClear={onClear} />}
+        <EmptyBasket empty={basket.length === 0} onClear={onClear} />
       </div>
       <div className="shop-filters">
         <label htmlFor={searchId}>Search the items</label> <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} />{" "}
@@ -306,8 +268,9 @@ function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorS
   return itemDetailLine(r.ref, r.itemId, data);
 }
 
-/** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. */
-function EmptyBasket({ onClear }: { onClear: () => void }) {
+/** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. The question lies over the total,
+ * and the button keeps its room while there is nothing to empty, so the total never changes height. */
+function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -323,40 +286,28 @@ function EmptyBasket({ onClear }: { onClear: () => void }) {
     refocus.current = true;
     setConfirming(false);
   };
-  if (!confirming) {
-    return (
-      <button type="button" ref={btnRef} className="b-btn" onClick={() => setConfirming(true)}>
+  // A basket emptied another way takes its question with it: it must not come back unasked at the next purchase.
+  if (empty && confirming) setConfirming(false);
+  return (
+    <>
+      <button type="button" ref={btnRef} className="b-btn shop-empty" style={empty || confirming ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
         Empty basket
       </button>
-    );
-  }
-  return (
-    <div
-      role="group"
-      aria-label="Confirm empty basket"
-      className="b-reset-confirm"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.stopPropagation();
-        close();
-      }}
-    >
-      <span>Put everything back?</span>
-      <button
-        type="button"
-        ref={yesRef}
-        className="b-btn b-danger"
-        onClick={() => {
-          // The basket is empty afterwards, so the button is gone; there is nothing to return focus to.
-          onClear();
-        }}
-      >
-        Yes, empty it
-      </button>
-      <button type="button" className="b-btn" onClick={close}>
-        Cancel
-      </button>
-    </div>
+      {confirming && !empty && (
+        <Confirm
+          label="Confirm empty basket"
+          question="Put everything back?"
+          yes="Yes, empty it"
+          yesRef={yesRef}
+          onYes={() => {
+            // The button is hidden once the basket is empty; there is nothing to return focus to.
+            setConfirming(false);
+            onClear();
+          }}
+          onCancel={close}
+        />
+      )}
+    </>
   );
 }
 

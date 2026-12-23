@@ -1,13 +1,22 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { TIER_LABEL, splitRecommended, type Card } from "../builderLogic.js";
 import { joinList } from "../../format.js";
-import { Why } from "./Why.js";
+import type { Question } from "./questions.js";
 import { reveal } from "./reveal.js";
 
 function CardItem({ card, name, selected, onPick, onPreview, onAgain, hidden }: { card: Card; name: string; selected: boolean; onPick: () => void; onPreview?: (c: Card | null) => void; onAgain?: () => void; hidden: boolean }) {
   const nameId = useId();
+  const fitId = useId();
   const infoId = useId();
+  const moreId = useId();
   const badge = card.fit ? TIER_LABEL[card.fit.tier] : null;
+  const chips = card.noFacts ? [] : card.chips;
+  const reasons = card.fit?.reasons ?? [];
+  const hasMore = Boolean(card.goodFor) || chips.length > 0 || reasons.length > 0;
+  // The picked row is always unfolded; another can be opened to read it without choosing it.
+  const [asked, setAsked] = useState(false);
+  if (selected && asked) setAsked(false);
+  const open = hasMore && (selected || asked);
   return (
     <div className="b-card-item" hidden={hidden}>
       <div
@@ -17,57 +26,74 @@ function CardItem({ card, name, selected, onPick, onPreview, onAgain, hidden }: 
         onFocus={onPreview && (() => onPreview(card))}
         onBlur={onPreview && (() => onPreview(null))}
       >
-        <label className="b-card-main">
-          <input type="radio" className="b-radio" name={name} checked={selected} onChange={onPick} onClick={selected ? onAgain : undefined} aria-labelledby={nameId} aria-describedby={infoId} />
-          <span className="b-card-top">
-            <span id={nameId} className="b-card-name">{card.name}</span>
-            {selected && <span className="b-check" aria-hidden="true">✓ Picked</span>}
-          </span>
-          <span id={infoId} className="b-card-info">
-            {/* Reading order is name, badge, tagline; the tagline is moved up under the name by CSS `order`. */}
-            {badge && <span className={`b-badge tier-${card.fit!.tier}`}>{badge}</span>}
-            {card.tagline && <span className="b-tagline">{card.tagline}</span>}
-            {card.goodFor && <span className="b-goodfor">Good for: {joinList(card.goodFor, "and")}</span>}
-            {card.noFacts ? (
-              <span className="b-quiet">Details not recorded yet</span>
-            ) : (
-              card.chips.length > 0 && (
-                <span className="b-chips">
-                  {card.chips.map((c) => (
-                    <span key={c} className="b-chip">{c}</span>
-                  ))}
-                </span>
-              )
-            )}
-          </span>
-        </label>
-        {card.fit && card.fit.reasons.length > 0 && (
-          <Why about={`for ${card.name}`}>
-            <p>
-              {card.plainFit ? (TIER_LABEL[card.fit.tier] ?? "Not a strong match") : `${TIER_LABEL[card.fit.tier] ?? "Match"} (score ${card.fit.score})`}
-              {card.fitFrom ? `. Best with ${card.fitFrom}.` : ""}
-            </p>
-            <ul>
-              {card.fit.reasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </Why>
+        {/* The More button sits beside the tagline, outside the label so pressing it picks nothing. */}
+        <div className="b-row">
+          <label className={`b-card-main${hasMore ? " has-more" : ""}`}>
+            <input type="radio" className="b-radio" name={name} checked={selected} onChange={onPick} onClick={selected ? onAgain : undefined} aria-labelledby={nameId} aria-describedby={`${fitId} ${infoId}${open ? ` ${moreId}` : ""}`} />
+            <span className="b-card-top">
+              <span id={nameId} className="b-card-name">{card.name}</span>
+              <span id={fitId} className="b-fit">{badge}</span>
+            </span>
+            <span id={infoId} className="b-card-info">
+              {card.tagline && <span className="b-tagline">{card.tagline}</span>}
+              {card.noFacts && <span className="b-quiet">Details not recorded yet</span>}
+            </span>
+          </label>
+          {hasMore && !selected && (
+            <button type="button" className="b-more-btn" aria-expanded={asked} aria-controls={moreId} aria-label={`More about ${card.name}`} onClick={() => setAsked(!asked)}>
+              {asked ? "Less" : "More"}
+            </button>
+          )}
+        </div>
+        {hasMore && (
+          <div id={moreId} className={`b-fold${open ? " is-open" : ""}`}>
+            <div inert={!open}>
+              <div className="b-more">
+                {card.goodFor && <span className="b-goodfor">Good for: {joinList(card.goodFor, "and")}</span>}
+                {chips.length > 0 && (
+                  <span className="b-chips">
+                    {chips.map((c) => (
+                      <span key={c} className="b-chip">{c}</span>
+                    ))}
+                  </span>
+                )}
+                {card.fitFrom && <span>Best with {card.fitFrom}.</span>}
+                {reasons.length > 0 && (
+                  <ul className="b-reasons">
+                    {reasons.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-/** A titled group of the panel that the bar at the foot of the coach can lead to. */
-export function Choice({ todo, title, hint, children }: { todo: string; title: string; hint?: string; children: ReactNode }) {
-  const headId = useId();
+/** A step's question, with the line or two under it. */
+export function Ask({ question }: { question: Question }) {
   return (
-    <div role="group" aria-labelledby={headId} data-todo={todo} tabIndex={-1}>
-      <h3 id={headId} className="b-step-title">
-        {title}
-      </h3>
-      {hint && <p className="b-hint">{hint}</p>}
+    <>
+      <h2>{question.title}</h2>
+      {question.lines.map((l) => (
+        <p key={l} className="b-hint">{l}</p>
+      ))}
+    </>
+  );
+}
+
+/** A follow-up choice of the step, which the bar at the foot of the coach can lead to. `term` is its name in the rules. */
+export function Choice({ todo, term, question, children }: { todo: string; term: string; question: Question; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={term} data-todo={todo} tabIndex={-1}>
+      <h3 className="b-step-title">{question.title}</h3>
+      {question.lines.map((l) => (
+        <p key={l} className="b-hint">{l}</p>
+      ))}
       {children}
     </div>
   );
@@ -127,7 +153,16 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     // On a phone the tray sent focus to the sheet; the picked card takes it back.
     if (!el.contains(document.activeElement) && !document.activeElement?.closest(".coach-body")) input.focus({ preventScroll: true });
     const following = [...(el.closest(".sheet-select")?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((n) => !n.contains(el) && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
-    reveal(card, following?.querySelector<HTMLElement>("h3") ?? following ?? card);
+    const last = following?.querySelector<HTMLElement>("h3") ?? following ?? card;
+    // The picked row unfolds (and the one before it folds): measure once they have finished moving.
+    const moving = [...el.querySelectorAll(".b-fold")].flatMap((f) => f.getAnimations?.() ?? []);
+    if (moving.length === 0) reveal(card, last);
+    else
+      Promise.all(moving.map((m) => m.finished)).then(
+        () => card.isConnected && reveal(card, last),
+        // Cut short by another pick, which reveals for itself.
+        () => {},
+      );
   });
   // A click elsewhere must not move the page under the pointer, so it stops the keyboard rule rather than folding.
   useEffect(() => {

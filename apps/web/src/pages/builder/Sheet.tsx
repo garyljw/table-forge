@@ -8,6 +8,7 @@ import { AbilityColumns } from "./Abilities.js";
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
+import { Tallest, useSettled } from "./sheetView.js";
 import { Training } from "./Training.js";
 import { VitalsRow } from "./Vitals.js";
 
@@ -26,6 +27,8 @@ export interface SheetBodyProps {
   checked: Readonly<Record<string, CheckedChoice>>;
   /** A "Still to choose" button opens this step. */
   onOpenStep?: (id: StepId) => void;
+  /** Changes with the step (and a reset): the blocks may get shorter again. */
+  hold: string;
 }
 
 /** What the dots beside saves and skills mean. The rarer marks are only explained while one is on the sheet. */
@@ -54,13 +57,15 @@ function DotLegend({ display }: { display: SheetModel }) {
 }
 
 /** What is still to do for the ability area, and the plain facts about race bonuses that are not in the numbers. */
-function AbilityNotes({ display, race, increases, subracePending, picks, onOpenStep }: Pick<SheetBodyProps, "display" | "race" | "increases" | "subracePending" | "picks" | "onOpenStep">) {
+function AbilityNotes({ display: shown, race, increases, subracePending, picks, onOpenStep }: Pick<SheetBodyProps, "display" | "race" | "increases" | "subracePending" | "picks" | "onOpenStep">) {
+  const display = useSettled(shown);
   const unset = ABILITY_ORDER.filter((a) => (display[abilityKey(a)]?.text ?? NONE) === NONE);
   const valid = increases ? validateChoicePicks(increases.choices, picks) : [];
   const toPick = increases ? increases.choices.filter((c, i) => (valid[i]?.length ?? 0) < c.count) : [];
   const skills = display.skillChoices;
   return (
     <div className="ab-notes">
+      <DotLegend display={display} />
       {unset.length > 0 && (
         <button type="button" className="todo" onClick={() => onOpenStep?.("abilities")}>
           {unset.length === ABILITY_ORDER.length ? "Set your ability scores" : `Still to set: ${unset.map(abilityName).join(", ")}`}
@@ -79,20 +84,19 @@ function AbilityNotes({ display, race, increases, subracePending, picks, onOpenS
         </button>
       )}
       {race && !increases && <p className="b-quiet">Race bonuses are not recorded yet for this race.</p>}
-      <DotLegend display={display} />
     </div>
   );
 }
 
 /** The sheet below the name: the vital numbers, the ability columns, attacks, equipment, training, and what is known about the character. */
 export function SheetBody(props: SheetBodyProps) {
-  const { display, cls, subclass, race, subrace, background, checked, onOpenStep } = props;
+  const { display, cls, subclass, race, subrace, background, checked, onOpenStep, hold } = props;
   return (
     <>
       <VitalsRow display={display} />
       <AbilityColumns display={display} />
       <AbilityNotes {...props} />
-      <div className="low">
+      <Tallest className="low" hold={hold}>
         <div className="low-col">
           <Attacks display={display} onChooseGear={onOpenStep} />
         </div>
@@ -100,8 +104,10 @@ export function SheetBody(props: SheetBodyProps) {
           <EquipmentBox display={display} onOpenStep={onOpenStep} />
         </div>
         <Training display={display} selection={{ cls, subclass, race, subrace }} onOpenStep={onOpenStep} />
-      </div>
-      <About display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} checked={checked} onOpenStep={onOpenStep} />
+      </Tallest>
+      <Tallest hold={hold}>
+        <About display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} checked={checked} onOpenStep={onOpenStep} />
+      </Tallest>
     </>
   );
 }

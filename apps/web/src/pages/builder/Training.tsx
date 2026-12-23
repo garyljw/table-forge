@@ -4,7 +4,7 @@ import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
 import { PendingChoices } from "./PendingChoices.js";
 import { Meaning, Prompt } from "./parts.js";
-import { RemovedItems, SourceNames, useListDiff } from "./sheetView.js";
+import { RemovedItems, SourceNames, useListDiff, useSettled } from "./sheetView.js";
 import { EntryDetail, useDim } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
 
@@ -56,7 +56,7 @@ function ListPanel({ title, entry, meaning, none, hint, children }: { title: str
 export function Training({ display, selection, onOpenStep }: { display: SheetModel; selection: Pick<Selection, "cls" | "subclass" | "race" | "subrace">; onOpenStep?: (id: StepId) => void }) {
   // Nothing to show means nothing is picked, a record has no recorded facts, or there is no training.
   const none = trainingEmptyText(selection);
-  const pending = display.languageChoices;
+  const pending = useSettled(display).languageChoices;
   return (
     <section className="low-col" aria-labelledby="sheet-training-title">
       <h2 id="sheet-training-title">Training and languages</h2>

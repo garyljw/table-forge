@@ -4,6 +4,7 @@ import "@fontsource/grenze/700.css";
 import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
@@ -16,7 +17,8 @@ import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
-import { CardGroup, Choice } from "./builder/Cards.js";
+import { Ask, CardGroup, Choice } from "./builder/Cards.js";
+import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { reveal } from "./builder/reveal.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
@@ -27,6 +29,7 @@ import { STEP_CLASS, StepBar } from "./builder/StepBar.js";
 import { SheetUiContext, useSheetUi } from "./builder/sheetUi.js";
 import { Who } from "./builder/Who.js";
 import { useArmorCategories, useItemGroups, useRollTables, useShopItems, useTrinketTable, useWeapons, weaponCategoriesOf } from "./builder/useEquipmentRules.js";
+import { Confirm } from "./builder/Confirm.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
@@ -98,6 +101,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const startAgainRef = useRef<HTMLButtonElement>(null);
+  const coachToggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirmingReset) yesRef.current?.focus();
   }, [confirmingReset]);
@@ -126,7 +130,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // The rules data the equipment step reads: the weapons (also for the "already have" marks on the sheet), armour categories, packs and item-set groups.
   const { weapons, failed: weaponsFailed } = useWeapons();
   const weaponCategories = useMemo(() => weaponCategoriesOf(weapons), [weapons]);
-  const armors = useArmorCategories(cls !== null);
+  const armors = useArmorCategories();
   const packs = useMemo(() => packContentsById(options.packs), [options.packs]);
   const groupIds = itemSetGroupIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL), packs);
   const { groups: itemGroups, failed: failedGroups } = useItemGroups(groupIds);
@@ -143,6 +147,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const trinket = useTrinketTable((cls !== null && background !== null) || sel.trinketRoll !== null);
   const equipmentEnv: EquipmentEnv = useMemo(() => ({ trinket, weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [trinket, weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
   const equipment = equipmentOf(sel, equipmentEnv);
+  const trinketValid = sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null);
+  /** The free trinket as the Equipment step announces it (null when there is none to announce). It is never something left to do. */
+  const trinketOffer = !cls || !background ? null : trinket.status === "loading" ? "loading" : trinket.status !== "loaded" ? null : trinketValid ? "chosen" : "open";
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
     className: cls?.summary.name ?? null,
@@ -207,7 +214,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // Rules data arriving, or failing to load, moves the glow baseline without glowing. (A failed item group or background roll table
   // changes nothing that is compared, so they are left out: their sets also change when the player changes background.)
   const arrived = useMemo(() => ({}), [weapons, weaponsFailed, armors, packs, itemGroups, rollTables, shopState, trinket]);
-  const glow = useGlow(committedModel, arrived);
+  // Counts "Start again" and the Clear buttons: they are not choices, so the coach says nothing about them.
+  const [resets, setResets] = useState(0);
+  // What the coach says about a change lasts while this does.
+  const hold = `${openId}:${resets}`;
+  const { glow, said } = useGlow(committedModel, arrived, hold);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
@@ -324,15 +335,22 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
+  /** A commit that takes choices away: not something to report. */
+  const clear = (patch: ParamPatch) => {
+    setResets((n) => n + 1);
+    commit(patch);
+  };
   const startAgain = () => {
-    commit(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
+    clear(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
     // Back to the start: the first step is open again.
     setOpenId("class");
+    hideCoach(false);
     setConfirmingReset(false);
   };
   const cancelReset = () => {
-    setConfirmingReset(false);
+    // At once: the button cannot take focus while it is still hidden behind the question.
+    flushSync(() => setConfirmingReset(false));
     startAgainRef.current?.focus();
   };
 
@@ -388,7 +406,25 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setOpenId(null);
     setPhoneView("sheet");
   };
+  /** Finished with the coach, for now: a phone goes to the sheet, a wide screen folds the coach away (the open step is left as it is, for "Show coach"). */
+  const finish = () => {
+    if (narrow) return backToSheet();
+    setPreview(null);
+    setSource(null);
+    closeAllPopups();
+    // At once, so that the button says "Show coach" by the time it takes focus: none is left in the folded coach.
+    flushSync(() => hideCoach(true));
+    coachToggleRef.current?.focus({ preventScroll: true });
+    // A jump, not a glide: the sheet is re-laying out as the coach folds, which stops a smooth scroll part way (WebKit). It suits reduced motion too.
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
+  };
 
+  const equipmentAsk = equipmentQuestion(
+    !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
+    narrow,
+  );
+  // One section, placed by the mode: after the equipment, or between the gold roll and the shop.
+  const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
   // The three names in the sentence, as picked and as a preview would leave them.
   const sentenceNames = (s: typeof sel) => ({
     race: s.subrace?.summary.name ?? s.race?.summary.name ?? null,
@@ -399,14 +435,16 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const previewed = preview ? sentenceNames(deriveSelection(options, withPatch(get, preview))) : picked;
 
   const summaries = Object.fromEntries(STEPS.map((s) => [s.id, stepSummary(s.id, stepInputs, done[s.id])])) as Record<StepId, string>;
-  const next = nextStep(done, openId);
+  // The step marked as next: the first unfinished one, open or not.
+  const nextUnfinished = nextStep(done, null);
+  const allDone = Object.values(done).every(Boolean);
   const showSheet = !narrow || phoneView === "sheet";
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
-  const steps = <StepBar open={openId} done={done} summaries={summaries} next={next} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
-  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: next === id });
-  const nextUnfinished = nextStep(done, null);
+  const steps = <StepBar open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
+  // The sentence outlines the slot whose step is on screen; with no step on screen, the next one.
+  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: panelOnScreen === undefined && nextUnfinished === id });
   // Equipment is the last step: the bar leads back from it to anything still unfinished.
   const onFrom = openId === null ? null : (stepAfter(openId) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;
@@ -432,27 +470,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
               {showSheet && <p className="b-quiet explain-hint">Press any number to see where it comes from.</p>}
               <span className="cb-space" />
-              {hasPicks && (
-                <div className="b-reset">
-                  {confirmingReset ? (
-                    <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
-                      <span>Clear all choices?</span>
-                      <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
-                        Yes, start again
-                      </button>
-                      <button type="button" className="b-btn" onClick={cancelReset}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" ref={startAgainRef} className="quiet-btn" onClick={() => setConfirmingReset(true)}>
-                      Start again
-                    </button>
-                  )}
-                </div>
-              )}
+              {/* Always there, hidden, so that neither its appearing nor the question moves anything. */}
+              <div className="b-reset">
+                <button type="button" ref={startAgainRef} className="quiet-btn" style={hasPicks && !confirmingReset ? undefined : { visibility: "hidden" }} onClick={() => setConfirmingReset(true)}>
+                  Start again
+                </button>
+                {confirmingReset && <Confirm label="Confirm start again" question="Clear all choices?" yes="Yes, start again" yesRef={yesRef} onYes={startAgain} onCancel={cancelReset} passEscape />}
+              </div>
               {!narrow && (
-                <button type="button" className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>
+                <button type="button" ref={coachToggleRef} className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>
                   {coachHidden ? "Show coach" : "Hide coach"}
                 </button>
               )}
@@ -483,6 +509,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   picks={picks}
                   checked={checked}
                   display={display}
+                  hold={hold}
                   onOpenStep={openStep}
                 />
               </>
@@ -501,22 +528,26 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                         Next: {STEPS.find((x) => x.id === nextUnfinished)!.label} {"\u2192"}
                       </button>
                     )}
+                    {allDone && (
+                      <button type="button" className="b-btn b-next" onClick={finish}>
+                        Finish
+                      </button>
+                    )}
                   </div>
                 )}
           {openId === "class" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("class")} aria-label="Choose a class">
-              <h2>Choose a class</h2>
-              {increases && race && <p className="b-hint">Ordered by how well each class suits your {race.summary.name}.</p>}
+              <Ask question={classQuestion(narrow, increases && race ? race.summary.name : null)} />
               <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cardProps(classPatch, (c) => after("class", classNeedsSubclass(c.primary) || stylePendingAfter(classPatch(c)) || toolsPendingAfter(classPatch(c), "class")))} />
               </div>
               {cls && clsSubs.length > 0 && (
-                <Choice todo="subclass" title="Subclass" hint={`${cls.summary.name} chooses a subclass at level 1, so pick one to finish this step.`}>
+                <Choice todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
                   <CardGroup label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cardProps(subclassPatch, (c) => after("class", stylePendingAfter(subclassPatch(c)) || toolsPendingAfter(subclassPatch(c), "class")))} />
                 </Choice>
               )}
               {cls && styleChoice && (
-                <Choice todo="style" title="Fighting Style" hint={`${cls.summary.name} picks a Fighting Style at level 1, so pick one to finish this step.`}>
+                <Choice todo="style" term="Fighting Style" question={styleQuestion(cls.summary.name)}>
                   <CardGroup
                     label="Fighting Style"
                     name="fightingStyle"
@@ -531,7 +562,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               {toolPicks("class")}
               <div className="b-foot">
                 {cls && (
-                  <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined, fs: undefined })}>
+                  <button type="button" className="b-btn b-clear" onClick={() => clear({ class: undefined, subclass: undefined, fs: undefined })}>
                     Clear class
                   </button>
                 )}
@@ -540,13 +571,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "race" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("race")} aria-label="Choose a race">
-              <h2>Choose a race</h2>
-              {ranking && cls && <p className="b-hint">Ordered by how well each race suits your {cls.summary.name}.</p>}
+              <Ask question={raceQuestion(cls && races.base.some((c) => c.fit) ? cls.summary.name : null)} />
               <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cardProps(racePatch, (c) => after("race", subspeciesOf(options, c.primary).length > 0 || toolsPendingAfter(racePatch(c), "race")))} />
               </div>
               {race && raceSubs.length > 0 && (
-                <Choice todo="subrace" title="Subrace">
+                <Choice todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
                   <CardGroup
                     label="Subrace"
                     name="subrace"
@@ -565,7 +595,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     type="button"
                     className="b-btn b-clear"
                     onClick={() =>
-                      commit({
+                      clear({
                         race: undefined,
                         subrace: undefined,
                         abc: undefined,
@@ -580,15 +610,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "background" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("background")} aria-label="Choose a background">
-              <h2>Choose a background</h2>
-              {bgMatch.hint ? <p className="b-hint">{bgMatch.hint}</p> : <p className="b-hint">Ordered by how well each background&apos;s skills suit your ability scores.</p>}
+              <Ask question={backgroundQuestion(bgMatch.hint)} />
               <div role="group" aria-label="Backgrounds" data-todo="cards" tabIndex={-1}>
                 <CardGroup label="Background" name="background" fold={toolPicks("background") !== null ? "background" : undefined} cards={backgroundCardList} isSelected={(c) => background?.summary.id === c.primary} {...cardProps(backgroundPatch, (c) => after("background", toolsPendingAfter(backgroundPatch(c), "background")))} />
               </div>
               {toolPicks("background")}
               <div className="b-foot">
                 {background && (
-                  <button type="button" className="b-btn b-clear" onClick={() => commit({ background: undefined })}>
+                  <button type="button" className="b-btn b-clear" onClick={() => clear({ background: undefined })}>
                     Clear background
                   </button>
                 )}
@@ -597,36 +626,36 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           )}
           {openId === "skills" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("skills")} aria-label="Choose skills and languages">
-              <h2>Choose skills and languages</h2>
-              {!cls || !race || !background ? (
-                <p className="b-hint">Pick your class, race and background first: they decide which skills and languages you can pick, and which you already have.</p>
-              ) : skillStepChoices(choices).length === 0 ? (
-                <p className="b-hint">Nothing to pick: your class, race and background give no skill or language choices.</p>
-              ) : (
-                <p className="b-hint">Skills and languages you already have are marked as taken.</p>
-              )}
+              <Ask question={skillsQuestion(!cls || !race || !background ? "waiting" : skillStepChoices(choices).length === 0 ? "none" : "choose")} />
               <SkillPicks input={pickInput(sel, finalModifiers(committedModel))} onChange={setSkillPick} onPreview={narrow ? undefined : previewSkillPick} />
             </section>
           )}
           {openId === "equipment" && (
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("equipment")} aria-label="Choose equipment">
-              <h2>Choose equipment</h2>
-              {!cls || !background ? (
-                <p className="b-hint">Pick your class and background first: they decide what equipment you start with.</p>
-              ) : (
-                <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />
+              {/* Once there is a choice of how to get it, the words that differ between the two go below the buttons, so that those stay put. */}
+              <Ask question={cls && background ? { ...equipmentAsk, lines: [] } : equipmentAsk} />
+              {trinketOffer && (
+                // Its room is kept while the table loads.
+                <p className="trinket-line">
+                  {trinketOffer !== "loading" && (
+                    <button type="button" className="b-btn" onClick={() => showTodo("trinket")}>
+                      {trinketOffer === "chosen" ? "Free trinket chosen" : "You can also have a free trinket (optional)"}
+                    </button>
+                  )}
+                </p>
               )}
-              {cls && background && !goldOn && (equipment.groups.length === 0 ? (
-                <p className="b-hint">Nothing to choose: no starting equipment is recorded for your class and background yet.</p>
-              ) : (
-                <p className="b-hint">Your class and your background each give a list. Where it offers a choice, pick one option.</p>
+              {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
+              {cls && background && equipmentAsk.lines.map((l) => (
+                <p key={l} className="b-hint">{l}</p>
               ))}
               {goldOn && wealth ? (
-                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
+                <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket}>
+                  {freeTrinket}
+                </GoldShop>
               ) : (
                 <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
               )}
-              {cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null)} onSet={(value) => commit({ tk: value })} />}
+              {!(goldOn && wealth) && freeTrinket}
               {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
             </section>
           )}
@@ -647,7 +676,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
               )}
             </Coach>
           )}

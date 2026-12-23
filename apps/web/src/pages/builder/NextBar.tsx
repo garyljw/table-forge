@@ -1,10 +1,11 @@
 import { STEPS, todoMessage, type StepId, type Todo } from "../builderSteps.js";
+import { ChangedNote, type Said } from "./ChangedNote.js";
 
 const label = (id: StepId) => STEPS.find((s) => s.id === id)!.label;
 
 /**
- * The bar at the foot of the coach. While the open step has something left, its main button says what and leads to it, with a quieter
- * way to go on anyway; once the step is done it leads to the next one.
+ * The bar at the foot of the coach, always the same height: what the last choice changed, then the way on. While the open step has something left, its main button says what and leads to it, with a quieter
+ * way to go on anyway; once the step is done it leads to the next one. Once every step is done it offers Finish: as the main button on the last step, quietly before that.
  */
 export function NextBar({
   items,
@@ -13,6 +14,11 @@ export function NextBar({
   onShow,
   onGo,
   onSheet,
+  onTrinket,
+  last,
+  onFinish,
+  said,
+  hold,
 }: {
   /** What the open step still needs (empty when it is done). */
   items: readonly Todo[];
@@ -24,6 +30,15 @@ export function NextBar({
   onGo: (step: StepId) => void;
   /** Given on the last step on a phone. */
   onSheet?: () => void;
+  /** Given while the open step offers a free trinket not yet taken. It is optional: offered only once nothing else is left. */
+  onTrinket?: () => void;
+  /** True on the last step. */
+  last: boolean;
+  /** Given once every step is done. */
+  onFinish?: () => void;
+  said: Said | null;
+  /** The open step (and reset): what was said for another is not shown. */
+  hold: string;
 }) {
   // What did not load is what the message is about, so it is where the button leads.
   const first = items.find((t) => t.reload) ?? items[0];
@@ -50,15 +65,25 @@ export function NextBar({
         {onSheet ? quiet("Back to the sheet", onSheet) : next && next !== blockedBy && quiet(`Skip to ${label(next)} \u2192`, () => onGo(next))}
       </>
     );
-  } else if (onSheet) buttons = main("Done \u2014 back to the sheet", onSheet, false);
-  else if (next) buttons = main(`Next: ${label(next)}`, () => onGo(next), true);
-  else buttons = <p className="nextbar-note">Everything is chosen</p>;
+  } else if (onFinish && last) buttons = main("Finish", onFinish, false);
+  else if (onSheet) buttons = main("Done \u2014 back to the sheet", onSheet, false);
+  else if (next) {
+    buttons = (
+      <>
+        {main(`Next: ${label(next)}`, () => onGo(next), true)}
+        {/* There is one quiet place: a free trinket on offer has it first. */}
+        {onFinish && !onTrinket && quiet("Finish", onFinish)}
+      </>
+    );
+  }
   return (
     <div className={`nextbar${narrow ? " is-narrow" : ""}`}>
+      <ChangedNote said={said?.hold === hold ? said : null} narrow={narrow} />
       <p className="sr-only" role="status">
-        {message || (next || onSheet ? "This step is done" : "Everything is chosen")}
+        {message || (onFinish ? "Everything is chosen" : "This step is done")}
       </p>
       {buttons}
+      {!first && onTrinket && quiet("Add a free trinket (optional)", onTrinket)}
     </div>
   );
 }

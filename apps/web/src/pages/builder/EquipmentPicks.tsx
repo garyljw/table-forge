@@ -3,6 +3,7 @@ import { describeEntry, itemDetailLine, optionPick, parseTypedRoll, rollOnDice, 
 import type { BackgroundEquipmentEntry } from "@table-forge/shared";
 import { groupTitles, problemTexts } from "../builderEquipment.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
+import { RollAgain, useAskAgain } from "./Confirm.js";
 import { STEP_CLASS } from "./StepBar.js";
 import { rollDie } from "./AbilityInputs.js";
 
@@ -235,10 +236,7 @@ export function TableRoll({
   const errId = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const yesRef = useRef<HTMLButtonElement>(null);
-  const againRef = useRef<HTMLButtonElement>(null);
-  const refocus = useRef(false);
+  const asked = useAskAgain();
   const rollRef = useRef<HTMLButtonElement>(null);
   const failedRef = useRef<HTMLParagraphElement>(null);
   const cleared = useRef(false);
@@ -248,20 +246,15 @@ export function TableRoll({
     cleared.current = false;
     (rollRef.current ?? failedRef.current)?.focus();
   }, [value]);
-  useEffect(() => {
-    if (confirming) yesRef.current?.focus();
-    else if (refocus.current) {
-      refocus.current = false;
-      againRef.current?.focus();
-    }
-  }, [confirming]);
-  const clearButton = onClear && value !== null && (
+  const clearButton = onClear && (
     <button
       type="button"
       className="b-btn"
+      // Keeps its room before there is a roll, so that the first one pushes nothing down.
+      style={value === null ? { visibility: "hidden" } : undefined}
       onClick={() => {
         cleared.current = true;
-        setConfirming(false);
+        asked.drop();
         setError(null);
         onClear();
       }}
@@ -275,7 +268,7 @@ export function TableRoll({
         <p ref={failedRef} tabIndex={-1} className="b-quiet" role="alert">
           The list for {label} could not be loaded. Reload the page to try again.
         </p>
-        {clearButton && <div className="ab-toolbar">{clearButton}</div>}
+        {value !== null && clearButton && <div className="ab-toolbar">{clearButton}</div>}
       </div>
     ) : (
       <p className="b-quiet">Loading the list of {label}{"\u2026"}</p>
@@ -284,14 +277,9 @@ export function TableRoll({
   const { min, max } = dieRange(table.dice);
   const die = table.dice;
   const roll = () => {
-    refocus.current = confirming;
-    setConfirming(false);
+    asked.answer();
     setError(null);
     onSet(String(rollOnDice(die, rollDie)));
-  };
-  const close = () => {
-    refocus.current = true;
-    setConfirming(false);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -302,7 +290,7 @@ export function TableRoll({
     }
     setError(null);
     setText("");
-    if (confirming) close();
+    asked.answer();
     onSet(String(n));
   };
   // A row with no text still counts: it shows under the entry's own label.
@@ -314,29 +302,8 @@ export function TableRoll({
           <button type="button" ref={rollRef} className="b-btn ab-action" onClick={roll}>
             Roll {die}
           </button>
-        ) : confirming ? (
-          <div
-            role="group"
-            aria-label="Confirm roll again"
-            className="b-reset-confirm ab-action"
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              close();
-            }}
-          >
-            <span>Throw away this result?</span>
-            <button type="button" ref={yesRef} className="b-btn b-danger" onClick={roll}>
-              Yes, roll again
-            </button>
-            <button type="button" className="b-btn" onClick={close}>
-              Cancel
-            </button>
-          </div>
         ) : (
-          <button type="button" ref={againRef} className="b-btn ab-action" onClick={() => setConfirming(true)}>
-            Roll again
-          </button>
+          <RollAgain asked={asked} question="Clear roll?" onYes={roll} />
         )}
         <form className="gold-typed" onSubmit={submit} noValidate>
           <label htmlFor={typedId}>

@@ -16,6 +16,8 @@ import { abilityKey, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import { DEFAULT_ABILITY_STATE, type AbilityState } from "../abilityScoreState.js";
 import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
+import { Ask } from "./Cards.js";
+import { ABILITY_QUESTION } from "./questions.js";
 import { Meaning, Prompt } from "./parts.js";
 import { Why } from "./Why.js";
 
@@ -52,7 +54,6 @@ export function AbilityScores({
   /** Called with what a hovered or focused control would change, or null when it is left. */
   onPreview?: (patch: ParamPatch | null) => void;
 }) {
-  const headId = useId();
   const own = speciesIncreasesByOwner(race && { name: race.summary.name, facts: race.facts }, subrace && { name: subrace.summary.name, facts: subrace.facts });
   /** Each recorded fixed increase with the record (race or subrace) it came from. */
   const fixedByOwner = own.flatMap((o) => o.inc.fixed.map((f) => ({ owner: o.name, ability: f.ability, amount: f.amount, sources: f.sources })));
@@ -106,9 +107,8 @@ export function AbilityScores({
     </Why>
   );
   return (
-    <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-labelledby={headId}>
-      <h2 id={headId}>Ability scores</h2>
-      <p className="b-hint">Each number on the sheet is worked out from the score here plus your race&apos;s bonus.</p>
+    <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-label="Ability scores">
+      <Ask question={ABILITY_QUESTION} />
       <div role="group" aria-label="Scores" data-todo="scores" tabIndex={-1}>
         <AbilityMethodPanel state={scores} onChange={onChange} />
         <ul className="ab-rows">

@@ -1,0 +1,92 @@
+/**
+ * What a choice changed, in the order the coach's foot says it. Only entries the sheet shows and washes are counted (not Fights with,
+ * Best abilities, the subclass, the background's lines or the choices still to make), so "marked on the sheet" holds for every one.
+ */
+import { formatModifier } from "../builderLogic.js";
+import { ABILITY_ORDER } from "@table-forge/core";
+import { FIGHTING_STYLE_KEY } from "../builderArmor.js";
+import { ATTACK_KEY_PREFIX, UNARMED_KEY } from "../builderAttacks.js";
+import { NONE, abilityKey, diffEntry, diffItems, type SheetEntry, type SheetModel } from "../builderSheet.js";
+
+export interface ChangeLine {
+  key: string;
+  /** The name and its new value. */
+  bold: string;
+  /** What it is for, or what happened; may be empty. */
+  note: string;
+}
+
+const LISTS = [
+  ["armor", "Armour training"],
+  ["weapons", "Weapon training"],
+  ["tools", "Tools"],
+  ["languages", "Languages"],
+  ["equipment", "Equipment"],
+] as const;
+/** How many of a list's new items are named. */
+const NAMED = 2;
+
+export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[] {
+  const out: ChangeLine[] = [];
+  const say = (key: string, bold: string, note = "") => void out.push({ key, bold, note });
+  /** The entry, when the value on show is new and not blank. */
+  const moved = (key: string): SheetEntry | null => {
+    const e = after[key];
+    if (!e || e.text === NONE) return null;
+    const c = diffEntry(before[key], e);
+    return c.from === c.to ? null : e;
+  };
+  const value = (key: string, note = "") => {
+    const e = moved(key);
+    if (e) say(key, `${e.label} ${e.text}`, note);
+  };
+  const attack = (e: SheetEntry) => {
+    const a = e.attack;
+    if (!a || a.state !== "ok" || !moved(e.key)) return;
+    say(e.key, `${e.label}${a.hand === "off" ? " (off hand)" : ""} ${a.bonus}`, a.damage === null ? "to hit" : `to hit, ${a.damage}`);
+  };
+  const entries = Object.values(after);
+  const skills = entries.filter((e) => e.key.startsWith("skill."));
+  const saves = ABILITY_ORDER.flatMap((a) => after[`save.${a}`] ?? []);
+  const nameOf = (e: SheetEntry) => (e.key.startsWith("save.") ? `${e.short} save` : (e.short ?? e.label));
+  const withValue = (e: SheetEntry) => (e.text === NONE ? nameOf(e) : `${nameOf(e)} ${e.text}`);
+  const gained = (e: SheetEntry) => (e.expert && !before[e.key]?.expert ? "now expert" : e.proficient && !before[e.key]?.proficient ? "now trained" : null);
+  const lost = (e: SheetEntry) => (before[e.key]?.proficient && !e.proficient) || (before[e.key]?.expert && !e.expert);
+  /** A total that moved for another reason than training gained (or only lost). */
+  const movedOnly = (e: SheetEntry) => {
+    if (!gained(e) && !lost(e) && moved(e.key)) say(e.key, withValue(e));
+  };
+
+  value("armorClass", "to be hit");
+  value("hp", "before you fall");
+  value("speed", "a turn");
+  value("initiative", "to act first");
+  if (after.darkvision?.text !== "None") value("darkvision", "in the dark");
+  for (const e of entries) if (e.key.startsWith(ATTACK_KEY_PREFIX) && e.key !== UNARMED_KEY) attack(e);
+  value(FIGHTING_STYLE_KEY);
+  for (const e of [...skills, ...saves]) {
+    const note = gained(e);
+    if (note) say(e.key, withValue(e), note);
+  }
+  value("passivePerception", "to notice things");
+  for (const a of ABILITY_ORDER) {
+    const e = moved(abilityKey(a));
+    if (e && typeof e.modifier === "number") say(e.key, `${e.label} ${e.text}`, `modifier ${formatModifier(e.modifier)}`);
+  }
+  for (const e of [...skills, ...saves]) movedOnly(e);
+  value("hitDice");
+  for (const [key, label] of LISTS) {
+    const e = after[key];
+    if (!e?.items) continue;
+    // Something shown dimmed is already covered (or not picked yet), so it is not a gain.
+    const { added } = diffItems(before[key]?.items ?? [], e.items);
+    const names = e.items.filter((_, i) => added.has(i) && !e.itemDim?.[i]);
+    if (names.length === 0) continue;
+    const rest = names.length - NAMED;
+    say(key, label, rest > 0 ? `${names.slice(0, NAMED).join(", ")} and ${rest} more` : names.join(", "));
+  }
+  value("size");
+  const unarmed = after[UNARMED_KEY];
+  if (unarmed) attack(unarmed);
+  return out;
+}

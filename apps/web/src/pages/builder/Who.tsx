@@ -3,6 +3,7 @@ import type { StepId } from "../builderSteps.js";
 import { useEntryView } from "./sheetView.js";
 import { SheetUiContext } from "./sheetUi.js";
 import type { SheetModel } from "../builderSheet.js";
+import { article } from "./questions.js";
 
 export interface SlotPick {
   /** The picked name, or null when nothing is picked. */
@@ -42,7 +43,7 @@ function Slot({ step, label, pick, empty, controls, onOpen, onSource }: { step: 
   );
 }
 
-/** The character's name, and the sentence that holds the choices: "Level 1 [race] [class] who used to be a [background]". */
+/** The character's name, and the sentence that holds the choices: "Level 1 [class], a [race] who used to be a [background]". */
 export function Who({
   name,
   onName,
@@ -67,14 +68,19 @@ export function Who({
   const { source } = useContext(SheetUiContext);
   // The subclass is written inside the class slot; a new one washes the sentence, and a preview marks only the slot it renames.
   const subclass = useEntryView(display.subclass);
-  const shownBackground = background.preview !== undefined ? background.preview : background.value;
-  const article = shownBackground !== null && /^[aeiou]/i.test(shownBackground) ? "an" : "a";
+  // "a" or "an" goes with the name on show; an empty slot takes "a".
+  const articleFor = (pick: SlotPick) => article((pick.preview !== undefined ? pick.preview : pick.value) ?? "");
   const slot = { controls, onOpen, onSource };
   return (
     <header className={`who${source ? " is-pointing" : ""} ${subclass.className.replace("is-preview", "")}`}>
       <input type="text" className="name" aria-label="Character name" value={name} onChange={(e) => onName(e.target.value)} placeholder="Name your character" />
       <p className="sentence">
-        Level 1 <Slot step="race" label="race" pick={race} empty="race" {...slot} /> <Slot step="class" label="class" pick={cls} empty="class" {...slot} /> who used to be {article}{" "}
+        Level 1{" "}
+        {/* Held together, so the comma never starts a line. */}
+        <span className="with-comma">
+          <Slot step="class" label="class" pick={cls} empty="class" {...slot} />,
+        </span>{" "}
+        {articleFor(race)} <Slot step="race" label="race" pick={race} empty="race" {...slot} /> who used to be {articleFor(background)}{" "}
         <Slot step="background" label="background" pick={background} empty="…something else" {...slot} />
       </p>
     </header>

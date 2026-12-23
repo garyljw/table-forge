@@ -20,20 +20,38 @@ export function saveCoachHidden(hidden: boolean): void {
   }
 }
 
-/** Keeps the coach exactly as tall as the window below it, so it fills the screen whether or not the page header has scrolled away. */
+/**
+ * Keeps the coach exactly as tall as the part of the window its column shows, so it fills the screen whether or not the page header has
+ * scrolled away and stays stuck to the top with the footer showing. Any taller and it would be pushed up, then slide back under the
+ * pointer when a hover preview made the sheet (and so the column) taller.
+ */
 function useFillHeight(on: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el || !on) return;
+    const column = el.parentElement!;
+    const room = () => {
+      const { top, bottom } = column.getBoundingClientRect();
+      return Math.min(window.innerHeight, bottom) - Math.max(0, top);
+    };
     const fit = () => {
-      const top = Math.max(0, el.parentElement!.getBoundingClientRect().top);
-      el.style.height = `${window.innerHeight - top}px`;
+      el.style.height = `${room()}px`;
+    };
+    // The column also changes height with the sheet. Growing then stops where the choices, scrolled to their end, would slide down.
+    const follow = () => {
+      const body = el.querySelector(".coach-body");
+      const spare = body && body.scrollTop > 0 ? parseFloat(el.style.height) + body.scrollHeight - body.scrollTop - body.clientHeight : Infinity;
+      el.style.height = `${Math.min(room(), spare)}px`;
     };
     fit();
     window.addEventListener("scroll", fit, { passive: true });
     window.addEventListener("resize", fit);
+    // The coach is never taller than the window, so it cannot resize the column back.
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
+    watch?.observe(column);
     return () => {
+      watch?.disconnect();
       window.removeEventListener("scroll", fit);
       window.removeEventListener("resize", fit);
       el.style.height = "";

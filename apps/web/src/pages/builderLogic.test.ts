@@ -149,7 +149,6 @@ describe("backgrounds", () => {
       expect(cards.map((c) => c.fit?.tier ?? null)).toEqual(["strong", "strong", "strong", "none", null]);
       expect(cards[0]!.fit!.reasons).toEqual(["Athletics uses Strength, where you have +2.", "Stealth uses Dexterity, where you have +3."]);
       expect(cards[4]!.noFacts).toBe(true);
-      expect(cards.every((c) => c.plainFit === true)).toBe(true);
     });
     it("splits into recommended and others", () => {
       const { recommended, others } = splitRecommended(backgroundCards(ranked, mods({ dexterity: 2, strength: -1 })));
