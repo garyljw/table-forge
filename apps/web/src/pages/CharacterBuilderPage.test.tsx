@@ -5047,3 +5047,80 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
     });
   });
 });
+
+describe("what the coach says a choice changed", () => {
+  const foot = () => document.querySelector(".nextbar [aria-live]") as HTMLElement;
+  const lines = () => [...(foot()?.querySelectorAll("li") ?? [])].map((li) => li.textContent!.trim());
+  const scored = "abp=15,14,13,12,10,8";
+  const BRAWLER = ["Hit points 11 before you fall", "Strength save +4 now trained", "Constitution save +3 now trained", "Hit dice 1d10"];
+  const pickClass = async (name: string) => fireEvent.click(await screen.findByRole("radio", { name }));
+  /** Picks the Brawler with scores set, and waits for what it changed. */
+  const afterBrawler = async () => {
+    renderAt(`/builder?${scored}`);
+    await openPick("Class");
+    await pickClass("Brawler");
+    await waitFor(() => expect(lines()).toEqual(BRAWLER));
+  };
+
+  it("says nothing on load, then what a pick changed, replaced by the next one and left alone by a hover", async () => {
+    renderAt(`/builder?${scored}`);
+    await openPick("Class");
+    expect(foot().textContent).toBe("");
+    await pickClass("Brawler");
+    expect(lines()).toEqual(BRAWLER);
+    expect(foot().textContent).toMatch(/^What that changed: /);
+    await change("class").catch(() => {});
+    fireEvent.mouseEnter(radio("Zealot").closest(".b-card")!);
+    expect(lines()).toEqual(BRAWLER);
+    fireEvent.mouseLeave(radio("Zealot").closest(".b-card")!);
+    await pickClass("Mystic");
+    expect(lines()).toEqual(["Hit points 7 before you fall", "Wisdom save +2 now trained", "Hit dice 1d6"]);
+  });
+
+  it("forgets it when the step changes, and keeps it forgotten on the way back", async () => {
+    await afterBrawler();
+    fireEvent.click(stepBtn("Race"));
+    expect(foot().textContent).toBe("");
+    fireEvent.click(stepBtn("Class"));
+    expect(foot().textContent).toBe("");
+  });
+
+  it("says nothing about clearing a choice or starting again", async () => {
+    await afterBrawler();
+    fireEvent.click(screen.getByRole("button", { name: "Clear class" }));
+    expect(foot().textContent).toBe("");
+    await pickClass("Brawler");
+    expect(lines().length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    expect(foot().textContent).toBe("");
+  });
+
+  it("is not made or changed by rules data arriving", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (!String(url).startsWith("/api/rules/weapons")) return new Response(JSON.stringify(OPTIONS));
+        await gate;
+        return new Response(JSON.stringify({ items: [], page: 1, pageSize: 100, total: 0, totalPages: 1 }));
+      }),
+    );
+    await afterBrawler();
+    await act(async () => release());
+    expect(lines()).toEqual(BRAWLER);
+  });
+
+  it("shows two lines on a phone and counts the rest", async () => {
+    asPhone();
+    renderAt(`/builder?${scored}`);
+    await pickClass("Brawler");
+    fireEvent.click(screen.getByRole("button", { name: "Choose Brawler" }));
+    // A finished step shows the sheet: the coach says it on the way back.
+    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    expect(lines()).toEqual([...BRAWLER.slice(0, 2), "and 2 more, marked on the sheet"]);
+  });
+
+  const asPhone = () => vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+});

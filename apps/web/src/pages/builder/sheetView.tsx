@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { diffEntry, diffSheets, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
+import { diffEntry, diffItems, diffSheets, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
+import type { Said } from "./ChangedNote.js";
+import { whatChanged } from "./whatChanged.js";
 
 /** What the sheet needs to show a preview, a glow and an explanation: the committed sheet to compare against, and the interaction state. */
 export interface SheetView {
@@ -39,16 +41,7 @@ export function useEntryView(e: SheetEntry | undefined) {
  */
 export function useListDiff(e: SheetEntry | undefined) {
   const v = useContext(SheetViewContext);
-  const added = new Set<number>();
-  let removed: string[] = [];
-  if (e && v.previewing && v.committed !== null) {
-    removed = [...(v.committed[e.key]?.items ?? [])];
-    (e.items ?? []).forEach((t, i) => {
-      const at = removed.indexOf(t);
-      if (at >= 0) removed.splice(at, 1);
-      else added.add(i);
-    });
-  }
+  const { added, removed } = e && v.previewing && v.committed !== null ? diffItems(v.committed[e.key]?.items ?? [], e.items ?? []) : { added: new Set<number>(), removed: [] };
   return { added, removed, changed: added.size > 0 || removed.length > 0 };
 }
 
@@ -82,12 +75,18 @@ export function SourceNames({ tags, isNew }: { tags: readonly SourceTag[] | unde
 /** How long a changed value stays washed; the same as the `cb-wash` animation in builder.css. */
 const GLOW_MS = 2400;
 
-/** Notes which entries just changed so they can glow for a moment. Nothing glows on first show. Each new change flips the variant so the animation plays again. */
-export function useGlow(model: SheetModel, quietOn?: unknown): ReadonlyMap<string, "a" | "b"> {
+/**
+ * Notes which entries just changed so they can glow for a moment, and what to say about it. Nothing on first show. Each new change flips
+ * the variant so the animation plays again. What is said stays until the next change, or until `hold` changes (another step, start again,
+ * clear): the change that comes with that is not said.
+ */
+export function useGlow(model: SheetModel, quietOn: unknown, hold: string): { glow: ReadonlyMap<string, "a" | "b">; said: Said | null } {
   const prev = useRef<SheetModel | null>(null);
   const lastQuiet = useRef(quietOn);
+  const lastHold = useRef(hold);
   const count = useRef(0);
   const [glow, setGlow] = useState<ReadonlyMap<string, "a" | "b">>(new Map());
+  const [said, setSaid] = useState<Said | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     const before = prev.current;
@@ -95,15 +94,19 @@ export function useGlow(model: SheetModel, quietOn?: unknown): ReadonlyMap<strin
     // A change in `quietOn` (data arriving, not a choice by the player) moves the baseline without glowing.
     const quiet = lastQuiet.current !== quietOn;
     lastQuiet.current = quietOn;
+    const moved = lastHold.current !== hold;
+    lastHold.current = hold;
+    if (moved) setSaid(null);
     if (!before || quiet) return;
     const keys = diffSheets(before, model).map((c) => c.key);
     if (keys.length === 0) return;
     count.current += 1;
     const variant = count.current % 2 === 1 ? "a" : "b";
     setGlow(new Map(keys.map((k) => [k, variant])));
+    if (!moved) setSaid({ id: count.current, hold, lines: whatChanged(before, model) });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setGlow(new Map()), GLOW_MS);
   });
   useEffect(() => () => clearTimeout(timer.current), []);
-  return glow;
+  return { glow, said };
 }

@@ -127,7 +127,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // The rules data the equipment step reads: the weapons (also for the "already have" marks on the sheet), armour categories, packs and item-set groups.
   const { weapons, failed: weaponsFailed } = useWeapons();
   const weaponCategories = useMemo(() => weaponCategoriesOf(weapons), [weapons]);
-  const armors = useArmorCategories(cls !== null);
+  const armors = useArmorCategories();
   const packs = useMemo(() => packContentsById(options.packs), [options.packs]);
   const groupIds = itemSetGroupIds(equipmentGroups(choiceSources(sel), BUILDER_LEVEL), packs);
   const { groups: itemGroups, failed: failedGroups } = useItemGroups(groupIds);
@@ -208,7 +208,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // Rules data arriving, or failing to load, moves the glow baseline without glowing. (A failed item group or background roll table
   // changes nothing that is compared, so they are left out: their sets also change when the player changes background.)
   const arrived = useMemo(() => ({}), [weapons, weaponsFailed, armors, packs, itemGroups, rollTables, shopState, trinket]);
-  const glow = useGlow(committedModel, arrived);
+  // Counts "Start again" and the Clear buttons: they are not choices, so the coach says nothing about them.
+  const [resets, setResets] = useState(0);
+  // What the coach says about a change lasts while this does.
+  const hold = `${openId}:${resets}`;
+  const { glow, said } = useGlow(committedModel, arrived, hold);
   const bgMatch = backgroundMatchState(cls !== null, finalModifiers(committedModel), abilities.method === "pointBuy" && baseScores(abilities).every((x) => x === 8));
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
@@ -325,8 +329,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
+  /** A commit that takes choices away: not something to report. */
+  const clear = (patch: ParamPatch) => {
+    setResets((n) => n + 1);
+    commit(patch);
+  };
   const startAgain = () => {
-    commit(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
+    clear(Object.fromEntries(BUILDER_PARAMS.map((k) => [k, undefined])));
     resetName();
     // Back to the start: the first step is open again.
     setOpenId("class");
@@ -532,7 +541,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               {toolPicks("class")}
               <div className="b-foot">
                 {cls && (
-                  <button type="button" className="b-btn b-clear" onClick={() => commit({ class: undefined, subclass: undefined, fs: undefined })}>
+                  <button type="button" className="b-btn b-clear" onClick={() => clear({ class: undefined, subclass: undefined, fs: undefined })}>
                     Clear class
                   </button>
                 )}
@@ -565,7 +574,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                     type="button"
                     className="b-btn b-clear"
                     onClick={() =>
-                      commit({
+                      clear({
                         race: undefined,
                         subrace: undefined,
                         abc: undefined,
@@ -587,7 +596,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               {toolPicks("background")}
               <div className="b-foot">
                 {background && (
-                  <button type="button" className="b-btn b-clear" onClick={() => commit({ background: undefined })}>
+                  <button type="button" className="b-btn b-clear" onClick={() => clear({ background: undefined })}>
                     Clear background
                   </button>
                 )}
@@ -635,7 +644,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} wait={openId === "abilities" || openId === "equipment"} />
               )}
             </Coach>
           )}

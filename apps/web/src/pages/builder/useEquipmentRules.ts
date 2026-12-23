@@ -119,9 +119,9 @@ export function weaponCategoriesOf(weapons: readonly EquipmentWeapon[] | null): 
 
 const NO_ARMOR: ReadonlyMap<string, ArmorStats> = new Map();
 
-/** The armour categories and AC stats by id, once loaded and only when `enabled` (nothing is fetched until then). */
-export function useArmorCategories(enabled: boolean): ReadonlyMap<string, ArmorStats> {
-  const state = useApi((s) => (enabled ? loadArmor(s) : Promise.resolve(NO_ARMOR as Map<string, ArmorStats>)), `builder-armor-${enabled}`);
+/** The armour categories and AC stats by id, once loaded. Fetched with the page, so that a first class can already say its Armour Class. */
+export function useArmorCategories(): ReadonlyMap<string, ArmorStats> {
+  const state = useApi((s) => loadArmor(s), "builder-armor");
   return useKeptEntries(state.status === "ok" ? state.data : null, NO_ARMOR);
 }
 

@@ -32,11 +32,15 @@
   - Ability columns: six from 845px of sheet width, three below that (container query), two on a phone. The top line shares the breadcrumb row only when both fit (`useCrumbsBeside.ts`).
   - Known limits: pointing at the race does not light numbers it feeds only through an ability score (same as the mockup); several "Still to choose" links share a label ("Fighter: choose one"), to be named better in piece 2; not tried in Safari or on a real phone.
 - [ ] **2. The coach.** Questions in plain English, options as light rows, "what that changed", Next, hide and show.
-  - [ ] **2a. Questions and light rows.** Built 2026-12-23 on branch `builder-coach`, waiting for the owner to try it.
+  - [x] **2a. Questions and light rows.** Built 2026-12-23 on branch `builder-coach`; the owner tried it and said to go on to 2b.
     - The questions' wording is in `builder/questions.ts`. Each step and follow-up keeps its game term as the accessible name.
     - A row's details unfold in the picked row, or with "More" without picking. No pop-ups and no numeric scores on rows.
     - Also fixed (it was live): with the page scrolled down, a preview slid the coach under the pointer, so a click could pick the row above. The coach is now only as tall as the part of its column on screen (`useFillHeight` in `Coach.tsx`).
-  - [ ] **2b. "What that changed"** after each choice, and the foot bar around it. `diffSheets` and `describeChange` in `builderSheet.ts` already work out the changes for the phone tray.
+  - [ ] **2b. "What that changed"** after each choice, and the foot bar around it. Built 2026-12-23 on branch `builder-coach`, waiting for the owner to try it.
+    - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` shows four lines (two on a phone), then "and N more, marked on the sheet". Only things the sheet really marks are counted, and only gains or new values are said.
+    - The lines are a snapshot of one choice. They go when the step changes, on Start again and on Clear. Rules data arriving never changes them.
+    - The foot keeps its tallest height within a step, and Scores and Equipment reserve the room from the start, so buttons do not move under the pointer.
+    - Known, for 2c: in Safari's engine on a short window, the first purchase in the gold shop makes the sticky total taller, which moves the rows down.
   - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.

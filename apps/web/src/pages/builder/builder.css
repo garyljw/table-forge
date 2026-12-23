@@ -264,10 +264,21 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .b-card-item[hidden], .coach .b-grid[hidden], .coach .b-group-title[hidden] { display: none; }
 .coach .b-change { margin: 4px 0 2px; font-size: 13.5px; border-color: var(--coach2); text-decoration: underline; text-underline-offset: 3px; }
 /* The bar at the foot of the coach: what the open step still needs, or the way on. */
-.nextbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--coach); border-top: 1px solid #8d5560; }
-.coach .nextbar-main { flex: 1 1 200px; margin: 0; padding-block: 8px; line-height: 1.3; overflow-wrap: anywhere; }
-.coach .nextbar-skip { flex: 0 1 auto; margin: 0 0 0 auto; min-height: 36px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
-.nextbar-note { flex: 1; margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; color: var(--csoft); }
+.nextbar { flex: none; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--coach2); }
+/* What the last choice changed, above the way on. */
+.did { flex: 1 0 auto; min-width: 0; font-size: 14px; color: var(--csoft); overflow-wrap: anywhere; }
+/* Room for the most lines from the start, so a later change with more of them does not grow the foot over what is being pressed. */
+.did-in { min-height: 115px; margin-bottom: 8px; animation: cb-up 0.5s var(--ease); }
+.did-wait { padding-block: 2px; line-height: 1.35; animation: none; }
+.did ul { margin: 0; padding: 0; list-style: none; }
+.did li { padding: 2px 0; line-height: 1.35; }
+.did b { color: var(--cink); }
+@keyframes cb-up { from { opacity: 0; transform: translateY(10px); } }
+.coach .nextbar-main { flex: none; margin: 0; padding-block: 8px; line-height: 1.3; border-radius: 12px; overflow-wrap: anywhere; }
+.coach .nextbar-skip { flex: none; align-self: flex-end; margin: 0; min-height: 36px; padding: 0 8px; border-color: transparent; color: var(--csoft); font-size: 13.5px; }
+/* The foot has the usual hover colour, so the quiet button takes the darker one. */
+.coach .nextbar .nextbar-skip:hover { background: var(--coach); }
+.nextbar-note { flex: none; margin: 0; min-height: 36px; display: flex; align-items: center; justify-content: center; color: var(--csoft); }
 .coach .sheet-select { margin: 0; padding: 8px 0; background: none; border: 0; border-radius: 0; animation: cb-in 0.4s var(--ease); }
 .coach .sheet-select > h2 { font: 600 30px/1.05 var(--head); color: var(--cink); margin: 0 0 8px; text-wrap: balance; }
 .coach .b-grid, .coach .pick-options { grid-template-columns: minmax(0, 1fr); }
@@ -316,11 +327,16 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach .ac-note, .coach .eq-stat { color: var(--csoft); }
 .coach [aria-pressed="true"] .eq-stat, .coach .is-selected .eq-stat { color: inherit; }
 .coach .pack-toggle { color: inherit; }
-.coach .ab-rows { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.coach .ab-row { flex-direction: row; align-items: center; gap: 8px; }
+.coach .ab-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; }
+.coach .ab-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .coach .ab-row-name { flex: 0 0 6.6em; color: var(--cink); }
 .coach .ab-row-total { flex: 0 0 4.4em; color: var(--csoft); font-size: 13px; }
-.coach .ab-row .ab-ctl { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+/* The controls take what is left of the line: the two buttons at its right, or a box filling it. */
+.coach .ab-row .ab-ctl { flex: 1 1 0; min-width: 0; margin: 0; }
+/* A height, not only the minimum: Safari ignores that on a select. */
+.coach .ab-row .ab-select { height: 44px; }
+.coach .ab-row .ab-steps { justify-content: flex-end; gap: 4px; }
+.coach .ab-row .ab-error { flex: 1 0 100%; text-align: right; color: #ffd9a0; }
 .coach .ab-die, .coach .ab-roll { background: var(--coach2); }
 
 /* The six steps: in the coach on a wide screen, above the page on a phone */
@@ -361,7 +377,6 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
   .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
   .vit-cell.open { grid-column: 1 / -1; border-left: 0; }
-  .coach .ab-row { flex-wrap: wrap; }
 }
 /* Ability columns follow the sheet's own width: six only while the longest skill name fits whole. */
 @container (max-width: 844px) {
@@ -387,6 +402,7 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   /* Just above the app's own bar at the foot of the screen (which keeps to the safe area). */
   .nextbar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; padding-bottom: 10px; }
   .coach .nextbar-skip { min-height: 44px; }
+  .did-in { min-height: 69px; }
   .coach .sheet-select > h2 { font-size: 24px; }
   .coach .b-more-btn { height: 44px; }
   /* The tray takes the foot of the screen while it is open. */

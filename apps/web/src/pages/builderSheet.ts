@@ -876,6 +876,18 @@ function trainingChanges(was: SheetEntry, e: SheetEntry, added: readonly SourceT
   return out;
 }
 
+/** Which of the shown items are new (by position) and which of the old ones are gone. A repeated item counts each time. */
+export function diffItems(was: readonly string[], now: readonly string[]): { added: Set<number>; removed: string[] } {
+  const removed = [...was];
+  const added = new Set<number>();
+  now.forEach((t, i) => {
+    const at = removed.indexOf(t);
+    if (at >= 0) removed.splice(at, 1);
+    else added.add(i);
+  });
+  return { added, removed };
+}
+
 /** The entries whose value, warnings, notes or hand differ, or that gained a source tag. */
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
