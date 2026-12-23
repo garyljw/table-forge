@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { Meaning, Prompt } from "./parts.js";
-import { SourceNames } from "./sheetView.js";
+import { PickerContext, useOpener } from "./Picker.js";
+import { SourceNames, useSettled } from "./sheetView.js";
 import { EntryDetail, Fold, useOpen, useValue } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
-import { AcMessages } from "./WearingPanel.js";
+import { AcMessages } from "./Wearing.js";
 
 const GAP_TEXT = { class: "Pick a class to see this.", race: "Pick a race to see this.", scores: "Set your ability scores.", unrecorded: "Not recorded." } as const;
 /** What to say when there is nothing to show. */
@@ -62,12 +63,21 @@ function Vital({ entry, title, hint, small, after, withExplain, children }: { en
 }
 
 /** The row of vital numbers under the sentence: Armour Class, hit points, initiative, speed, proficiency bonus and passive Perception. */
-export function VitalsRow({ display }: { display: SheetModel }) {
+export function VitalsRow({ display, worn, onWear }: { display: SheetModel; /** While the sheet is choosing: what is worn. */ worn: string | null; onWear: () => void }) {
   const { armorClass, hp, hitDice, initiative, speed, size, profBonus, passivePerception, darkvision } = display;
+  // Warnings are about what is picked: ones that came and went with the pointer would move everything below.
+  const messages = useSettled(display).armorClass?.messages;
+  const picking = useContext(PickerContext) !== null;
+  const opener = useOpener();
+  const wornButton = worn !== null && (
+    <button type="button" className="quiet-btn vit-worn" aria-label={`Change armour: ${worn}`} title={worn} {...opener("head:armour")} onClick={onWear}>
+      <span>{worn}</span>
+    </button>
+  );
   return (
     <div className="sheet-vitals vit" role="group" aria-label="Armour Class, hit points, initiative, speed, proficiency and senses">
-      <Vital entry={armorClass} title="Armour Class" hint={VITAL_HINTS.armorClass} after={armorClass?.messages && <AcMessages messages={armorClass.messages} />}>
-        <Meaning meaning="It comes from what you wear, your Dexterity and some class features. Choose what you wear in the Equipment step." />
+      <Vital entry={armorClass} title="Armour Class" hint={VITAL_HINTS.armorClass} small={wornButton} after={messages && <AcMessages messages={messages} />}>
+        <Meaning meaning={`It comes from what you wear, your Dexterity and some class features. ${picking && worn !== null ? "Press what you are wearing to change it." : "Choose what you wear in the Equipment step."}`} />
       </Vital>
       <Vital entry={hp} title="Hit points" hint={VITAL_HINTS.hp} small={<Small entry={hitDice} label="Hit dice" />}>
         <p>It goes down as you are hurt and comes back when you rest.</p>

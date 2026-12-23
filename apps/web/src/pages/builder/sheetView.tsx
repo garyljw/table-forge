@@ -26,19 +26,20 @@ export function useSettled(display: SheetModel): SheetModel {
  * A block that stays as tall as it has been in this step, so that previews do not make what follows bounce. A press inside it (something
  * opened or closed) or another width starts again.
  */
-export function Tallest({ hold, className, children }: { hold: string; className?: string; children: ReactNode }) {
+export function Tallest({ hold, spare = 0, className, children }: { hold: string; /** Room kept beyond what it holds now, for previews to grow into. */ spare?: number; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const kept = useRef({ key: "", height: 0 });
   useLayoutEffect(() => {
     const el = ref.current!;
-    const key = `${hold}:${el.offsetWidth}`;
-    if (kept.current.key !== key) {
+    const key = `${hold}:${el.offsetWidth}:${spare}`;
+    const fresh = kept.current.key !== key;
+    if (fresh) {
       kept.current = { key, height: 0 };
       el.style.minHeight = "";
     }
     // A picker open inside is not the block's own height.
     if (el.querySelector(".pick-fold")) return;
-    const height = el.offsetHeight;
+    const height = el.offsetHeight + (fresh ? spare : 0);
     if (height <= kept.current.height) return;
     kept.current.height = height;
     el.style.minHeight = `${height}px`;

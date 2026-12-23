@@ -21,7 +21,8 @@ import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
 import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
-import { reveal } from "./builder/reveal.js";
+import { keepInPlace, reveal } from "./builder/reveal.js";
+import { makeFigures } from "./builder/figures.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { Coach, loadCoachHidden, saveCoachHidden } from "./builder/Coach.js";
 import { closeAllPopups } from "./builder/Popup.js";
@@ -34,7 +35,7 @@ import { Confirm } from "./builder/Confirm.js";
 import { EquipmentPicks } from "./builder/EquipmentPicks.js";
 import { FreeTrinket } from "./builder/FreeTrinket.js";
 import { EquipmentMode, GoldShop } from "./builder/GoldShop.js";
-import { WearingPanel } from "./builder/WearingPanel.js";
+import { ArmourChoices, HandChoices, WearingLine, wornLine, type Gear } from "./builder/Wearing.js";
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
@@ -55,10 +56,21 @@ type PickerId = "class" | "race" | "background";
 /** How long a finished pick stays on show before its picker closes itself. */
 export const PICK_SEEN = 350;
 
-/** What a sheet's picker chooses, when the coach is hidden. */
-type PickerStep = PickerId | "languages" | "equipment";
-const PICKER_TITLE: Record<PickerStep, string> = { class: "Class", race: "Race", background: "Background", languages: "Languages", equipment: "Equipment" };
-const PICKER_LABEL: Record<PickerStep, string> = { class: "Choose a class", race: "Choose a race", background: "Choose a background", languages: "Choose languages", equipment: "Choose equipment" };
+/** The pickers for a step's choices, which can have something still to choose. */
+type StepPicker = PickerId | "languages" | "equipment";
+/** What a sheet's picker chooses, when the coach is hidden. What is worn and held is always filled in, so those are not steps. */
+type PickerName = StepPicker | "armour" | "hands";
+/** Each picker's heading, its region's name, where it unfolds, and the button that takes focus if the one that opened it has gone. */
+const PICKERS: Record<PickerName, { title: string; label: string; site: PickerSiteName; fallback: string }> = {
+  class: { title: "Class", label: "Choose a class", site: "who", fallback: "slot:class" },
+  race: { title: "Race", label: "Choose a race", site: "who", fallback: "slot:race" },
+  background: { title: "Background", label: "Choose a background", site: "who", fallback: "slot:background" },
+  languages: { title: "Languages", label: "Choose languages", site: "languages", fallback: "head:languages" },
+  equipment: { title: "Equipment", label: "Choose equipment", site: "equipment", fallback: "head:equipment" },
+  armour: { title: "Armour", label: "Choose armour", site: "armour", fallback: "head:armour" },
+  hands: { title: "In your hands", label: "Choose what you hold", site: "hands", fallback: "head:hands" },
+};
+const isStepPicker = (p: PickerName): p is StepPicker => p !== "armour" && p !== "hands";
 
 /** The width below which the builder uses the phone layout (the same breakpoint as the stylesheet). */
 export const NARROW_QUERY = "(max-width: 699px)";
@@ -159,8 +171,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const equipmentEnv: EquipmentEnv = useMemo(() => ({ trinket, weapons, armors, packs, groups: itemGroups, rollTables, failed: { weapons: weaponsFailed, groups: failedGroups, rollTables: failedTables }, shop }), [trinket, weapons, armors, packs, itemGroups, rollTables, weaponsFailed, failedGroups, failedTables, shop]);
   const equipment = equipmentOf(sel, equipmentEnv);
   const trinketValid = sel.trinketRoll !== null && rollFits(sel.trinketRoll, trinket.status === "loaded" ? trinket.table : null);
-  /** The free trinket as the Equipment step announces it (null when there is none to announce). It is never something left to do. */
-  const trinketOffer = !cls || !background ? null : trinket.status === "loading" ? "loading" : trinket.status !== "loaded" ? null : trinketValid ? "chosen" : "open";
+  /** A free trinket is there to be had. It is never something left to do. */
+  const trinketOpen = !!cls && !!background && trinket.status === "loaded" && !trinketValid;
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const stepInputs = {
     className: cls?.summary.name ?? null,
@@ -297,14 +309,17 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   // One place to choose at a time: the coach while it shows (and on a phone, always), otherwise the sheet.
   const onSheet = !narrow && coachHidden;
   // What is chosen on the sheet in a picker (the rest have their own controls on it). Not kept, and never the coach's open step.
-  const [picker, setPicker] = useState<{ step: PickerStep; opener: string; target?: string } | null>(null);
+  const [picker, setPicker] = useState<{ step: PickerName; opener: string; target?: string } | null>(null);
   const pickerId = useId();
   const pressed = useRef("");
   const openerEl = (key: string) => [...(sheetRef.current?.querySelectorAll<HTMLElement>("[data-opener]") ?? [])].find((el) => el.dataset.opener === key) ?? null;
   /** Where focus goes once the picker has closed. */
-  const returnTo = useRef<{ step: PickerStep; opener: string } | null>(null);
-  const closePicker = () => {
+  const returnTo = useRef<{ step: PickerName; opener: string } | null>(null);
+  /** `follow`: bring the page to where an equipment picker was, when its top is off the screen (not for its own button, which stays put). */
+  const closePicker = (follow = true) => {
     if (picker) returnTo.current = picker;
+    const top = follow && picker?.step === "equipment" ? sheetRef.current?.querySelector(".picker.is-equipment")?.getBoundingClientRect().top : undefined;
+    if (top !== undefined && top < 0) window.scrollBy?.({ top: top - 8, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     setPreview(null);
     setPickedCard(null);
     setPicker(null);
@@ -314,7 +329,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (picker !== null || !to) return;
     returnTo.current = null;
     // The button may have gone with what it asked for: then the step's part of the sentence, or its heading's button.
-    const el = openerEl(to.opener) ?? openerEl(to.step === "equipment" || to.step === "languages" ? `head:${to.step}` : `slot:${to.step}`) ?? sheetRef.current;
+    const el = openerEl(to.opener) ?? openerEl(PICKERS[to.step].fallback) ?? sheetRef.current;
     el?.focus({ preventScroll: true });
     // Focus brought back is not pointing at that part of the sentence, so nothing fades.
     setSource(null);
@@ -324,28 +339,28 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (!onSheet) setPicker(null);
   }, [onSheet]);
   /** Where a picker unfolds: below the row its button is in, or (for the far buttons about the class) in the class's usual place. */
-  const siteOf = (step: PickerStep, opener: string): PickerSiteName => (step === "equipment" || step === "languages" ? step : opener.startsWith("note:") ? "notes" : "who");
+  const siteOf = (step: PickerName, opener: string): PickerSiteName => (opener.startsWith("note:") ? "notes" : PICKERS[step].site);
   /** A card picked in a picker: it closes once its step has nothing left. */
   const [pickedCard, setPickedCard] = useState<object | null>(null);
-  /** Keeps a button where it is on the screen while a picker above it folds away. */
-  const keepInPlace = (el: HTMLElement) => {
-    const top = el.getBoundingClientRect().top;
-    const until = performance.now() + 300;
-    const follow = () => {
-      const by = el.getBoundingClientRect().top - top;
-      if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: "instant" });
-      if (performance.now() < until && el.isConnected) requestAnimationFrame(follow);
-    };
-    requestAnimationFrame(follow);
-  };
-  const openPicker = (step: PickerStep, target?: string) => {
+  const openPicker = (step: PickerName, target?: string) => {
     const opener = pressed.current;
-    if (picker?.opener === opener) return closePicker();
+    const button = openerEl(opener);
+    // The equipment's picker opens above its buttons, so the page follows the one pressed, open or closed.
+    if (picker?.opener === opener) {
+      if (button && step === "equipment") keepInPlace(button);
+      return closePicker(false);
+    }
     closeAllPopups();
     setPreview(null);
     setPickedCard(null);
-    const button = openerEl(opener);
-    if (button && picker && siteOf(picker.step, picker.opener) !== siteOf(step, opener)) keepInPlace(button);
+    if (button && step === "equipment") {
+      // As far as keeps the choice asked for (else the picker's top) on the screen.
+      const limit = () => {
+        const open = sheetRef.current?.querySelector(".pick-fold:not([inert]) .picker.is-equipment");
+        return target ? [...(open?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((el) => el.dataset.todo === target) : open;
+      };
+      keepInPlace(button, { limit });
+    } else if (button && picker && siteOf(picker.step, picker.opener) !== siteOf(step, opener)) keepInPlace(button);
     setPicker({ step, opener, target });
   };
   const skillInput = pickInput(sel, finalModifiers(committedModel));
@@ -588,7 +603,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     !cls || !background ? "waiting" : goldOn ? "gold" : equipment.groups.length === 0 ? "empty" : equipment.groups.some((g) => g.group.options.length > 1) ? "choose" : "fixed",
     narrow,
   );
-  // One section, placed by the mode: after the equipment, or between the gold roll and the shop.
+  // The last thing in the step, whichever way the equipment is got.
   const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
   const pickerCardProps = (patchOf: (c: Card) => ParamPatch) => ({
     onPick: (c: Card) => {
@@ -700,53 +715,53 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       </>
     );
   };
+  // The figures beside the equipment options. Worked out only as rows are drawn, and kept until the draft or the rules data changes.
+  const draft = params.toString();
+  const figures = useMemo(() => {
+    const at = new URLSearchParams(draft);
+    return makeFigures(options, (k) => at.get(k), weaponCategories, equipmentEnv);
+  }, [options, draft, weaponCategories, equipmentEnv]);
+  const gear: Gear = { ...wearing, weaponsFailed, figures, onChange: setWearing, onPreview: narrow ? undefined : previewWearing };
   /** The Equipment step's choices. */
   const equipmentChoices = (compact: boolean) => (
     <>
-      {trinketOffer && (
-        // Its room is kept while the table loads.
-        <p className="trinket-line">
-          {trinketOffer !== "loading" && (
-            <button type="button" className="b-btn" onClick={() => showTodo("trinket")}>
-              {trinketOffer === "chosen" ? "Free trinket chosen" : "You can also have a free trinket (optional)"}
-            </button>
-          )}
-        </p>
-      )}
       {compact && !(cls && background) && equipmentAsk.lines.map((l) => (
         <p key={l} className="b-hint">{l}</p>
       ))}
-      {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} onChange={setGoldMode} />}
+      {cls && background && <EquipmentMode gold={goldOn} wealth={wealth} pouch={background.facts?.some((f) => f.kind === "pouchGold") ?? false} compact={compact} onChange={setGoldMode} />}
       {!compact && cls && background && equipmentAsk.lines.map((l) => (
         <p key={l} className="b-hint">{l}</p>
       ))}
       {goldOn && wealth ? (
-        <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket}>
-          {freeTrinket}
-        </GoldShop>
+        <GoldShop equipment={equipment} wealth={wealth} roll={sel.gold.roll} items={shop.items} failed={shop.failed} basket={sel.gold.basket} data={equipmentData} figures={figures} compact={compact} phone={narrow} onRoll={setGoldRoll} onAdjust={adjustBasket} onClear={clearBasket} />
       ) : (
-        <EquipmentPicks equipment={equipment} data={equipmentData} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
+        <EquipmentPicks equipment={equipment} data={equipmentData} compact={compact} figures={figures} onChange={setEquipmentPick} onPreview={narrow ? undefined : previewEquipmentPick} />
       )}
-      {!(goldOn && wealth) && freeTrinket}
-      {cls && background && <WearingPanel owned={wearing.owned} weapons={wearing.weapons} wearing={wearing.wearing} hands={wearing.hands} weaponsFailed={weaponsFailed} ac={committedModel.armorClass} onChange={setWearing} onPreview={narrow ? undefined : previewWearing} />}
+      {/* On the sheet, what is worn and held is changed where it shows: under Armour Class and in the Attacks box. */}
+      {!compact && cls && background && <WearingLine gear={gear} ac={committedModel.armorClass} showAc={narrow} last={!trinketOpen && !trinketValid} />}
+      {freeTrinket}
     </>
   );
   const languages = skillStepChoices(choices).filter((c) => c.kind === "language");
-  const leftIn = (step: PickerStep) =>
+  /** Null where there is never anything left to choose. */
+  const leftIn = (step: PickerName) =>
+    !isStepPicker(step) ? null :
     (step === "languages" ? skillsLeft(languages, checked) : outstanding(step, stepInputs)).map((t) => t.label).join(", ");
   // A class, race or background pick that leaves its step done closes the picker, after a moment to see it; otherwise what is left comes into view.
   useEffect(() => {
-    if (!pickedCard || !picker || picker.step === "languages" || picker.step === "equipment") return;
+    if (!pickedCard || !picker || !isStepPicker(picker.step) || picker.step === "languages" || picker.step === "equipment") return;
     const next = outstanding(picker.step, stepInputs)[0];
     if (!next) {
-      const later = window.setTimeout(closePicker, PICK_SEEN);
+      const later = window.setTimeout(() => closePicker(), PICK_SEEN);
       return () => window.clearTimeout(later);
     }
     const el = [...(pickerBody.current?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((x) => x.dataset.todo === next.target);
     if (el && next.target !== "cards") el.scrollIntoView?.({ block: "nearest" });
     // Only a new pick decides: everything else it reads is as of that render.
   }, [pickedCard]);
-  const pickerContent = (step: PickerStep) => {
+  const pickerContent = (step: PickerName) => {
+    if (step === "armour") return <ArmourChoices gear={gear} />;
+    if (step === "hands") return <HandChoices gear={gear} />;
     if (step === "class") return classChoices(true);
     if (step === "race") return raceChoices(true);
     if (step === "background") return backgroundChoices(true);
@@ -759,14 +774,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       key={p.opener}
       id={pickerId}
       kind={p.step}
-      title={PICKER_TITLE[p.step]}
-      label={PICKER_LABEL[p.step]}
+      title={PICKERS[p.step].title}
+      label={PICKERS[p.step].label}
       left={leftIn(p.step)}
       opener={p.opener}
       target={p.target}
       anchor={() => openerEl(p.opener)}
       bodyRef={setPickerBody}
-      onClose={closePicker}
+      above={p.step === "equipment"}
+      onClose={() => closePicker()}
     >
       {pickerContent(p.step)}
     </PickerSection>
@@ -857,6 +873,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <Who name={name} onName={setName} race={slot("race")} cls={slot("class")} background={slot("background")} controls={panelOnScreen} onOpen={chooseFromSheet} onSource={setSource} display={display} />
                 <PickerSite at="who" />
                 <SheetBody
+                  worn={onSheet && cls && background ? wornLine(wearing) : null}
+                  canChangeHands={onSheet && !!cls && !!background && wearing.weapons.length > 0}
+                  onWear={openPicker}
                   race={race}
                   subrace={subrace}
                   background={background}
@@ -947,7 +966,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} chosen={note?.hold === hold ? note.name : undefined} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOffer === "open" ? () => showTodo("trinket") : undefined} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} chosen={note?.hold === hold ? note.name : undefined} hold={hold} last={stepAfter(openId) === null} onFinish={allDone ? finish : undefined} onTrinket={openId === "equipment" && trinketOpen ? () => showTodo("trinket") : undefined} />
               )}
             </Coach>
           )}

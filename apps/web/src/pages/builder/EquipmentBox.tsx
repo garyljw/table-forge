@@ -1,11 +1,11 @@
-import { useContext, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { SheetEntry, SheetModel } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
-import { PickerContext, PickerSite, useOpener } from "./Picker.js";
+import { useOpener } from "./Picker.js";
 import { Meaning, Prompt } from "./parts.js";
 import { PendingChoices } from "./PendingChoices.js";
-import { RemovedItems, SourceNames, Tallest, useListDiff, useSettled } from "./sheetView.js";
+import { RemovedItems, SourceNames, useListDiff, useSettled } from "./sheetView.js";
 import { EntryDetail, useDim } from "./sheetUi.js";
 
 /** The equipment: every starting item with its quantity; a pack is one line that opens to its contents. */
@@ -15,8 +15,6 @@ export function EquipmentBox({ display, onOpenStep }: { display: SheetModel; onO
   const pending = useSettled(display).equipmentChoices;
   const diff = useListDiff(entry);
   const attrs = useOpener()("head:equipment");
-  const openers = useContext(PickerContext);
-  const hold = openers?.open ?? "";
   const toChoose = pending && (pending.items?.length ?? 0) > 0 && <PendingChoices entry={pending} label="equipment choices" onOpenStep={onOpenStep} step="equipment" />;
   const list = (items.length > 0 || diff.removed.length > 0) && (
     <ul className="tool-list equip-list">
@@ -38,15 +36,6 @@ export function EquipmentBox({ display, onOpenStep }: { display: SheetModel; onO
         )
       }
       entry={entry}
-      top={
-        openers && (
-          <>
-            {/* Above the picker, so that neither the button pressed nor a preview moves it. */}
-            <Tallest hold={hold}>{toChoose}</Tallest>
-            <PickerSite at="equipment" />
-          </>
-        )
-      }
       detail={
         entry && items.length > 0 ? (
           <>
@@ -57,9 +46,8 @@ export function EquipmentBox({ display, onOpenStep }: { display: SheetModel; onO
       }
     >
       {items.length === 0 && <Prompt>None yet.</Prompt>}
-      {/* With the coach hidden the list is under the picker, so it is held as tall as it has been: trying an option moves nothing. */}
-      {openers ? <Tallest hold={hold}>{list}</Tallest> : list}
-      {!openers && toChoose}
+      {list}
+      {toChoose}
     </Panel>
   );
 }

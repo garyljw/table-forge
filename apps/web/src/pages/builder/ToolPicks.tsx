@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { skillName, toolChoicePhrase, type BuilderChoice, type CheckedChoice, type PickProblemReason } from "@table-forge/core";
+import { joinOr, skillName, toolChoicePhrase, type BuilderChoice, type CheckedChoice, type PickProblemReason } from "@table-forge/core";
 import type { SkillKey } from "@table-forge/shared";
 import { distinctTitles } from "../builderPicks.js";
 
@@ -10,14 +10,14 @@ const REASON_TEXT: Record<PickProblemReason, string> = {
   notProficient: "needs proficiency first",
 };
 
-/** "choose 1 gaming set" for a category choice, "choose 1 of these" for a fixed list. */
-export function toolPrompt(c: BuilderChoice): string {
-  const what = c.categories ? toolChoicePhrase(c.count, c.categories) : `${c.count} of these`;
-  return `${c.ownerName}: choose ${what}`;
-}
-
 /** The label of an option or pick (a skill key reads as its name). */
 const label = (c: BuilderChoice, value: string) => (c.kind === "skill" || (c.kind === "expertise" && value !== "thievesTools") ? skillName(value as SkillKey) : value === "thievesTools" ? "Thieves' tools" : value);
+
+/** "choose 1 gaming set" for a category choice; a fixed list is named when it is short ("choose A, B or C"), else "choose 1 tool". */
+export function toolPrompt(c: BuilderChoice): string {
+  const list = () => (c.options.length <= 4 ? `${c.count > 1 ? `${c.count} of ` : ""}${joinOr(c.options.map((o) => label(c, o)))}` : `${c.count} ${c.count > 1 ? "tools" : "tool"}`);
+  return `${c.ownerName}: choose ${c.categories ? toolChoicePhrase(c.count, c.categories) : list()}`;
+}
 
 /**
  * The picks for the tool choices of one step, shown inside that step's panel (its colour comes from the panel). Each choice is a

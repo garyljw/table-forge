@@ -142,6 +142,8 @@ export type CardFit = Pick<RaceFit, "score" | "tier" | "reasons">;
 
 /** A card in a choice grid. `tagline` is the record's recorded one-line description, when it has one. */
 export interface Card {
+  /** "Just <race>": the race on its own, listed ahead of its subraces. */
+  alone?: boolean;
   key: string;
   name: string;
   chips: string[];
@@ -250,7 +252,7 @@ export function raceCards(o: BuilderOptionsResponse, ranking: AbilityRankEntry[]
 export function aloneCard(o: BuilderOptionsResponse, ranking: AbilityRankEntry[] | null, race: SpeciesOption): Card {
   const inc = increasesFor(race, null);
   const fit = ranking && inc ? raceChoicesForClass(o, ranking).find((c) => c.primary === race.summary.id && c.secondary === null)?.fit ?? null : null;
-  return { key: "__alone__", name: `Just ${race.summary.name}`, chips: raceChips(inc), fit, noFacts: inc === null, primary: race.summary.id, secondary: null, tagline: tagOf(race) };
+  return { key: "__alone__", alone: true, name: `Just ${race.summary.name}`, chips: raceChips(inc), fit, noFacts: inc === null, primary: race.summary.id, secondary: null, tagline: tagOf(race) };
 }
 
 export function classCards(o: BuilderOptionsResponse, inc: SpeciesIncreases | null, cls: ClassOption | null): { base: Card[]; subs: Card[] } {

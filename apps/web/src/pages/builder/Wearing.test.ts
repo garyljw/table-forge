@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shieldLabel } from "./WearingPanel.js";
+import { shieldLabel } from "./Wearing.js";
 
 const stats = { category: "shield" as const, acBase: 2, addsDexModifier: false, dexModifierCap: null };
 

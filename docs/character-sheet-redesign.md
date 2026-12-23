@@ -51,7 +51,7 @@
     - Every "Roll again" asks over its own button (`Confirm.tsx`).
     - Still to do: the owner tries it in Safari and on a real phone.
     - Small known leftovers: a blank gap can stay above About after a resize until the next click; on a phone, Finish leaves screen-reader focus at the page top; "Clear all choices?" stays open if the last choice is removed another way.
-- [x] **3. Scores and skills on the sheet.** Built and reviewed 2026-12-23 (two `/code-review` rounds: four real bugs fixed, then none). Not pushed.
+- [x] **3. Scores and skills on the sheet.** Built and reviewed 2026-12-23 (two `/code-review` rounds: four real bugs fixed, then none). Merged in #49 and live.
   - [x] **3a. Scores.** Built and approved by the owner 2026-12-23, on branch `builder-scores-on-sheet` (not pushed).
     - Each ability column has its control (`AbilityControl`) while the step is open. The coach keeps the method, the rolls, what is left, the race's bonus picks and Why.
     - Room for the control row is kept in every column while the coach is showing, so opening the step moves nothing. Hiding the coach drops it.
@@ -80,7 +80,30 @@
     - Between 700 and 1180px wide, Equipment comes first and full width in the lower sheet.
     - Known: Equipment is very long and narrow in its box (for piece 4). A subrace list sorts "Just <race>" in among the names. The Dwarf's tool link says only "choose 1 of these". With a picker open at 1180 x 800, the abilities are below the window.
     - Walked from blank to finished in Chromium, and once in WebKit (1440). Not yet tried: Safari itself, a tablet, a screen reader.
-- [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above.
+- [x] **4. Gear.** Built, approved by the owner and reviewed 2026-12-23 (two `/code-review` rounds: two real bugs fixed, then none). Not pushed. Equipment choices, gold shop and hands in the new style, in the coach or on the sheet as above. **Plan agreed 2026-12-23** (the owner said to start). The rules, draft keys and core logic do not change.
+  - [x] **4a. Choosing equipment.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed). `/code-review` comes once 4a to 4c are all built.
+    - A row's figures are read from the sheet as it would be after the pick (`builder/figures.ts`), so the two always agree. Armour that would not be put on by itself says "if you wear it". Before the scores are set, a row shows the item's own stats.
+    - The questions are in `equipmentQuestions` (`questions.ts`): weapon, armour and pack have their own words; a mixed choice is named from its options.
+    - Coach off: a picker taller than the room above its button pushes the button down, so that its top (or the choice asked for) shows. The lower boxes keep 96px spare while it is open, so previews move nothing.
+    - Known: two choices of the same item set are numbered ("(1 of 2)"). Not yet tried: Safari, a real phone.
+    - Coach on: first "Take the equipment" or "Take gold", then one plain question per choice, with options as light rows like the classes. A weapon's row shows what this character would roll with it (from `attackLines`), and armour the Armour Class it would give. "Any martial weapon" is a list of rows, not a dropdown. What you get without choosing is one short line at the end.
+    - Coach off: Equipment unfolds across the full width of the sheet, above the three lower boxes, one line of buttons per choice. A "Still to choose" link opens it at that choice.
+    - Also: the Dwarf's tool link says what it is for; "Just Elf" comes first in its list; on a phone, picks no longer make the content below jump.
+  - [x] **4b. Wearing and holding.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed). Still filled in with the best choice until the player changes it.
+    - Code: `builder/Wearing.tsx`; `GearButton.tsx` is the row or chip shared with 4a. `figures.ts` works out the figures for both. Pickers are described by one table, so they need not be steps.
+    - Armour Class warnings on the sheet follow what is picked, not what is pointed at (the text appearing moved the page).
+    - Known: pointing at the shield while a two-handed weapon is filled in reorders the Attacks list (about 30px, inside the box). A gap above the wearing line is the free trinket's kept room (for 4c).
+    - Coach on: one summary line ("Chosen for you: chain mail, longsword and shield") with Change, which unfolds the choices.
+    - Coach off: changed where the result shows. Armour under the Armour Class number; main hand and off hand (a weapon or the shield) in Attacks.
+  - [x] **4c. Gold shop and trinket.** Built and approved by the owner 2026-12-23, on branch `builder-gear` (not pushed).
+    - Known, from the reviews (minor, left): with the coach off the armour picker does not say why a shield was left off; a long shop list may be slow on a phone; + and − in the basket can nudge the page if a line wraps; clearing the shop search brings the groups back without a slide; closing a picker halfway through a slide can ignore presses for about 0.2 seconds.
+    - Not yet tried: Safari, a real phone.
+    - Figures for shop rows come from the same place as the rest (`figures.buy`). A purchase costs about 10 ms of sheet maths, with every group open too.
+    - Searching looks in every group and overrides the folds; clearing it brings them back.
+    - `TableRoll` is one component for the trinket and a background's rolls.
+    - Coach on: roll or type the gold, then the shop opens on weapons and armour, with the other groups folded. What is left to spend stays in view.
+    - Coach off: the shop is full width, items on one side and the basket on the other.
+    - The free trinket is one quiet line at the end, in both.
 - [ ] **5. Playing from it.** The turn walkthrough, the finished state and the phone's fold-away coach.
 
 ## Not in the redesign yet

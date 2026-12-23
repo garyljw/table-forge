@@ -1,5 +1,4 @@
-import type { ComponentProps } from "react";
-import type { ReactNode } from "react";
+import { useContext, type ComponentProps, type ReactNode } from "react";
 import { ABILITY_ORDER, validateChoicePicks, type CheckedChoice, type ChoicePicks, type SpeciesIncreases } from "@table-forge/core";
 import type { SheetModel } from "../builderSheet.js";
 import { NONE, abilityKey } from "../builderSheet.js";
@@ -10,7 +9,7 @@ import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilit
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
 import { PendingChoices } from "./PendingChoices.js";
-import { PickerSite, useOpener } from "./Picker.js";
+import { PickerContext, PickerSite, useOpener } from "./Picker.js";
 import { Tallest, useSettled } from "./sheetView.js";
 import { Training } from "./Training.js";
 import { VitalsRow } from "./Vitals.js";
@@ -26,6 +25,11 @@ export interface SheetBodyProps {
   increases: SpeciesIncreases | null;
   subracePending: boolean;
   picks: ChoicePicks;
+  /** While the sheet is choosing: what is worn, under Armour Class (null when nothing owned goes there). */
+  worn: string | null;
+  canChangeHands: boolean;
+  /** Opens the picker of armour, or of what is held. */
+  onWear: (what: "armour" | "hands") => void;
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
   /** A "Still to choose" button leads to this step; `what` says which choice in it. */
@@ -104,9 +108,13 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
 /** The sheet below the name: the vital numbers, the ability columns, attacks, equipment, training, and what is known about the character. */
 export function SheetBody(props: SheetBodyProps) {
   const { display, cls, subclass, race, subrace, background, checked, onOpenStep, hold } = props;
+  // Trying equipment can lengthen the lists under its picker: room for that is made as the picker opens, so that a preview moves nothing.
+  const site = useContext(PickerContext)?.site;
+  const tryingGear = site === "equipment";
   return (
     <>
-      <VitalsRow display={display} />
+      <VitalsRow display={display} worn={props.worn} onWear={() => props.onWear("armour")} />
+      <PickerSite at="armour" />
       {props.tools}
       <AbilityColumns display={display} controls={props.scoreControls} picks={props.skillRows} />
       {/* Kept as tall as it has been, so that choosing what it lists does not pull up what follows. */}
@@ -114,9 +122,11 @@ export function SheetBody(props: SheetBodyProps) {
         <AbilityNotes {...props} />
       </Tallest>
       <PickerSite at="notes" />
-      <Tallest className="low" hold={hold}>
+      {/* Across the whole sheet, above the box whose buttons open it. */}
+      <PickerSite at="equipment" />
+      <Tallest className="low" hold={hold} spare={tryingGear ? 96 : 0}>
         <div className="low-col">
-          <Attacks display={display} onChooseGear={onOpenStep} />
+          <Attacks display={display} onChooseGear={onOpenStep} onChangeHands={props.canChangeHands ? () => props.onWear("hands") : undefined} />
         </div>
         <div className="low-col">
           <EquipmentBox display={display} onOpenStep={onOpenStep} />
