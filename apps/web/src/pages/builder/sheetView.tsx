@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { diffEntry, diffItems, diffSheets, type SheetEntry, type SheetModel, type SourceTag } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
 import type { Said } from "./ChangedNote.js";
@@ -15,6 +15,42 @@ export interface SheetView {
 
 const NO_VIEW: SheetView = { committed: null, previewing: false, glow: new Map() };
 export const SheetViewContext = createContext<SheetView>(NO_VIEW);
+
+/** The committed sheet while a preview shows: for prompts, which are about what is picked, not about what is pointed at. */
+export function useSettled(display: SheetModel): SheetModel {
+  const v = useContext(SheetViewContext);
+  return v.previewing && v.committed !== null ? v.committed : display;
+}
+
+/**
+ * A block that stays as tall as it has been in this step, so that previews do not make what follows bounce. A press inside it (something
+ * opened or closed) or another width starts again.
+ */
+export function Tallest({ hold, className, children }: { hold: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const kept = useRef({ key: "", height: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const key = `${hold}:${el.offsetWidth}`;
+    if (kept.current.key !== key) {
+      kept.current = { key, height: 0 };
+      el.style.minHeight = "";
+    }
+    const height = el.offsetHeight;
+    if (height <= kept.current.height) return;
+    kept.current.height = height;
+    el.style.minHeight = `${height}px`;
+  });
+  const forget = () => {
+    kept.current.height = 0;
+    ref.current!.style.minHeight = "";
+  };
+  return (
+    <div ref={ref} className={className} onClickCapture={forget}>
+      {children}
+    </div>
+  );
+}
 
 /** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change. */
 export function useEntryView(e: SheetEntry | undefined) {

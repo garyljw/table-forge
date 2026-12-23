@@ -4,14 +4,14 @@ import type { StepId } from "../builderSteps.js";
 import { Panel } from "./Panel.js";
 import { Meaning, Prompt } from "./parts.js";
 import { PendingChoices } from "./PendingChoices.js";
-import { RemovedItems, SourceNames, useListDiff } from "./sheetView.js";
+import { RemovedItems, SourceNames, useListDiff, useSettled } from "./sheetView.js";
 import { EntryDetail, useDim } from "./sheetUi.js";
 
 /** The equipment: every starting item with its quantity; a pack is one line that opens to its contents. */
 export function EquipmentBox({ display, onOpenStep }: { display: SheetModel; onOpenStep?: (id: StepId) => void }) {
   const entry = display.equipment;
   const items = entry?.items ?? [];
-  const pending = display.equipmentChoices;
+  const pending = useSettled(display).equipmentChoices;
   const diff = useListDiff(entry);
   return (
     <Panel

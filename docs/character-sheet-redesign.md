@@ -37,10 +37,10 @@
     - A row's details unfold in the picked row, or with "More" without picking. No pop-ups and no numeric scores on rows.
     - Also fixed (it was live): with the page scrolled down, a preview slid the coach under the pointer, so a click could pick the row above. The coach is now only as tall as the part of its column on screen (`useFillHeight` in `Coach.tsx`).
   - [ ] **2b. "What that changed"** after each choice, and the foot bar around it. Built 2026-12-23 on branch `builder-coach`, waiting for the owner to try it.
-    - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` shows four lines (two on a phone), then "and N more, marked on the sheet". Only things the sheet really marks are counted, and only gains or new values are said.
+    - The wording and order are in `builder/whatChanged.ts` (from `diffSheets`); `ChangedNote.tsx` has four rows (two on a phone), the last being "and N more, marked on the sheet" when they do not all fit. Only things the sheet really marks are counted, and only gains or new values are said.
     - The lines are a snapshot of one choice. They go when the step changes, on Start again and on Clear. Rules data arriving never changes them.
-    - The foot keeps its tallest height within a step, and Scores and Equipment reserve the room from the start, so buttons do not move under the pointer.
-    - Known, for 2c: in Safari's engine on a short window, the first purchase in the gold shop makes the sticky total taller, which moves the rows down.
+    - **Nothing on screen moves to make room (owner, 2026-12-23).** Space is reserved up front: the foot is one height on every step; questions like "Clear all choices?" lie over the page; the four score methods share one layout; "Still to choose" ignores previews and changes only after a pick. New work on the builder follows this too.
+    - Still moves, by design: "More", a list folding to the pick, and a number opened on the sheet. About and the page end can move down when the lower sheet columns or About grow past their room; they stay down until the step changes.
   - [ ] **2c. The finished state**, then a pass on Safari and a real phone.
 - [ ] **3. Scores and skills on the sheet.**
 - [ ] **4. Gear.** Equipment choices, gold shop and hands in the new style.

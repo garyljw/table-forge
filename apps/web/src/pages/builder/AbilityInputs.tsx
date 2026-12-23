@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   POINT_BUY_BUDGET,
   assignWithSwap,
@@ -59,7 +59,10 @@ export const rollDie = dieRollerFromUint32(() => {
   return a[0]!;
 });
 
-/** The method chooser row (with the roll action at its right) and the notes that go with it (points left, the rolled dice, what is still unassigned). */
+/**
+ * The method chooser, then a text area and an action row that are the same size for every method, so the ability rows never move. The
+ * "roll again" question takes the place of the explanation and its answers the place of the button.
+ */
 export function AbilityMethodPanel({
   state,
   onChange,
@@ -69,45 +72,84 @@ export function AbilityMethodPanel({
 }) {
   const hintId = useId();
   const method = METHODS.find((m) => m.id === state.method)!;
-  const roller = useRoller(onChange, state.method === "roll");
+  const rolling = state.method === "roll";
+  const { confirming, setConfirming, yesRef, againRef, doRoll, cancel } = useRoller(onChange, rolling);
+  const asking = rolling && confirming;
   return (
     <div className="ab-method">
-      <div className="ab-toolbar">
-        <div
-          role="group"
-          aria-label="How to set base scores"
-          aria-describedby={hintId}
-          className="ab-methods"
-        >
-          {METHODS.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className="b-btn ab-method-btn"
-              aria-pressed={state.method === m.id}
-              onClick={() => onChange(methodPatch(m.id))}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        {state.method === "roll" && (
-          <RollAction hasRolls={!!state.rolls} roller={roller} />
-        )}
+      <div
+        role="group"
+        aria-label="How to set base scores"
+        aria-describedby={hintId}
+        className="ab-methods"
+      >
+        {METHODS.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className="b-btn ab-method-btn"
+            aria-pressed={state.method === m.id}
+            onClick={() => onChange(methodPatch(m.id))}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
-      <p id={hintId} className="b-hint">
-        {method.hint}
-      </p>
-      {state.method === "pointBuy" && <PointsLeft scores={state.pointBuy} />}
-      {state.method === "standardArray" && (
-        <Unassigned
-          label="Not assigned yet"
-          items={unassignedStandardValues(state.standardArray).map(String)}
-        />
-      )}
-      {state.method === "roll" && <RollPanel state={state} />}
+      <div
+        {...(asking && {
+          role: "group",
+          "aria-label": "Confirm roll again",
+          onKeyDown: (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            cancel();
+          },
+        })}
+      >
+        <div className="ab-text">
+          <p id={hintId} className="b-hint">
+            {asking ? "Throw away these rolls?" : method.hint}
+          </p>
+          {rolling && <RollBoxes state={state} />}
+        </div>
+        <div className="ab-actrow">
+          {asking ? (
+            <>
+              <button type="button" ref={yesRef} className="b-btn b-danger ab-action" onClick={doRoll}>
+                Yes, roll again
+              </button>
+              <button type="button" className="b-btn" onClick={cancel}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <MethodStatus state={state} />
+              {rolling &&
+                (state.rolls ? (
+                  <button type="button" ref={againRef} className="b-btn ab-action" onClick={() => setConfirming(true)}>
+                    Roll again
+                  </button>
+                ) : (
+                  <button type="button" className="b-btn ab-action" onClick={doRoll}>
+                    Roll dice
+                  </button>
+                ))}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
+}
+
+/** What is left to spend or give out. */
+function MethodStatus({ state }: { state: AbilityState }) {
+  if (state.method === "pointBuy") return <PointsLeft scores={state.pointBuy} />;
+  if (state.method === "standardArray") return <Unassigned items={unassignedStandardValues(state.standardArray).map(String)} />;
+  if (state.method !== "roll" || !state.rolls) return null;
+  const { rolls, rollAssign } = state;
+  return <Unassigned items={unassignedRollIndexes(rollAssign, rolls.length).map((i) => String(rolls[i]!.total))} />;
 }
 
 function PointsLeft({ scores }: { scores: readonly number[] }) {
@@ -120,10 +162,10 @@ function PointsLeft({ scores }: { scores: readonly number[] }) {
   );
 }
 
-function Unassigned({ label, items }: { label: string; items: string[] }) {
+function Unassigned({ items }: { items: string[] }) {
   return (
     <p className="b-quiet ab-unassigned" aria-live="polite">
-      {items.length === 0 ? "All assigned." : `${label}: ${items.join(", ")}`}
+      {items.length === 0 ? "All assigned." : `Not assigned yet: ${items.join(", ")}`}
     </p>
   );
 }
@@ -161,79 +203,30 @@ function useRoller(onChange: OnChange, active: boolean) {
   return { confirming, setConfirming, yesRef, againRef, doRoll, cancel };
 }
 
-function RollAction({
-  hasRolls,
-  roller,
-}: {
-  hasRolls: boolean;
-  roller: ReturnType<typeof useRoller>;
-}) {
-  const { confirming, setConfirming, yesRef, againRef, doRoll, cancel } = roller;
-  if (!hasRolls) {
-    return (
-      <button type="button" className="b-btn ab-action" onClick={doRoll}>
-        Roll dice
-      </button>
-    );
-  }
-  if (confirming) {
-    return (
-      <div
-        role="group"
-        aria-label="Confirm roll again"
-        className="b-reset-confirm ab-action"
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.stopPropagation();
-          cancel();
-        }}
-      >
-        <span>Throw away these rolls?</span>
-        <button
-          type="button"
-          ref={yesRef}
-          className="b-btn b-danger"
-          onClick={doRoll}
-        >
-          Yes, roll again
-        </button>
-        <button type="button" className="b-btn" onClick={cancel}>
-          Cancel
-        </button>
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      ref={againRef}
-      className="b-btn ab-action"
-      onClick={() => setConfirming(true)}
-    >
-      Roll again
-    </button>
-  );
-}
-
-function RollPanel({ state }: { state: AbilityState }) {
+/** The six rolls, as empty boxes until the dice are rolled. */
+function RollBoxes({ state }: { state: AbilityState }) {
   const rolls = state.rolls;
-  if (!rolls) return null;
-  const left = unassignedRollIndexes(state.rollAssign, rolls.length);
   return (
-    <>
-      <ol className="ab-rolls" aria-label="Your rolls">
-        {rolls.map((r, i) => (
+    <ol className="ab-rolls" aria-label="Your rolls">
+      {Array.from({ length: ABILITY_ORDER.length }, (_, i) => {
+        const r = rolls?.[i];
+        return (
           <li key={i} className="ab-roll">
-            <span className="ab-roll-n">Roll {i + 1}</span> <Dice roll={r} />{" "}
-            <span className="ab-roll-total">= {r.total}</span>
+            <span className="b-sr">Roll {i + 1}</span>{" "}
+            {r ? (
+              <>
+                <Dice roll={r} /> <span className="ab-roll-total">= {r.total}</span>
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true">{"\u2014"}</span>
+                <span className="b-sr">not rolled yet</span>
+              </>
+            )}
           </li>
-        ))}
-      </ol>
-      <Unassigned
-        label="Not assigned yet"
-        items={left.map((i) => `roll ${i + 1} (${rolls[i]!.total})`)}
-      />
-    </>
+        );
+      })}
+    </ol>
   );
 }
 

@@ -4,6 +4,7 @@ import "@fontsource/grenze/700.css";
 import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
@@ -342,7 +343,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setConfirmingReset(false);
   };
   const cancelReset = () => {
-    setConfirmingReset(false);
+    // At once: the button cannot take focus while it is still hidden behind the question.
+    flushSync(() => setConfirmingReset(false));
     startAgainRef.current?.focus();
   };
 
@@ -443,25 +445,23 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               <p className="b-quiet b-unsaved">Not saved yet: saving comes next.</p>
               {showSheet && <p className="b-quiet explain-hint">Press any number to see where it comes from.</p>}
               <span className="cb-space" />
-              {hasPicks && (
-                <div className="b-reset">
-                  {confirmingReset ? (
-                    <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
-                      <span>Clear all choices?</span>
-                      <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
-                        Yes, start again
-                      </button>
-                      <button type="button" className="b-btn" onClick={cancelReset}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" ref={startAgainRef} className="quiet-btn" onClick={() => setConfirmingReset(true)}>
-                      Start again
+              {/* Always there, hidden, so that neither its appearing nor the question moves anything. */}
+              <div className="b-reset">
+                <button type="button" ref={startAgainRef} className="quiet-btn" style={hasPicks && !confirmingReset ? undefined : { visibility: "hidden" }} onClick={() => setConfirmingReset(true)}>
+                  Start again
+                </button>
+                {confirmingReset && (
+                  <div role="group" aria-label="Confirm start again" className="b-reset-confirm" onKeyDown={(e) => e.key === "Escape" && cancelReset()}>
+                    <span>Clear all choices?</span>
+                    <button type="button" ref={yesRef} className="b-btn b-danger" onClick={startAgain}>
+                      Yes, start again
                     </button>
-                  )}
-                </div>
-              )}
+                    <button type="button" className="b-btn" onClick={cancelReset}>
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
               {!narrow && (
                 <button type="button" className="quiet-btn" aria-expanded={!coachHidden} aria-controls={coachId} onClick={() => hideCoach(!coachHidden)}>
                   {coachHidden ? "Show coach" : "Hide coach"}
@@ -494,6 +494,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                   picks={picks}
                   checked={checked}
                   display={display}
+                  hold={hold}
                   onOpenStep={openStep}
                 />
               </>
@@ -644,7 +645,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 )}
               </div>
               {openId !== null && (
-                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} wait={openId === "abilities" || openId === "equipment"} />
+                <NextBar items={outstanding(openId, stepInputs)} next={onFrom} narrow={narrow} onShow={showTodo} onGo={goTo} onSheet={narrow && openId === "equipment" ? backToSheet : undefined} said={said} hold={hold} />
               )}
             </Coach>
           )}

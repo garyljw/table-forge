@@ -5065,7 +5065,7 @@ describe("what the coach says a choice changed", () => {
   it("says nothing on load, then what a pick changed, replaced by the next one and left alone by a hover", async () => {
     renderAt(`/builder?${scored}`);
     await openPick("Class");
-    expect(foot().textContent).toBe("");
+    expect(lines()).toEqual([]);
     await pickClass("Brawler");
     expect(lines()).toEqual(BRAWLER);
     expect(foot().textContent).toMatch(/^What that changed: /);
@@ -5080,20 +5080,20 @@ describe("what the coach says a choice changed", () => {
   it("forgets it when the step changes, and keeps it forgotten on the way back", async () => {
     await afterBrawler();
     fireEvent.click(stepBtn("Race"));
-    expect(foot().textContent).toBe("");
+    expect(lines()).toEqual([]);
     fireEvent.click(stepBtn("Class"));
-    expect(foot().textContent).toBe("");
+    expect(lines()).toEqual([]);
   });
 
   it("says nothing about clearing a choice or starting again", async () => {
     await afterBrawler();
     fireEvent.click(screen.getByRole("button", { name: "Clear class" }));
-    expect(foot().textContent).toBe("");
+    expect(lines()).toEqual([]);
     await pickClass("Brawler");
     expect(lines().length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
-    expect(foot().textContent).toBe("");
+    expect(lines()).toEqual([]);
   });
 
   it("is not made or changed by rules data arriving", async () => {
@@ -5119,8 +5119,33 @@ describe("what the coach says a choice changed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose Brawler" }));
     // A finished step shows the sheet: the coach says it on the way back.
     fireEvent.click(screen.getByRole("button", { name: "Choose" }));
-    expect(lines()).toEqual([...BRAWLER.slice(0, 2), "and 2 more, marked on the sheet"]);
+    expect(lines()).toEqual([BRAWLER[0], "and 3 more, marked on the sheet"]);
   });
 
   const asPhone = () => vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+});
+
+describe("previews leave the prompts alone", () => {
+  it("keeps 'Still to choose' as it is picked while a card is only pointed at", async () => {
+    renderAt("/builder?class=zz_mystic");
+    await screen.findByLabelText("Character name");
+    await openPick("Class");
+    const notes = () => document.querySelector(".ab-notes")!;
+    const before = notes().textContent;
+    fireEvent.mouseEnter(radio("Brawler").closest(".b-card")!);
+    expect(document.querySelector(".sentence .slot.is-preview")!.textContent).toContain("Brawler");
+    expect(notes().textContent).toBe(before);
+    expect(notes().querySelector(".is-preview")).toBeNull();
+    // Picking it is what adds the prompt.
+    fireEvent.click(radio("Brawler"));
+    expect(notes().textContent).toContain("Brawler: choose 2 skills");
+  });
+
+  it("has six empty roll boxes before the dice are rolled", async () => {
+    renderAt("/builder");
+    await openAbilities();
+    fireEvent.click(sheet().getByRole("button", { name: "Roll" }));
+    const boxes = within(sheet().getByRole("list", { name: "Your rolls" })).getAllByRole("listitem");
+    expect(boxes.map((b) => b.textContent)).toEqual(Array.from({ length: 6 }, (_, i) => `Roll ${i + 1} \u2014not rolled yet`));
+  });
 });

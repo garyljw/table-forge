@@ -255,7 +255,7 @@ function Shop({ equipment, items, failed, basket, data, onAdjust, onClear }: { e
         <p className="shop-sum" aria-live="polite">
           <span>Spent {formatCopper(shop.spentCp)}</span> {"·"} <strong>{shop.over ? `${formatCopper(-shop.leftCp)} over` : `${formatCopper(shop.leftCp)} left`}</strong>
         </p>
-        {basket.length > 0 && <EmptyBasket onClear={onClear} />}
+        <EmptyBasket empty={basket.length === 0} onClear={onClear} />
       </div>
       <div className="shop-filters">
         <label htmlFor={searchId}>Search the items</label> <input id={searchId} type="search" value={q} onChange={(e) => setQ(e.target.value)} />{" "}
@@ -306,8 +306,9 @@ function shopStats(item: ShopItem, data: Pick<EquipmentData, "weapons" | "armorS
   return itemDetailLine(r.ref, r.itemId, data);
 }
 
-/** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. */
-function EmptyBasket({ onClear }: { onClear: () => void }) {
+/** "Empty basket", which asks first (same pattern as "Roll again"); Escape or Cancel keeps the basket. The question lies over the total,
+ * and the button keeps its room while there is nothing to empty, so the total never changes height. */
+function EmptyBasket({ empty, onClear }: { empty: boolean; onClear: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const yesRef = useRef<HTMLButtonElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -323,40 +324,42 @@ function EmptyBasket({ onClear }: { onClear: () => void }) {
     refocus.current = true;
     setConfirming(false);
   };
-  if (!confirming) {
-    return (
-      <button type="button" ref={btnRef} className="b-btn" onClick={() => setConfirming(true)}>
+  const asking = confirming && !empty;
+  return (
+    <>
+      <button type="button" ref={btnRef} className="b-btn shop-empty" style={empty || asking ? { visibility: "hidden" } : undefined} onClick={() => setConfirming(true)}>
         Empty basket
       </button>
-    );
-  }
-  return (
-    <div
-      role="group"
-      aria-label="Confirm empty basket"
-      className="b-reset-confirm"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.stopPropagation();
-        close();
-      }}
-    >
-      <span>Put everything back?</span>
-      <button
-        type="button"
-        ref={yesRef}
-        className="b-btn b-danger"
-        onClick={() => {
-          // The basket is empty afterwards, so the button is gone; there is nothing to return focus to.
-          onClear();
-        }}
-      >
-        Yes, empty it
-      </button>
-      <button type="button" className="b-btn" onClick={close}>
-        Cancel
-      </button>
-    </div>
+      {asking && (
+        <div
+          role="group"
+          aria-label="Confirm empty basket"
+          className="b-reset-confirm"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            close();
+          }}
+        >
+          <span>Put everything back?</span>
+          <button
+            type="button"
+            ref={yesRef}
+            className="b-btn b-danger"
+            onClick={() => {
+              // The button is hidden once the basket is empty; there is nothing to return focus to.
+              setConfirming(false);
+              onClear();
+            }}
+          >
+            Yes, empty it
+          </button>
+          <button type="button" className="b-btn" onClick={close}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
