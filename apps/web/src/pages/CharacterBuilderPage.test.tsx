@@ -1416,9 +1416,26 @@ describe("the coach's step row on a wide screen", () => {
     expect(summary("Skills and languages")).toBe("After class, race, background");
     expect(isOpen("Class")).toBe(true);
     expect(isOpen("Race")).toBe(false);
-    // Class is open, so the first unfinished step that is not open is Race.
-    expect(hasNext("Race")).toBe(true);
-    expect(hasNext("Class")).toBe(false);
+    // Class is next and already open, so no step is labelled.
+    expect(steps().queryByText("Next")).toBeNull();
+  });
+
+  it("marks the open class slot, not the race, on a blank character, and Class once another step is open", async () => {
+    renderAt("/builder");
+    await screen.findByLabelText("Character name");
+    const slot = (id: string) => document.querySelector(`[data-slot="${id}"]`)!;
+    expect(isOpen("Class")).toBe(true);
+    expect(slot("class").classList.contains("next")).toBe(true);
+    expect(slot("class").classList.contains("on")).toBe(true);
+    expect(slot("class").textContent).not.toContain("next step");
+    expect(slot("race").classList.contains("next")).toBe(false);
+    expect(slot("background").classList.contains("next")).toBe(false);
+    fireEvent.click(stepBtn("Race"));
+    expect(hasNext("Class")).toBe(true);
+    expect(hasNext("Race")).toBe(false);
+    expect(slot("class").classList.contains("next")).toBe(true);
+    expect(slot("class").textContent).toContain("next step");
+    expect(slot("race").classList.contains("next")).toBe(false);
   });
 
   it("ticks a step and moves the Next badge when a pick completes it", async () => {
@@ -1426,7 +1443,7 @@ describe("the coach's step row on a wide screen", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Mystic" }));
     await waitFor(() => expect(summary("Class")).toBe("Mystic"));
     expect(num("Class")).toBe("\u2713");
-    // The step stays open, and Race is the first unfinished one after it.
+    // The step stays open, and Race is the first unfinished one.
     expect(hasNext("Race")).toBe(true);
     expect(isOpen("Class")).toBe(true);
   });
@@ -4673,11 +4690,12 @@ describe("the redesigned sheet", () => {
   it("writes the character as a sentence whose parts open their steps", async () => {
     renderAt("/builder?background=zz_outlier");
     await screen.findByLabelText("Character name");
-    expect(document.querySelector(".sentence")!.textContent).toContain("Level 1 class (choose class), a race (choose race, next step) who used to be a");
+    expect(document.querySelector(".sentence")!.textContent).toContain("Level 1 class (choose class), a race (choose race) who used to be a");
     fireEvent.click(slot("race"));
     expect(stepBtn("Race").getAttribute("aria-expanded")).toBe("true");
     expect(slot("race").getAttribute("aria-current")).toBe("step");
     expect(slot("class").hasAttribute("aria-current")).toBe(false);
+    expect(slot("class").textContent).toContain("(choose class, next step)");
     expect(document.querySelectorAll(".slot[aria-expanded]")).toHaveLength(0);
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Choose a race" }));
   });

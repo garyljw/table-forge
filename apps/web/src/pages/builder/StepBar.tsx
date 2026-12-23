@@ -54,7 +54,7 @@ export function StepBar({
                 {done[s.id] ? "✓" : i + 1}
               </span>
               <span className="step-sum sr-only">{summaries[s.id]}</span>
-              {next === s.id && <span className="step-next">Next</span>}
+              {next === s.id && open !== s.id && <span className="step-next">Next</span>}
               {done[s.id] && <span className="sr-only"> (done)</span>}
             </button>
           </li>

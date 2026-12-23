@@ -400,14 +400,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const previewed = preview ? sentenceNames(deriveSelection(options, withPatch(get, preview))) : picked;
 
   const summaries = Object.fromEntries(STEPS.map((s) => [s.id, stepSummary(s.id, stepInputs, done[s.id])])) as Record<StepId, string>;
-  const next = nextStep(done, openId);
+  // The step marked as next: the first unfinished one, open or not.
+  const nextUnfinished = nextStep(done, null);
   const showSheet = !narrow || phoneView === "sheet";
   const showChoose = !narrow || phoneView === "choose";
   const panelClass = (id: StepId) => `sheet-select ${STEP_CLASS[id]}`;
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
-  const steps = <StepBar open={openId} done={done} summaries={summaries} next={next} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
-  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: next === id });
-  const nextUnfinished = nextStep(done, null);
+  const steps = <StepBar open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
+  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: openId === id && showChoose && (narrow || !coachHidden), next: nextUnfinished === id });
   // Equipment is the last step: the bar leads back from it to anything still unfinished.
   const onFrom = openId === null ? null : (stepAfter(openId) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;

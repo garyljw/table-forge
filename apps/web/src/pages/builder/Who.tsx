@@ -37,7 +37,7 @@ function Slot({ step, label, pick, empty, controls, onOpen, onSource }: { step: 
       <span className="sr-only">
         {" "}
         ({pick.value === null ? "choose" : "change"} {label}
-        {pick.next && pick.value === null ? ", next step" : ""})
+        {pick.next && !pick.open && pick.value === null ? ", next step" : ""})
       </span>
     </button>
   );
