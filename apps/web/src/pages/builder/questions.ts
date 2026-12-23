@@ -25,10 +25,11 @@ export function raceQuestion(rankedFor: string | null): Question {
   };
 }
 
-export const ABILITY_QUESTION: Question = {
-  title: "What are you naturally good at?",
-  lines: ["Set your scores with the controls under each ability on the sheet. Your race's bonus is added for you."],
-};
+/** A phone has the controls under the question, so it needs no pointing to them; a wider screen has them on the sheet. */
+export function abilityQuestion(phone: boolean): Question {
+  const how = phone ? "" : "Set your scores with the controls under each ability on the sheet. ";
+  return { title: "What are you naturally good at?", lines: [`${how}Your race's bonus is added for you.`] };
+}
 
 /** `matchHint` says why the backgrounds are not ranked, when they are not. */
 export function backgroundQuestion(matchHint: string | null): Question {

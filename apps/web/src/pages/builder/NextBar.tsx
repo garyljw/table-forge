@@ -1,6 +1,4 @@
-import type { AbilityState } from "../abilityScoreState.js";
 import { STEPS, todoMessage, type StepId, type Todo } from "../builderSteps.js";
-import { MethodStatus } from "./AbilityInputs.js";
 import { ChangedNote, type Said } from "./ChangedNote.js";
 
 const label = (id: StepId) => STEPS.find((s) => s.id === id)!.label;
@@ -86,54 +84,6 @@ export function NextBar({
       </p>
       {buttons}
       {!first && onTrinket && quiet("Add a free trinket (optional)", onTrinket)}
-    </div>
-  );
-}
-
-/**
- * The phone's bar while the scores are set on the sheet: what is left, the way to the coach, and the way on. Its height and the places of
- * its buttons never change.
- */
-export function ScoresBar({
-  state,
-  items,
-  next,
-  onHelp,
-  onShow,
-  onGo,
-  onFinish,
-}: {
-  state: AbilityState;
-  /** What the step still needs. */
-  items: readonly Todo[];
-  next: StepId | null;
-  onHelp: () => void;
-  /** Leads to something that is picked in the coach. */
-  onShow: (target: string) => void;
-  onGo: (step: StepId) => void;
-  /** Given once every step is done. */
-  onFinish?: () => void;
-}) {
-  const bonus = items.find((t) => t.target.startsWith("bonus:"));
-  // What cannot be done on the sheet: rolling the dice, and then the race's bonus.
-  const inCoach = state.method === "roll" && !state.rolls ? { text: "Roll the dice", target: "rolls" } : bonus && items.length === 1 ? { text: "Pick race bonus", target: bonus.target } : null;
-  return (
-    <div className="scorebar" role="region" aria-label="Ability scores progress">
-      <div className="scorebar-text">
-        <MethodStatus state={state} />
-        {bonus && <p>Also: your race&apos;s ability bonus.</p>}
-      </div>
-      <button type="button" className="b-btn scorebar-finish" style={onFinish ? undefined : { visibility: "hidden" }} onClick={onFinish}>
-        Finish
-      </button>
-      <button type="button" className={`b-btn scorebar-help${inCoach ? " b-next" : ""}`} onClick={inCoach ? () => onShow(inCoach.target) : onHelp}>
-        {inCoach ? inCoach.text : "Help and other ways"}
-      </button>
-      {next && (
-        <button type="button" className={`b-btn scorebar-next${items.length === 0 ? " b-next" : ""}`} onClick={() => onGo(next)}>
-          {items.length === 0 ? "Next:" : "Skip to"} {label(next)} {"\u2192"}
-        </button>
-      )}
     </div>
   );
 }

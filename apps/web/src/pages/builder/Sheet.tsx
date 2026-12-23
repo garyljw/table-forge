@@ -25,8 +25,8 @@ export interface SheetBodyProps {
   picks: ChoicePicks;
   /** The player's picks of tools, skills, expertise and languages, checked, by choice id. */
   checked: Readonly<Record<string, CheckedChoice>>;
-  /** A "Still to choose" button opens this step. `choose` is for what is picked in the coach, not on the sheet. */
-  onOpenStep?: (id: StepId, choose?: boolean) => void;
+  /** A "Still to choose" button opens this step. */
+  onOpenStep?: (id: StepId) => void;
   /** Whether the ability columns keep a row for their score controls, and the controls while that step is in hand. */
   scoreRoom?: boolean;
   scoreControls?: ScoreControls | null;
@@ -70,7 +70,7 @@ function AbilityNotes({ display: shown, race, increases, subracePending, picks, 
     <div className="ab-notes">
       <DotLegend display={display} />
       {toPick.length > 0 && (
-        <button type="button" className="todo" onClick={() => onOpenStep?.("abilities", true)}>
+        <button type="button" className="todo" onClick={() => onOpenStep?.("abilities")}>
           Pick your race&apos;s ability bonus
         </button>
       )}

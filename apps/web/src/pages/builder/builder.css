@@ -404,7 +404,6 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .ab-suggestion { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; height: 100px; margin-top: 8px; }
 .coach .ab-suggestion .ab-use { flex: none; height: 44px; line-height: 1.2; padding: 2px 8px; overflow: hidden; }
 .coach .ab-suggestion p { height: 40px; margin: 0; line-height: 20px; overflow: hidden; }
-.coach .ab-to-sheet { width: 100%; margin-bottom: 10px; }
 .coach .ab-die, .coach .ab-roll { background: var(--coach2); }
 
 /* The six steps: in the coach on a wide screen, above the page on a phone */
@@ -472,26 +471,42 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   /* Just above the app's own bar at the foot of the screen (which keeps to the safe area). */
   .nextbar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; grid-template-rows: 46px 44px 44px; padding-bottom: 8px; }
   .coach .nextbar-skip { height: 44px; }
-  /* The scores' bar sits where the coach's does, in the flow, so it never hides the end of the page. */
-  .scorebar { position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 44px 48px; gap: 6px 8px; padding: 8px 12px; background: var(--paper); border-top: 1.5px solid var(--ink); }
-  .scorebar-text { grid-column: 1 / -1; grid-row: 1; margin-right: 84px; display: flex; flex-direction: column; justify-content: center; font-size: 13.5px; line-height: 1.25; overflow: hidden; }
-  .scorebar-text p { margin: 0; }
-  .scorebar .ab-status strong { font: 600 22px/1 var(--head); }
-  .scorebar .scorebar-finish { grid-column: 2; grid-row: 1; justify-self: end; width: 76px; padding: 0; }
-  .scorebar .scorebar-help, .scorebar .scorebar-next { grid-row: 2; width: 100%; height: 48px; margin: 0; padding: 2px 6px; line-height: 1.2; font-size: 14px; }
-  .scorebar .scorebar-help { grid-column: 1; }
-  .scorebar .scorebar-next { grid-column: 2; }
-  .scorebar .b-next { background: var(--hot); border-color: var(--hot); color: var(--paper); font-weight: 700; }
-  .cb-sheet .ab-set { height: 44px; }
-  .cb .ab-set .ab-step { width: 44px; height: 44px; min-height: 44px; }
-  .cb .ab-set .ab-select, .cb .ab-set .ab-input { height: 44px; min-height: 44px; }
-  .cb-sheet .abs { scroll-margin-top: 8px; }
-  /* Tabbing to a control low on the screen brings it clear of the two bars. */
-  .cb .ab-set :where(button, select, input) { scroll-margin-bottom: calc(var(--nav-h) + 120px); }
   .cb-top .quiet-btn { min-height: 44px; }
   /* At the right even when it wraps to a line of its own: its question hangs from its right edge. */
   .cb .b-reset { margin-left: auto; }
   .cb .dot-legend { flex-wrap: wrap; }
+  /*
+   * The Ability scores step has everything on one screen, so it is packed close: the methods in one line, only the room each needs for
+   * its words (nothing below changes on a press within a method), then a row for each ability.
+   */
+  .coach-body:has(> .st-abil) { padding-top: 0; }
+  .coach .st-abil > h2 { margin-bottom: 0; }
+  /* A line of words alone needs less room than the roll button beside them. */
+  .coach .st-abil .ab-actrow:not(:has(button)) { height: 32px; }
+  .coach .st-abil .b-hint { margin-bottom: 0; }
+  .coach .st-abil .ab-method { margin-bottom: 0; }
+  .coach .st-abil .ab-methods { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .coach .st-abil .ab-method-btn { padding: 2px; font-size: 13.5px; line-height: 1.15; }
+  .coach .st-abil .ab-text { height: auto; min-height: 42px; margin-top: 6px; font-size: 14px; }
+  .coach .st-abil .ab-text .b-hint { margin-bottom: 4px; font-size: 14px; line-height: 1.4; }
+  .coach .st-abil .ab-suggestion { height: 88px; gap: 4px; margin-top: 0; }
+  /* A picked bonus is bolder with a heavier edge: fixed columns keep it from pushing the others along. */
+  .coach .st-abil .ab-picker-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .coach .st-abil .ab-pick { width: 100%; padding: 0 2px; font-size: 13.5px; }
+  /* A pressed button's heavier edge is there all along, so pressing it grows nothing. */
+  .coach .b-btn:is(.pick-btn, .tool-btn, .ab-pick) { border-width: 2px; }
+  .ab-rows { display: grid; gap: 4px; margin: 8px 0; }
+  .ab-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.9em 136px; align-items: center; gap: 6px; height: 44px; }
+  .ab-row-name { font-size: 14px; font-weight: 700; line-height: 1.2; }
+  .ab-row .ab-key { position: static; margin-left: 4px; }
+  .ab-row-total { font-size: 14px; color: var(--csoft); white-space: nowrap; }
+  .ab-row .ab-set { height: 44px; margin: 0; }
+  .cb .ab-set .ab-step { width: 44px; height: 44px; min-height: 44px; }
+  .cb .ab-set .ab-select, .cb .ab-set .ab-input { height: 44px; min-height: 44px; }
+  .coach .ab-set .ab-select, .coach .ab-set .ab-input { background: var(--coach2); color: var(--cink); border-color: #8d5560; }
+  .coach .ab-set .ab-wait { color: var(--csoft); }
+  /* Tabbing to a control low on the screen brings it clear of the bars. */
+  .coach .ab-set :where(button, select, input) { scroll-margin-bottom: calc(var(--nav-h) + 170px); }
   .coach .sheet-select > h2 { font-size: 24px; }
   .coach .b-more-btn { height: 44px; }
   /* The tray takes the foot of the screen while it is open. */

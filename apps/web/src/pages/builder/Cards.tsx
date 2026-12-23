@@ -150,7 +150,7 @@ export function CardGroup({ label, name, cards, isSelected, onPick, onPreview, r
     const input = el.querySelector<HTMLInputElement>("input:checked");
     const card = input?.closest<HTMLElement>(".b-card-item");
     if (!input || !card || fold === undefined) return;
-    // On a phone the tray sent focus to the sheet; the picked card takes it back.
+    // On a phone focus went with the tray; the picked card takes it.
     if (!el.contains(document.activeElement) && !document.activeElement?.closest(".coach-body")) input.focus({ preventScroll: true });
     const following = [...(el.closest(".sheet-select")?.querySelectorAll<HTMLElement>("[data-todo]") ?? [])].find((n) => !n.contains(el) && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
     const last = following?.querySelector<HTMLElement>("h3") ?? following ?? card;

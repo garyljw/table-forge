@@ -115,7 +115,7 @@ export function AbilityMethodPanel({
 }
 
 /** What is left to spend or give out. One live region for every method, so that a change is read once. */
-export function MethodStatus({ state }: { state: AbilityState }) {
+function MethodStatus({ state }: { state: AbilityState }) {
   return (
     <p className="ab-status" aria-live="polite">
       {statusOf(state)}
@@ -201,7 +201,7 @@ function Dice({ roll }: { roll: AbilityRoll }) {
   );
 }
 
-/** The control in one ability's column on the sheet, for the chosen method. */
+/** The control for one ability (in its column on the sheet, or its row in a phone's coach), for the chosen method. */
 export function AbilityControl({
   state,
   index,

@@ -12,17 +12,19 @@ import {
 } from "@table-forge/core";
 import type { AbilityKey } from "@table-forge/shared";
 import { formatModifier, type SpeciesOption } from "../builderLogic.js";
+import { abilityKey, type SheetModel } from "../builderSheet.js";
 import type { ParamPatch } from "../../hooks/useQueryParams.js";
 import { DEFAULT_ABILITY_STATE, leanAbilities, suggestionPatch, type AbilityState } from "../abilityScoreState.js";
-import { AbilityMethodPanel } from "./AbilityInputs.js";
+import { AbilityControl, AbilityMethodPanel } from "./AbilityInputs.js";
 import { Ask } from "./Cards.js";
-import { ABILITY_QUESTION, article } from "./questions.js";
+import { abilityQuestion, article } from "./questions.js";
 import { Meaning, Prompt } from "./parts.js";
 import { Why } from "./Why.js";
 
 /**
  * The coach's part of the Ability scores step: the method, what is left, the suggestion, the race's free-choice pickers and why the
- * bonuses apply. The scores themselves are set in the columns on the sheet (the base from the method plus those bonuses).
+ * bonuses apply. The scores themselves (the base from the method plus those bonuses) are set in the columns on the sheet, or on a
+ * phone in rows here.
  */
 export function AbilityScores({
   race,
@@ -33,7 +35,7 @@ export function AbilityScores({
   ranking = null,
   className = null,
   onChange,
-  onSetOnSheet,
+  shown,
   sectionRef,
   id,
   onPreview,
@@ -48,8 +50,8 @@ export function AbilityScores({
   ranking?: AbilityRankEntry[] | null;
   className?: string | null;
   onChange: (patch: ParamPatch) => void;
-  /** Given on a phone, where the sheet is not on screen beside the coach: back to the controls. */
-  onSetOnSheet?: () => void;
+  /** Given on a phone, where the sheet is not beside the coach: the sheet to read each score from, in rows with the controls. */
+  shown?: SheetModel;
   sectionRef?: Ref<HTMLElement>;
   id?: string;
   /** Called with what a hovered or focused control would change, or null when it is left. */
@@ -109,21 +111,45 @@ export function AbilityScores({
   );
   return (
     <section ref={sectionRef} id={id} tabIndex={-1} className="sheet-select st-abil" aria-label="Ability scores">
-      <Ask question={ABILITY_QUESTION} />
-      {onSetOnSheet && (
-        <button type="button" className="b-btn b-next ab-to-sheet" onClick={onSetOnSheet}>
-          Set them on the sheet {"\u2192"}
-        </button>
-      )}
+      <Ask question={abilityQuestion(shown !== undefined)} />
       <div data-todo="rolls" tabIndex={-1}>
         <AbilityMethodPanel state={scores} onChange={onChange} />
       </div>
       <Suggestion state={scores} ranking={ranking} className={className} onChange={onChange} onPreview={onPreview} />
+      {shown && <ScoreRows state={scores} shown={shown} leans={leanAbilities(ranking)} onChange={onChange} />}
       {choices.map(({ o, c, i }) => (
         <ChoicePicker key={`${o.name}-${c.source.name}-${i}`} index={i} owner={o.name} choice={c} picked={valid[i] ?? []} ranking={ranking} onToggle={(a) => onChange(toggled(i, a))} patchFor={(a) => toggled(i, a)} onPreview={onPreview} />
       ))}
       {why}
     </section>
+  );
+}
+
+/** A phone's six rows: the ability, what it comes to now, and its control. */
+function ScoreRows({ state, shown, leans, onChange }: { state: AbilityState; shown: SheetModel; leans: readonly AbilityKey[]; onChange: (patch: ParamPatch) => void }) {
+  return (
+    <div className="ab-rows" role="group" aria-label="Scores" data-todo="scores" tabIndex={-1}>
+      {ABILITY_ORDER.map((a, i) => {
+        const e = shown[abilityKey(a)];
+        return (
+          <div key={a} className="ab-row">
+            <span className="ab-row-name">
+              {abilityName(a)}
+              {leans.includes(a) && (
+                <span className="ab-key">
+                  {" "}
+                  key<span className="sr-only"> for your class</span>
+                </span>
+              )}
+            </span>
+            <span className="ab-row-total">{e && e.modifier !== null && e.modifier !== undefined ? `${e.text} (${formatModifier(e.modifier)})` : "—"}</span>
+            <div className="ab-set">
+              <AbilityControl state={state} index={i} onChange={onChange} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
