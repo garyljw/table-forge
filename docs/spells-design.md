@@ -26,6 +26,8 @@ So the coach never holds the spell list, and **can stay narrow**.
 - **Search** over names and summaries.
 - **Starting above level 1**, the coach splits the choosing into steps (8 from 1st level, then 4 from 2nd, then 2 from 3rd) and keeps to what could have been learned level by level.
 
+**Review when building level-up (owner, 2026-12-24):** Clerics, Druids and Paladins may prepare from their whole class list, so each new spell level adds all its spells at once. Check the choosing, the sheet's list of prepared spells and the spells page's "All you can prepare" with high-level ones. One spell level at a time, folded groups and search (above) are the starting point.
+
 ## Reading the sheet (owner, 2026-12-24)
 - One block of the spells you can cast, in three columns, under two quiet labels: "Any time (cantrips)", then "Uses a spell slot (prepared)". Whitespace separates spells, not lines or boxes.
 - Counts show only while something is left to choose.
