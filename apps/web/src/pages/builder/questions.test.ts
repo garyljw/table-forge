@@ -17,12 +17,12 @@ describe("the coach's questions", () => {
   it("uses a or an", () => {
     expect(article("Zorp")).toBe("a");
     expect(article("oozer")).toBe("an");
-    expect(subclassQuestion("Oozer").lines[0]).toContain("An Oozer chooses it");
+    expect(subclassQuestion("Oozer", "subclass").lines[0]).toContain("An Oozer chooses it");
     expect(styleQuestion("Zorp").lines[0]).toContain("A Zorp picks one");
   });
 
   it("names the game term under a follow-up question", () => {
-    expect(subclassQuestion("Zorp").lines[0]).toContain("subclass");
+    expect(subclassQuestion("Zorp", "oath").lines[0]).toContain("This is called an oath.");
     expect(styleQuestion("Zorp").lines[0]).toContain("Fighting Style");
     expect(subraceQuestion("Zorp")).toEqual({ title: "What kind of Zorp are you?", lines: ["This is called your subrace. Pick one to finish this step."] });
   });

@@ -4,6 +4,7 @@ import { Meaning, Prompt } from "./parts.js";
 import { PickerContext, useOpener } from "./Picker.js";
 import { SourceNames, useSettled } from "./sheetView.js";
 import { EntryDetail, Fold, useOpen, useValue } from "./sheetUi.js";
+import { keepInPlace } from "./reveal.js";
 import { VITAL_HINTS } from "./skillHints.js";
 import { AcMessages } from "./Wearing.js";
 
@@ -40,7 +41,15 @@ function Vital({ entry, title, hint, small, after, withExplain, children }: { en
   return (
     <section className={`vit-cell ${cellClass}`} aria-label={title} data-key={entry?.key} data-opened={at.open || undefined}>
       <div className="vit-main">
-        <button {...at.buttonProps} className={`vit-btn${faded}`}>
+        <button
+          {...at.buttonProps}
+          className={`vit-btn${faded}`}
+          onClick={(e) => {
+            // On a phone, another cell going back to its place must not take this one away from the pointer.
+            keepInPlace(e.currentTarget);
+            at.buttonProps.onClick(e);
+          }}
+        >
           <span className="vit-lab">{title}</span>
           <span className="vit-num">
             <span className={`sheet-value big${value === null ? " blank" : ""}`}>{value ?? <Prompt>{missing(entry)}</Prompt>}</span>
@@ -90,7 +99,6 @@ export function VitalsRow({ display, worn, onWear }: { display: SheetModel; /** 
       </Vital>
       <Vital entry={profBonus} title="Proficiency bonus" hint={VITAL_HINTS.profBonus} />
       <Vital entry={passivePerception} title="Passive Perception" hint={VITAL_HINTS.passivePerception} small={<Small entry={darkvision} label="Darkvision" />}>
-        {passivePerception?.parts && <p className="ab-pop-text">{passivePerception.explain}</p>}
         {darkvision && <p>{darkvision.explain}</p>}
       </Vital>
     </div>

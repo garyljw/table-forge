@@ -46,3 +46,5 @@ export * from "./martialArts.js";
 export * from "./features.js";
 export * from "./featureChoices.js";
 export * from "./featureNumbers.js";
+export * from "./spellcasting.js";
+export * from "./spellChoices.js";

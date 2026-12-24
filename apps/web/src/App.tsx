@@ -40,6 +40,7 @@ import { ReferencePage } from "./pages/ReferencePage.js";
 import { RulebookPage } from "./pages/RulebookPage.js";
 import { RollTablesPage } from "./pages/RollTablesPage.js";
 import { RuleSectionsPage } from "./pages/RuleSectionsPage.js";
+import { SpellbookPage } from "./pages/SpellbookPage.js";
 import { SpellsPage } from "./pages/SpellsPage.js";
 
 function NotFound() {
@@ -115,6 +116,7 @@ function Shell() {
             <Route path="/spells/:id">{(p: { id: string }) => <SpellDetailPage id={p.id} />}</Route>
             <Route path="/monsters" component={MonstersPage} />
             <Route path="/monsters/:id">{(p: { id: string }) => <MonsterDetailPage id={p.id} />}</Route>
+            <Route path="/builder/spells" component={SpellbookPage} />
             <Route path="/builder" component={CharacterBuilderPage} />
             <Route path="/classes" component={ClassesPage} />
             <Route path="/classes/:id">{(p: { id: string }) => <ClassDetailPage id={p.id} />}</Route>

@@ -1,0 +1,168 @@
+/* The Spells section of the sheet, and the same chooser in the coach on a phone. Colours are the shared names, which the coach re-points. */
+.sheet-spells { container-type: inline-size; padding: 10px 0 14px; border-top: 1.5px solid var(--ink); border-radius: 0; }
+.spell-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 32px; margin-bottom: 6px; }
+.cb-sheet .spell-head h2 { font: 600 28px/1.2 var(--head); }
+/* A stat is as wide as its own words: the folded sum does not count until it is opened, and then has its room. */
+.spell-stat { max-width: 100%; }
+.spell-stat .fold { width: 0; min-width: 100%; }
+.spell-stat:is([data-opened], :has(> .fold[data-closing])) { min-width: min(100%, 220px); }
+.cb .spell-stat-btn { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: start; align-items: baseline; gap: 0 8px; min-height: 44px; margin: 0; padding: 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
+.spell-stat-btn .vit-lab, .spell-stat-btn .was { grid-column: 1 / -1; }
+.spell-stat-btn .vit-lab { font-size: 12.5px; color: var(--muted); }
+.spell-num { font: 600 28px/1.05 var(--head); }
+.spell-stat-words { font-size: 13px; color: var(--muted); }
+.cb-sheet .spell-slots { align-self: center; font-size: 13.5px; color: var(--muted); }
+.sheet-spells .head-pick { margin-left: auto; align-self: center; min-height: 32px; padding: 0 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+.spell-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
+.cb .spell-tab { min-height: 44px; margin: 0; padding: 8px 14px; font: inherit; font-weight: 600; color: inherit; background: none; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap; }
+.cb .spell-tab[aria-selected="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
+.spell-tab small { margin-left: 4px; font-size: 13px; font-weight: 500; }
+.spell-hint { min-height: 1.45em; margin: 6px 0 2px; font-size: 14px; color: var(--muted); }
+
+/* A subclass still to pick that brings spells. */
+.cb .spell-missing { margin: 0 0 6px; font-size: 14px; }
+.coach .spell-missing .todo { min-height: 44px; padding: 0; font: inherit; font-weight: 700; color: var(--pink); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
+@media (max-width: 699px) {
+  .cb-sheet .spell-missing .todo { min-height: 44px; }
+}
+
+/* Search, and "Only my picks". */
+.spell-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 4px 0 2px; }
+.cb .spell-search { flex: 0 1 260px; min-width: 0; min-height: 36px; margin: 0; padding: 4px 10px; font: inherit; font-size: 14px; color: inherit; background: none; border: 1.5px solid var(--border); border-radius: 10px; }
+.cb .spell-search::placeholder { color: var(--muted); opacity: 1; }
+.cb .spell-only { min-height: 36px; margin: 0; padding: 4px 12px; font: inherit; font-size: 13.5px; font-weight: 600; color: inherit; background: none; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; }
+.cb .spell-only[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
+.cb .spell-none { margin: 0; padding: 12px 0; font-size: 14px; }
+.spell-tag.is-good { font-weight: 700; color: var(--accent); border: 1.5px solid var(--accent); line-height: 16px; }
+
+.spell-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+.cb .spell-cols ul { list-style: none; margin: 0; padding: 0; }
+.cb .spell-group :is(h3, h4) { margin: 0; padding: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); }
+.spell { border-bottom: 1px solid var(--border); border-radius: 6px; }
+.spell.is-on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.spell.is-off .spell-name { opacity: 0.7; }
+.spell.is-preview { outline: 1.5px dashed var(--accent); outline-offset: -2px; }
+.spell-row { display: flex; align-items: flex-start; }
+.cb .spell-name { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 7px 6px; font: inherit; line-height: 1.35; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
+.spell-name b { display: block; font-size: 14.5px; }
+.spell-line { display: block; font-size: 13px; color: var(--muted); }
+.spell-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.spell-tag { padding: 0 6px; font-size: 11.5px; line-height: 17px; border: 1px solid var(--border); border-radius: 6px; }
+.cb .spell-pick { flex: none; width: 44px; height: 44px; margin: 3px 0 3px 4px; padding: 0; font: inherit; font-size: 21px; line-height: 1; color: var(--accent); background: none; border: 1.5px solid var(--border); border-radius: 12px; cursor: pointer; }
+.cb .spell-pick[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.cb .spell-pick[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.cb .spell-pick[aria-disabled="true"][aria-pressed="true"] { opacity: 0.75; }
+.cb .spell-note { margin: 0; padding: 0 6px 5px; font-size: 12.5px; color: var(--muted); }
+.cb .spell.is-bad .spell-note { color: var(--accent); font-weight: 600; }
+.cb .spell-text { padding: 2px 8px 10px; }
+.spell-facts { margin: 0 0 6px; }
+.spell-facts div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.spell-facts dt { font-weight: 700; }
+.spell-facts dd { margin: 0; }
+/* The sheet as read: one calm block. Small labels, spells told apart by space alone, their names in line with the labels. */
+.spell-group-read + .spell-group-read { margin-top: 14px; }
+.spell-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-bottom: 4px; }
+.cb-sheet .spell-label h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.spell-label .spell-count { font-size: 13px; color: var(--muted); }
+.cb-sheet .spell-todo .todo { min-height: 32px; }
+/* A real grid, so opening a text moves nothing sideways. Each spell reaches 6px past its column for its outline and wash. */
+.cb .spell-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 24px; align-items: start; margin: 0; padding: 0; list-style: none; }
+.spell-grid .spell { margin-inline: -6px; border-bottom: 0; }
+.cb .spell-grid .spell-name { padding-block: 4px; }
+@media (hover: hover) {
+  .spell-grid .spell-name:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 6px; }
+}
+.spell-book { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
+.cb-sheet .spell-book p { font-size: 14px; }
+.cb-sheet .spell-book-open { display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.spell-head + .spell-body > .spell-group-read:first-child { margin-top: 10px; }
+.spell-book.is-preview { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+
+.cb .spell-todo { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 0; list-style: none; }
+.cb .spell-clear { margin-top: 8px; }
+/* On the sheet: "Choose the rest for me" beside "Clear spells". */
+.spell-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 16px; margin-top: 10px; }
+.spell-foot .spell-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.spell-foot .spell-clear { margin-top: 0; margin-left: auto; }
+.cb-sheet .spell-foot p { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* The coach's own summary of what there is to choose. */
+.cb .spell-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.coach .b-btn.spell-step { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; margin: 0; padding: 8px 10px; font: inherit; line-height: 1.35; text-align: left; border: 2px solid transparent; border-radius: 10px; background: var(--coach2); }
+.coach .b-btn.spell-step[aria-current="true"] { border-color: var(--cink); }
+.cb .spell-steps.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.coach .spell-steps.is-compact .spell-step { height: 100%; padding-block: 5px; font-size: 14px; }
+.spell-step > span:last-child { font-size: 13px; font-weight: 400; color: var(--csoft); }
+.spell-count { font-weight: 500; }
+
+/* "Choose the rest for me" and the good picks. Both keep their room, so that nothing below moves. */
+.coach .spell-fill { min-height: 84px; margin: 6px 0 4px; }
+.coach .spell-fill .spell-fill-btn { width: 100%; min-height: 44px; margin: 0; font-weight: 700; }
+.coach .spell-fill p { margin: 4px 0 0; font-size: 13px; }
+.cb .spell-picks { min-height: 190px; }
+.coach .spell-picks h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--csoft); }
+.cb .spell-picks ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.coach .b-btn.spell-quick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: 10px; width: 100%; height: 52px; margin: 0; padding: 2px 10px; overflow: hidden; font: inherit; line-height: 1.25; text-align: left; background: none; border: 1.5px solid #8d5560; border-radius: 10px; }
+.coach .b-btn.spell-quick:hover { background: var(--coach2); }
+.spell-quick-plus { grid-row: span 2; align-self: center; font-size: 21px; }
+.spell-quick b { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.spell-quick-line { display: -webkit-box; overflow: hidden; font-size: 11.5px; line-height: 14px; font-weight: 400; color: var(--csoft); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* A seventh step needs the row packed a little closer. */
+.stepbar.has-spells { gap: 2px; }
+.stepbar.has-spells .step { padding-inline: 0; font-size: 11.5px; }
+
+@container (max-width: 860px) {
+  .spell-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The words under each number, so that the header stays one row. */
+@container (max-width: 900px) {
+  .spell-stat-words { grid-column: 1 / -1; }
+  .cb-sheet .spell-slots { flex: 1 1 140px; }
+}
+@container (max-width: 720px) {
+  .cb .spell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 520px) {
+  .cb .spell-grid { grid-template-columns: minmax(0, 1fr); }
+  .spell-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1180px) {
+  .stepbar.has-spells .step { font-size: 11px; }
+}
+@media (max-width: 699px) {
+  .spell-cols { grid-template-columns: minmax(0, 1fr); }
+  .cb .spell-grid { grid-template-columns: minmax(0, 1fr); }
+  .spell-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cb .spell-tab { flex: none; }
+  .cb-sheet .spell-todo .todo, .cb-sheet .spell-book-open, .sheet-spells .head-pick { min-height: 44px; }
+  .cb .spell-search, .cb .spell-only { min-height: 44px; }
+  .cb .spell-search { flex: 1 1 160px; font-size: 16px; }
+  /* The title on its own line, the two numbers side by side, then the slots with the button. */
+  .spell-head { column-gap: 16px; }
+  .cb-sheet .spell-head:has(.spell-stat) h2 { flex-basis: 100%; }
+  .spell-head .spell-stat { flex: 1 1 calc(50% - 8px); }
+  .spell-head .spell-stat:is([data-opened], :has(> .fold[data-closing])) { flex-basis: 100%; }
+  .spell-head:has(.spell-stat[data-opened]) .spell-stat:not([data-opened]):has(> .fold[data-closing]) { flex-basis: auto; min-width: 0; }
+  .cb-sheet .spell-head:has(.spell-stat) .spell-slots { flex: 1; }
+}
+
+.spell-about { max-width: 72ch; margin: 8px 0 0; font-size: 14px; }
+
+/* While the coach is on the Spells step, its section is framed and named. The frame lies behind, over the sheet's gutter, so no column moves. */
+.cb .sheet-spells { --spot: light-dark(var(--coach), color-mix(in srgb, var(--pink) 55%, var(--coach2))); scroll-margin-top: 12px; }
+.cb .sheet-spells.is-lit { position: relative; isolation: isolate; margin-top: 6px; padding-top: 0; border-top-color: transparent; }
+.spell-frame { position: absolute; inset: -1.5px -10px 0; z-index: -1; pointer-events: none; border: 3px solid var(--spot); border-radius: 12px; background: color-mix(in srgb, var(--spot) 6%, transparent); animation: spell-pulse 1.1s var(--ease) 1; }
+.cb-sheet .spell-here { width: fit-content; margin: 0 0 8px; padding: 2px 12px 4px; font-size: 13px; font-weight: 700; color: var(--paper); background: var(--spot); border-radius: 0 0 8px 8px; }
+@keyframes spell-pulse {
+  from { box-shadow: 0 0 0 0 var(--spot); }
+  to { box-shadow: 0 0 0 9px transparent; }
+}
+
+/* The way there, from the coach. */
+.coach .b-btn.spell-show { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin: 0 0 10px; font-weight: 700; color: #3a0f18; background: var(--pink); border-color: var(--pink); }
+.coach .b-btn.spell-show:hover { background: #fff; }
+
+/* Changing between choosing and reading arrives softly. */
+.spell-body { animation: cb-in 0.4s var(--ease); }

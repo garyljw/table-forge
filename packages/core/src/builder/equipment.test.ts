@@ -359,7 +359,7 @@ describe("picks in the draft", () => {
 
 describe("the non-rule fact kinds", () => {
   it("names every kind that is not a rule, in one place", () => {
-    expect([...NON_RULE_KINDS].sort()).toEqual(["armorRestriction", "feature", "featureChoice", "goodFor", "martialArts", "packContents", "pouchGold", "startingEquipment", "startingWealth", "tagline", "unarmoredArmorClass"]);
+    expect([...NON_RULE_KINDS].sort()).toEqual(["armorRestriction", "feature", "featureChoice", "goodFor", "martialArts", "packContents", "pouchGold", "spellChoice", "spellGrant", "spellListAdditions", "spellbook", "spellsKnown", "spellsPrepared", "startingEquipment", "startingWealth", "suggestedSpells", "tagline", "unarmoredArmorClass"]);
   });
   it("tells them from rules", () => {
     expect(isNonRuleFact({ kind: "tagline" })).toBe(true);

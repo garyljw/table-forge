@@ -37,8 +37,8 @@ export function Tallest({ hold, spare = 0, className, children }: { hold: string
       kept.current = { key, height: 0 };
       el.style.minHeight = "";
     }
-    // A picker open inside is not the block's own height.
-    if (el.querySelector(".pick-fold")) return;
+    // A picker open inside is not the block's own height, nor is something on its way shut.
+    if (el.querySelector(".pick-fold, .fold[data-closing]")) return;
     const height = el.offsetHeight + (fresh ? spare : 0);
     if (height <= kept.current.height) return;
     kept.current.height = height;
@@ -57,7 +57,11 @@ export function Tallest({ hold, spare = 0, className, children }: { hold: string
 
 /** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change. */
 export function useEntryView(e: SheetEntry | undefined) {
-  const v = useContext(SheetViewContext);
+  return entryView(useContext(SheetViewContext), e);
+}
+
+/** The same, for something that stands for several entries at once. */
+export function entryView(v: SheetView, e: SheetEntry | undefined) {
   if (!e) return { className: "", was: null as string | null, isNewTag: () => false };
   const before = v.committed?.[e.key];
   const diff = v.previewing && v.committed !== null ? diffEntry(before, e) : null;

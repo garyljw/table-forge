@@ -118,4 +118,16 @@ describe("what a choice changed", () => {
     );
     expect(said({}, after)).toEqual([]);
   });
+
+  it("words preparing a spell already there as that, not as a spell gained", () => {
+    const spell = (id: string, text: string) => entry(`spell.zz_${id}`, `Zz ${id}`, text);
+    const book = "in your spellbook";
+    const ready = `${book}, prepared`;
+    expect(said(model(spell("a", book)), model(spell("a", ready)))).toEqual(["Prepared | Zz a"]);
+    expect(said(model(spell("a", ready)), model(spell("a", book)))).toEqual(["No longer prepared | Zz a"]);
+    expect(said(model(), model(spell("a", book)))).toEqual(["Spells | Zz a"]);
+    expect(said(model(), model(spell("a", ready)))).toEqual(["Spells | Zz a"]);
+    expect(said(model(spell("a", ready)), model())).toEqual([]);
+    expect(said(model(spell("a", book), spell("b", ready)), model(spell("a", ready), spell("b", book), spell("c", "cantrip")))).toEqual(["Spells | Zz c", "Prepared | Zz a", "No longer prepared | Zz b"]);
+  });
 });

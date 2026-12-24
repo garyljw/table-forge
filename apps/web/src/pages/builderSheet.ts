@@ -47,6 +47,10 @@ import {
   passivePerception,
   parseChoicePicks,
   parsePicks,
+  spellcastingOf,
+  spellChoicesOf,
+  type Spellcasting,
+  type SpellChoice,
   pickedSkills,
   pruneOrphans,
   proficiencyBonus,
@@ -71,7 +75,7 @@ import {
   type TrainingSources,
   type WeaponCategory,
 } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
+import type { AbilityKey, BuilderOptionsResponse, SkillKey, ClassFact } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -84,6 +88,7 @@ import {
   increasesFor,
   subclassAtLevel1,
   subclassesOf,
+  subclassWord,
   subspeciesOf,
   type BackgroundOption,
   type ClassOption,
@@ -96,6 +101,7 @@ import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
+import { cantripAttackEntries, isRepeatedCantrip, NO_SPELLS, SPELL_KEY_PREFIX, spellEntries, type SpellsState } from "./builderSpells.js";
 import { changedNumbers } from "./builderFeatureNumbers.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
@@ -132,6 +138,12 @@ export interface Selection {
   fightingStyle: string | null;
   /** What the player picked to wear and hold (draft keys `wa`, `ws`, `hm`, `ho`). Not checked against what is owned here: `wearingOf` does that. */
   wearing: WearingChoice;
+  /** The character's magic, what there is to choose spells for, and the stored picks (draft key `sp`) of those choices. */
+  casting: Spellcasting;
+  spellChoices: SpellChoice[];
+  /** Every class there is, for its good picks: a choice may use another class's list. */
+  spellClasses: { name: string; facts: ClassFact[] | null }[];
+  spellPicks: ChoicePicksMap;
 }
 
 /** The character's level. The builder has no level picker yet, so every sheet is level 1. */
@@ -161,16 +173,28 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const features = featureChoices(sources, BUILDER_LEVEL);
   const choicePicks = pruneOrphans([...choices, ...features], parsePicks(get("pk")));
   const equipmentPicks = pruneEquipmentOrphans(equipmentGroups({ cls: sources.cls, background: sources.background }, BUILDER_LEVEL), parseEquipmentPicks(get("eq")));
+  const abilities = parseAbilityState(get);
+  const picks = parseChoicePicks(get("abc"));
+  const increases = increasesFor(race, subrace);
+  // Spell counts and sums depend on the final modifiers, the same ones the sheet shows.
+  const totals = abilityTotals(baseScores(abilities), increases, picks);
+  const mods = totals.every((t) => t.modifier !== null) ? (Object.fromEntries(totals.map((t) => [t.ability, t.modifier])) as Record<AbilityKey, number>) : null;
+  const casting = spellcastingOf(sources, BUILDER_LEVEL, mods);
+  const spellChoices = spellChoicesOf(casting, sources.cls ?? null);
   return {
+    casting,
+    spellChoices,
+    spellClasses: baseClasses(options).map((c) => ({ name: c.summary.name, facts: c.facts })),
+    spellPicks: pruneOrphans(spellChoices, parsePicks(get("sp"))),
     cls,
     subclass,
     race,
     subrace,
     subraceNone,
     background,
-    abilities: parseAbilityState(get),
-    picks: parseChoicePicks(get("abc")),
-    increases: increasesFor(race, subrace),
+    abilities,
+    picks,
+    increases,
     choices,
     choicePicks,
     featureChoices: features,
@@ -226,6 +250,8 @@ export interface SheetEntry {
   parts?: SumPart[];
   /** Something the parts cannot say, shown with them whenever the value is opened (for example that proficiency is not known yet). */
   caveat?: string;
+  /** What the value means in play, said before its chips and in place of its hint. */
+  lead?: string;
   /** Why there is no value: the thing still to pick or set, or that the picked records do not record it. */
   gap?: "class" | "race" | "scores" | "unrecorded";
   /** Ability entries only. */
@@ -346,8 +372,10 @@ export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): st
 /** Each weapon's category by its record id, once the weapons are loaded. Without it no specific weapon is marked as already covered. */
 export type WeaponCategories = ReadonlyMap<string, WeaponCategory>;
 
+const PASSIVE_LEAD = "You notice things this well without looking. The DM compares it with how well something is hidden.";
+
 /** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
-export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV): SheetModel {
+export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV, spells: SpellsState = NO_SPELLS): SheetModel {
   const m: SheetModel = {};
   const add = (e: SheetEntry) => void (m[e.key] = e);
   for (const e of abilityEntries(s)) add(e);
@@ -383,7 +411,9 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   );
 
   const subName = s.subclass?.summary.name ?? null;
-  add(entry("subclass", "Subclass", subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `Subclass: ${subName}, a specialisation inside ${clsName}.` : c ? `No subclass picked yet. ${clsName} chooses one at level 1.` : `Pick a class first.`));
+  const word = subclassWord(c);
+  const Word = word.charAt(0).toUpperCase() + word.slice(1);
+  add(entry("subclass", Word, subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `${Word}: ${subName}, a specialisation inside ${clsName}.` : c ? `No ${word} picked yet. ${clsName} chooses one at level 1.` : `Pick a class first.`));
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
@@ -419,6 +449,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing, equipment.items));
   for (const e of featureEntries(s, finalModifiers(m), proficiencyBonus(BUILDER_LEVEL))) add(e);
+  for (const e of spellEntries(s, spells)) add(e);
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -435,6 +466,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     held: hands.resolved ? { main: hands.main?.id ?? null, off: hands.off?.id ?? null } : null,
   }))
     add(e);
+  for (const e of cantripAttackEntries(s, spells)) add(e);
   return m;
 }
 
@@ -600,7 +632,7 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
       : { ...text("initiative", "Initiative", signed(init), [{ text: dex, step: "abilities" }], `Initiative ${signed(init)}: your Dexterity modifier.`, "number"), parts: [{ value: signed(init), label: dex, step: "abilities" }] },
   );
 
-  // Passive Perception: 10 plus the Perception total, so proficiency and expertise count.
+  // Passive Perception comes from the Perception total, so proficiency and expertise count. The chips leave out its fixed start.
   const perception = model["skill.perception"];
   const total = perception?.total ?? null;
   const passive = passivePerception(total === null ? null : [{ skill: "perception", total }]);
@@ -608,8 +640,9 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
     passive === null
       ? { ...text("passivePerception", "Passive Perception", null, [], "Passive Perception needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number"), gap: "scores" }
       : {
-          ...text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], `Passive Perception ${passive}: 10 plus your Perception total ${perception?.text ?? ""}.`, "number"),
-          parts: [{ value: "10", label: "everyone starts here", step: "abilities" }, ...(perception?.parts ?? [])],
+          ...text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], PASSIVE_LEAD, "number"),
+          lead: PASSIVE_LEAD,
+          parts: perception?.parts ?? [],
         },
   );
   return out;
@@ -918,7 +951,7 @@ export function diffItems(was: readonly string[], now: readonly string[]): { add
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
   for (const e of Object.values(after)) {
-    if (e.feature?.inStylePanel) continue;
+    if (e.feature?.inStylePanel || isRepeatedCantrip(before, after, e.key)) continue;
     const change = diffEntry(before[e.key], e);
     if (change.from !== change.to || change.newTags.length > 0 || change.parts.length > 0) out.push(change);
   }
@@ -931,6 +964,7 @@ export function describeChange(c: Change): string {
   const parts = c.parts.map((p) => p.replace(/\.$/, ""));
   // A new feature is named; its summary is too long for a line of changes.
   if (c.key.startsWith(FEATURE_KEY_PREFIX) && c.from === NONE) return `New feature: ${c.label}`;
+  if (c.key.startsWith(SPELL_KEY_PREFIX) && c.from === NONE) return `New spell: ${c.label}`;
   if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
   const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
   return `${c.label}: ${[...parts, ...also].join("; ")}`;

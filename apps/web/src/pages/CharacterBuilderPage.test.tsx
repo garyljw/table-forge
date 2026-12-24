@@ -7,6 +7,8 @@ import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { abilityEntries } from "./builderSheet.js";
+import { FOLD_MS } from "./builder/settle.js";
+import { forgetRulesTexts } from "./builder/rulesText.js";
 import { DEFAULT_ABILITY_STATE } from "./abilityScoreState.js";
 import { closeAllPopups } from "./builder/Popup.js";
 
@@ -134,6 +136,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetRulesTexts();
   closeAllPopups();
   vi.unstubAllGlobals();
 });
@@ -395,16 +398,16 @@ describe("character builder", () => {
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
     await screen.findByRole("radio", { name: "Flameheart" });
-    expect(screen.getByText(/This is called a subclass\. A Zealot chooses it at level 1, so pick one to finish this step\./)).toBeTruthy();
+    expect(screen.getByText(/This is called a calling\. A Zealot chooses it at level 1, so pick one to finish this step\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Skip subclass/ })).toBeNull();
     expect(stepBtn("Class").classList.contains("is-done")).toBe(false);
-    expect(sheet().getByRole("region", { name: "Subclass" })).toBeTruthy();
+    expect(sheet().getByRole("region", { name: "Calling" })).toBeTruthy();
     fireEvent.click(radio("Flameheart"));
     await waitFor(() => expect(pickBtn("Class").textContent).toContain("Flameheart"));
     expect(pickBtn("Class").textContent).toContain("Zealot \u2014 Flameheart");
     expect(stepBtn("Class").classList.contains("is-done")).toBe(true);
     expect(sheet().getByRole("link", { name: "Flameheart" }).getAttribute("href")).toBe("/classes/zz_flameheart");
-    openDetail("subclass");
+    openDetail("calling");
     expect(screen.getByText(/Armour class uses Dexterity/)).toBeTruthy();
   });
 
@@ -414,9 +417,9 @@ describe("character builder", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
     await waitFor(() => expect(pickBtn("Class").textContent).toContain("Brawler"));
     expect(screen.queryByRole("radio", { name: "Stonefist" })).toBeNull();
-    expect(screen.queryByText(/chooses a subclass/)).toBeNull();
+    expect(screen.queryByText(/chooses a path/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Skip subclass/ })).toBeNull();
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     expect(stepBtn("Class").classList.contains("is-done")).toBe(true);
   });
 
@@ -425,7 +428,7 @@ describe("character builder", () => {
     await screen.findByLabelText("Character name");
     expect(pickBtn("Class").textContent).toContain("Brawler");
     expect(pickBtn("Class").textContent).not.toContain("Stonefist");
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     expect(sheet().queryByRole("link", { name: "Stonefist" })).toBeNull();
     expect(sheet().queryByText("A zz skin of stone.")).toBeNull();
   });
@@ -758,7 +761,7 @@ describe("main nav", () => {
     it("never lists a tagline as a rules fact on the sheet", async () => {
       renderAt("/builder?name=Ada&class=zz_zealot&subclass=zz_flameheart");
       await waitFor(() => expect(sheet().getByText("A zz skin of embers.")).toBeTruthy());
-      openDetail("subclass");
+      openDetail("calling");
       expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
       expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("A zz skin of stone"))).toBe(false);
     });
@@ -1533,7 +1536,7 @@ describe("the coach's step row on a wide screen", () => {
 
   it("opens nothing on load when every step is done", async () => {
     // Hermit's language is picked in the saved draft.
-    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
     await screen.findByLabelText("Character name");
     for (const l of ["Class", "Race", "Ability scores", "Background", "Skills and languages", "Equipment"]) {
       expect(isOpen(l)).toBe(false);
@@ -1544,7 +1547,7 @@ describe("the coach's step row on a wide screen", () => {
   });
 
   it("has no Next button on the last step once everything else is done", async () => {
-    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
     await screen.findByLabelText("Character name");
     fireEvent.click(stepBtn("Equipment"));
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
@@ -1672,6 +1675,109 @@ describe("opening a value in place", () => {
     expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
   });
 
+  describe("folding away", () => {
+    // jsdom has nothing to animate with, so a fold shuts at once: this says otherwise.
+    const root = document.documentElement as unknown as { animate?: unknown };
+    beforeEach(() => void (root.animate = () => {}));
+    afterEach(() => {
+      delete root.animate;
+    });
+
+    const closing = () => [...document.querySelectorAll(".fold[data-closing]")];
+    const open = async () => {
+      renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+      await screen.findByLabelText("Character name");
+      fireEvent.click(head("STR"));
+    };
+
+    it("keeps what it showed, out of reach, until it has shut", async () => {
+      await open();
+      const text = opened()[0]!.textContent;
+      const id = head("STR").getAttribute("aria-controls")!;
+      fireEvent.click(head("STR"));
+      expect(head("STR").getAttribute("aria-expanded")).toBe("false");
+      expect(closing()).toHaveLength(1);
+      expect(closing()[0]!.hasAttribute("inert")).toBe(true);
+      expect(opened()[0]!.textContent).toBe(text);
+      expect(screen.queryByRole("region", { name: "Where strength comes from" })).toBeNull();
+      expect(document.getElementById(id)).toBeNull();
+      await waitFor(() => expect(opened()).toHaveLength(0));
+      expect(closing()).toHaveLength(0);
+    });
+
+    it("stays when opened again part way", async () => {
+      await open();
+      const detail = opened()[0]!;
+      fireEvent.click(head("STR"));
+      fireEvent.click(head("STR"));
+      expect(closing()).toHaveLength(0);
+      expect(screen.getByRole("region", { name: "Where strength comes from" })).toBe(detail);
+      await act(() => new Promise((done) => setTimeout(done, FOLD_MS + 50)));
+      expect(opened()).toEqual([detail]);
+    });
+
+    it("shuts one as another opens", async () => {
+      await open();
+      fireEvent.click(head("DEX"));
+      expect(opened()).toHaveLength(2);
+      expect(closing()).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Where dexterity comes from" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Where strength comes from" })).toBeNull();
+      await waitFor(() => expect(opened()).toHaveLength(1));
+      expect(head("DEX").getAttribute("aria-expanded")).toBe("true");
+    });
+
+    describe("what is below, on a swap", () => {
+      // Which elements are slid, to see that it is the one holding both boxes, and only on a swap.
+      let slid: { el: Element; frames: unknown }[] = [];
+      beforeEach(() => {
+        slid = [];
+        (Element.prototype as unknown as { animate: unknown }).animate = function (this: Element, frames: unknown) {
+          slid.push({ el: this, frames });
+          return { cancel: () => {} };
+        };
+      });
+      afterEach(() => {
+        delete (Element.prototype as unknown as { animate?: unknown }).animate;
+      });
+
+      it("slides what holds both, and leaves a lone open or close to the fold", async () => {
+        await open();
+        fireEvent.click(head("STR"));
+        fireEvent.click(head("STR"));
+        expect(slid).toHaveLength(0);
+        fireEvent.click(head("DEX"));
+        expect(slid).toHaveLength(1);
+        expect(slid[0]!.el.contains(box("STR"))).toBe(true);
+        expect(slid[0]!.el.contains(box("DEX"))).toBe(true);
+        expect(slid[0]!.frames).toEqual([{ height: "0px" }, { height: "0px" }]);
+        const shared = slid[0]!.el as HTMLElement;
+        expect(shared.style.overflow).toBe("clip");
+        await waitFor(() => expect(shared.style.overflow).toBe(""));
+        // The copy it was measured from is gone.
+        expect(document.querySelectorAll(".cb-sheet")).toHaveLength(1);
+      });
+
+      it("leaves no height held after presses in a row, and none with reduced motion", async () => {
+        await open();
+        for (const abbr of ["DEX", "CON", "STR"]) fireEvent.click(head(abbr));
+        await waitFor(() => expect([...document.querySelectorAll<HTMLElement>(".cb-sheet, .cb-sheet *")].filter((x) => x.style.overflow || x.style.width)).toEqual([]));
+        slid = [];
+        vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("reduced-motion"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+        fireEvent.click(head("DEX"));
+        expect(slid).toHaveLength(0);
+      });
+    });
+
+    it("shuts at once with reduced motion", async () => {
+      vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("reduced-motion"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+      await open();
+      fireEvent.click(head("STR"));
+      expect(opened()).toHaveLength(0);
+      expect(closing()).toHaveLength(0);
+    });
+  });
+
   it("shows the previewed sum in an opened value", async () => {
     renderAt("/builder");
     await openAbilities();
@@ -1795,6 +1901,10 @@ describe("phone layout", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Elvish/ }));
     expect(onChoose()).toBe(true);
     fireEvent.click(main());
+    // A class with spells has its own step, on the choices too.
+    expect(screen.getByRole("region", { name: "Choose spells" })).toBeTruthy();
+    expect(onChoose()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Skip to Equipment/ }));
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
     expect(onChoose()).toBe(true);
   });
@@ -2029,7 +2139,7 @@ describe("seeing where things come from", () => {
     fireEvent.click(mystic);
     await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-a")).toBe(true));
     expect(rowOf("Saves", "Wisdom").classList.contains("glow-a")).toBe(true);
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
     await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-b")).toBe(true));
@@ -2120,8 +2230,8 @@ describe("re-choosing what is already picked", () => {
     await screen.findByLabelText("Character name");
     fireEvent.click(stepBtn("Class"));
     fireEvent.mouseEnter(cardOf("Zealot"));
-    expect(boxOf("Subclass").textContent).toContain("Flameheart");
-    expect(boxOf("Subclass").textContent).not.toContain("was");
+    expect(boxOf("Calling").textContent).toContain("Flameheart");
+    expect(boxOf("Calling").textContent).not.toContain("was");
     fireEvent.click(radio("Zealot"));
     expect(draftUrl()).toContain("subclass=zz_flameheart");
   });
@@ -3274,11 +3384,14 @@ describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
     expect(boxOf("Speed").querySelector(".vit-btn")!.classList.contains("dim")).toBe(true);
   });
 
-  it("shows passive Perception as 10 plus the Perception total", async () => {
+  it("shows passive Perception from the Perception total, without its fixed start", async () => {
     renderAt("/builder?abp=8,8,8,8,12,8");
     await screen.findByLabelText("Character name");
     expect(boxOf("Passive Perception").textContent).toContain("11");
-    expect(explain("passive perception")).toContain("Passive Perception 11: 10 plus your Perception total +1.");
+    const opened = explain("passive perception");
+    expect(opened).toContain("You notice things this well without looking. The DM compares it with how well something is hidden.");
+    expect(opened).toContain("+1 Wisdom");
+    expect(opened).not.toMatch(/10|everyone starts|How well you notice/);
   });
 
   it("previews hit points when a point-buy '+' on Constitution is hovered, and clears on leave", async () => {
@@ -4208,7 +4321,7 @@ describe("equipment step", () => {
     });
 
     it("keeps its offer beside Finish once every step is done", async () => {
-      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
       await screen.findByLabelText("Character name");
       await openEquipment();
       await section();
@@ -5886,9 +5999,9 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
     renderAt("/builder?class=zz_zealot");
     await screen.findByLabelText("Character name");
     await openPick("Class");
-    expect(main().textContent).toBe("Choose a subclass");
+    expect(main().textContent).toBe("Choose a calling");
     fireEvent.click(main());
-    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Calling" }));
     fireEvent.click(screen.getByRole("radio", { name: "Flameheart" }));
     await waitFor(() => expect(main().textContent).toBe("Next: Race \u2192"));
     fireEvent.click(main());
@@ -5979,13 +6092,13 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
       expect(main().textContent).toBe("Choose a class");
       fireEvent.click(screen.getByRole("button", { name: "Choose Zealot" }));
       expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
-      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
-      expect(main().textContent).toBe("Choose a subclass");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Calling" }));
+      expect(main().textContent).toBe("Choose a calling");
     });
 
     it("offers Done once equipment is chosen", async () => {
       renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit`);
-      await screen.findByText(/Step \d of 6/);
+      await screen.findByText(/Step \d of 7/);
       fireEvent.click(stepBtn("Equipment"));
       fireEvent.click(screen.getByRole("button", { name: "Done \u2014 back to the sheet" }));
       expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
@@ -6019,7 +6132,7 @@ describe("what the coach says a choice changed", () => {
     expect(lines()).toEqual(BRAWLER);
     fireEvent.mouseLeave(radio("Zealot").closest(".b-card")!);
     await pickClass("Mystic");
-    expect(lines()).toEqual(["Hit points 7 before you fall", "Wisdom save +2 now trained", "Hit dice 1d6"]);
+    expect(lines()).toEqual(["Hit points 7 before you fall", "Wisdom save +2 now trained", "Spells 3 cantrips to choose", "Hit dice 1d6"]);
   });
 
   it("forgets it when the step changes, and keeps it forgotten on the way back", async () => {
@@ -6095,7 +6208,7 @@ describe("previews leave the prompts alone", () => {
 });
 
 describe("Finish, once everything is chosen", () => {
-  const DONE = `/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`;
+  const DONE = `/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`;
   const KEY = "table-forge.builder.coach";
   const main = () => document.querySelector(".nextbar-main") as HTMLButtonElement;
   const finishes = () => screen.queryAllByRole("button", { name: "Finish" });
@@ -6455,7 +6568,7 @@ describe("choosing on a wide screen with the coach hidden", () => {
     await hidden();
     press(slot("class"));
     press(option("Zealot"));
-    expect(dialog()!.textContent).toContain("Still to choose: a subclass");
+    expect(dialog()!.textContent).toContain("Still to choose: a calling");
     press(option("Flameheart"));
     await gone();
     // A finished one can be changed.

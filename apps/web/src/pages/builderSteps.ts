@@ -1,10 +1,11 @@
 import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type CheckedFeatureChoice, type FeatureChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import type { FeatureChoiceKind } from "@table-forge/shared";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
+import { article } from "./builder/questions.js";
 import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
 
-/** The six guided steps, in the order suggested to a beginner. The character's name is not a step. */
-export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "equipment";
+/** The guided steps, in the order suggested to a beginner. The character's name is not a step. "spells" is there only when there are spells to choose. */
+export type StepId = "class" | "race" | "abilities" | "background" | "skills" | "spells" | "equipment";
 
 export const STEPS: readonly { id: StepId; label: string }[] = [
   { id: "class", label: "Class" },
@@ -12,13 +13,21 @@ export const STEPS: readonly { id: StepId; label: string }[] = [
   { id: "abilities", label: "Ability scores" },
   { id: "background", label: "Background" },
   { id: "skills", label: "Skills and languages" },
+  { id: "spells", label: "Spells" },
   { id: "equipment", label: "Equipment" },
 ];
+
+/** The steps this character has: every one, or all but Spells. */
+export const stepList = (spells: boolean) => (spells ? STEPS : STEPS.filter((s) => s.id !== "spells"));
+/** The steps `done` has an answer for (see `stepsDone`). */
+const stepsIn = (done: Partial<Record<StepId, boolean>>) => STEPS.filter((s) => s.id in done);
 
 export interface StepInputs {
   /** Names of what is picked (null when nothing is). */
   className: string | null;
   subclassName: string | null;
+  /** What the picked class calls its subclass ("domain"); "subclass" when not given. */
+  subclassWord?: string;
   raceName: string | null;
   subraceName: string | null;
   /** True when the picked race has subraces, and none (or "just the race") has been chosen yet. */
@@ -42,6 +51,8 @@ export interface StepInputs {
   left?: Partial<Record<"class" | "race" | "background" | "skills" | "equipment", readonly Todo[]>>;
   /** What the picked records' features still ask for (see `featuresLeft`). */
   features?: Partial<Record<"class" | "race", readonly Todo[]>>;
+  /** Present only when there are spells to choose: what is left of them, and how many picks count. */
+  spells?: { left: readonly Todo[]; picked: number; total: number };
 }
 
 /** One thing still to choose in a step. */
@@ -118,11 +129,13 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
     return list && list.length > 0 ? [...list] : [fallback];
   };
   const tools = (step: "class" | "race" | "background") => listed(step, i.toolsDone[step], { target: "cards", label: "a tool" });
+  const word = i.subclassWord ?? "subclass";
+  const aSubclass = `${article(word)} ${word}`;
   switch (id) {
     case "class":
       if (i.className === null) return [{ target: "cards", label: "a class", say: "Choose a class" }];
       return [
-        ...(i.subclassPending ? [{ target: "subclass", label: "a subclass", say: "Choose a subclass" }] : []),
+        ...(i.subclassPending ? [{ target: "subclass", label: aSubclass, say: `Choose ${aSubclass}` }] : []),
         ...(i.stylePending ? [{ target: "style", label: "a Fighting Style" }] : []),
         ...(i.features?.class ?? []),
         ...tools("class"),
@@ -153,11 +166,13 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
       return tools("background");
     case "skills":
       if (i.className === null) return blocked("class", "class");
-      if (i.subclassPending) return blocked("class", "subclass");
+      if (i.subclassPending) return blocked("class", word);
       if (i.raceName === null) return blocked("race", "race");
       if (i.subracePending) return blocked("race", "subrace");
       if (i.backgroundName === null) return blocked("background", "background");
       return listed("skills", i.skills.complete, { target: "", label: "a skill or language" });
+    case "spells":
+      return [...(i.spells?.left ?? [])];
     case "equipment":
       if (i.className === null) return blocked("class", "class");
       if (i.backgroundName === null) return blocked("background", "background");
@@ -166,7 +181,7 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
 }
 
 export function stepsDone(i: StepInputs): Record<StepId, boolean> {
-  return Object.fromEntries(STEPS.map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
+  return Object.fromEntries(stepList(i.spells !== undefined).map((s) => [s.id, outstanding(s.id, i).length === 0])) as Record<StepId, boolean>;
 }
 
 /** Keeps the bar's message short, about two lines on a phone: names are dropped to stay within it (nothing is truncated). */
@@ -352,8 +367,8 @@ export function equipmentLeft(equipment: StartingEquipment, data: EquipmentData,
 }
 
 /** The first step that is not done and is not the one currently open (null when there is none). */
-export function nextStep(done: Record<StepId, boolean>, open: StepId | null): StepId | null {
-  return STEPS.find((s) => !done[s.id] && s.id !== open)?.id ?? null;
+export function nextStep(done: Partial<Record<StepId, boolean>>, open: StepId | null): StepId | null {
+  return stepsIn(done).find((s) => !done[s.id] && s.id !== open)?.id ?? null;
 }
 
 /**
@@ -364,20 +379,22 @@ export function afterPick(open: StepId, i: StepInputs): { target: string } | { s
   const left = outstanding(open, i);
   const first = left.find((t) => t.reload) ?? left[0];
   if (first) return { target: first.target };
-  const at = STEPS.findIndex((s) => s.id === open);
-  const step = [...STEPS.slice(at + 1), ...STEPS.slice(0, at)].find((s) => outstanding(s.id, i).some((t) => !t.blockedBy));
+  const steps = stepList(i.spells !== undefined);
+  const at = steps.findIndex((s) => s.id === open);
+  const step = [...steps.slice(at + 1), ...steps.slice(0, at)].find((s) => outstanding(s.id, i).some((t) => !t.blockedBy));
   return step ? { step: step.id } : null;
 }
 
 /** The step to open when the page loads: the first unfinished one, or none when all are done. */
-export function firstUnfinished(done: Record<StepId, boolean>): StepId | null {
-  return STEPS.find((s) => !done[s.id])?.id ?? null;
+export function firstUnfinished(done: Partial<Record<StepId, boolean>>): StepId | null {
+  return stepsIn(done).find((s) => !done[s.id])?.id ?? null;
 }
 
-/** The step after this one in bar order (null after the last). */
-export function stepAfter(id: StepId): StepId | null {
-  const i = STEPS.findIndex((s) => s.id === id);
-  return STEPS[i + 1]?.id ?? null;
+/** The step after this one in bar order (null after the last). `spells` says whether the character has that step. */
+export function stepAfter(id: StepId, spells = false): StepId | null {
+  const steps = stepList(spells || id === "spells");
+  const i = steps.findIndex((s) => s.id === id);
+  return steps[i + 1]?.id ?? null;
 }
 
 /** The one-line summary under a step's name in the bar. */
@@ -394,6 +411,11 @@ export function stepSummary(id: StepId, i: StepInputs, done: boolean): string {
       if (done) return total === 0 ? "Nothing to pick" : "All picked";
       if (i.className === null || i.raceName === null || i.backgroundName === null) return total === 0 ? "After class, race, background" : `${picked} of ${total} picked`;
       return `${picked} of ${total} picked`;
+    }
+    case "spells": {
+      if (done) return "All chosen";
+      const { picked, total } = i.spells ?? { picked: 0, total: 0 };
+      return `${picked} of ${total} chosen`;
     }
     case "equipment": {
       const { picked, total } = i.equipment;

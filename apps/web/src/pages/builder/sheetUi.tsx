@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { SheetEntry } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
+import { FOLD_MS, settle, still } from "./settle.js";
 import { useEntryView } from "./sheetView.js";
 import { hintForKey } from "./skillHints.js";
 
 /** The sheet's own interaction state: which value is opened in place (only one at a time) and which step's values are being pointed at. */
 export interface SheetUi {
   openKey: string | null;
-  toggle: (key: string) => void;
+  toggle: (key: string, pressed: Element) => void;
   /** While set, values that did not come from this step are faded. */
   source: StepId | null;
 }
@@ -24,13 +25,13 @@ export function useSheetUi(source: StepId | null): SheetUi {
       if (ev.key !== "Escape" || ev.defaultPrevented || (ev.target as Element | null)?.closest?.(".coach, .tray, .picker")) return;
       ev.stopPropagation();
       const had = document.activeElement?.closest("[data-opened]");
-      setOpenKey(null);
+      settle(null, () => setOpenKey(null));
       had?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [openKey]);
-  return { openKey, toggle: (key) => setOpenKey((k) => (k === key ? null : key)), source };
+  return { openKey, toggle: (key, pressed) => settle(pressed, () => setOpenKey((k) => (k === key ? null : key))), source };
 }
 
 /** The steps a value came from: its tags and the parts of its sum. */
@@ -67,20 +68,43 @@ export function useOpen(key: string, name: string) {
       "data-explain": name,
       "aria-expanded": open,
       "aria-controls": open ? id : undefined,
-      onClick: () => ui.toggle(key),
+      onClick: (e: { currentTarget: Element }) => ui.toggle(key, e.currentTarget),
     },
   };
 }
 
-/** The opened detail. It takes its own room (nothing is covered), and unfolds. */
-export function Fold({ at, children }: { at: ReturnType<typeof useOpen>; children: ReactNode }) {
+/**
+ * The opened detail. It takes its own room (nothing is covered), unfolds, and folds away again. While folding away it keeps showing
+ * what it showed, at the width it had (so that nothing rewraps taller), out of reach and no longer a region; then it is gone.
+ */
+export function Fold({ at, label = `Where ${at.name} comes from`, className = "why explain-pop", children }: { at: ReturnType<typeof useOpen>; label?: string; className?: string; children: ReactNode }) {
+  const { open } = at;
   const ref = useRef<HTMLDivElement>(null);
+  const kept = useRef(children);
+  if (open) kept.current = children;
+  const [mounted, setMounted] = useState(open);
+  if (mounted !== open && (open || still())) setMounted(open);
+  const closing = mounted && !open;
+  // The width to hold, read before anything moves: by the time the change shows, the box around it may be narrower.
+  const width = useRef(0);
+  if (closing) width.current ||= (ref.current?.firstElementChild?.firstElementChild as HTMLElement | null | undefined)?.offsetWidth ?? 0;
+  else width.current = 0;
+
+  useLayoutEffect(() => {
+    const content = ref.current?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
+    // Opened again part way: the held width is let go once it is back.
+    if (!content || (open && !content.style.width)) return;
+    if (!open) content.style.width = `${width.current}px`;
+    const timer = setTimeout(() => (open ? (content.style.width = "") : setMounted(false)), FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
+
   return (
-    <div ref={ref} className={`fold${at.open ? " o" : ""}`}>
+    <div ref={ref} className={`fold${open ? " o" : ""}`} data-closing={closing || undefined} inert={closing}>
       <div>
-        {at.open && (
-          <div id={at.id} role="region" aria-label={`Where ${at.name} comes from`} className="why explain-pop">
-            {children}
+        {(open || mounted) && (
+          <div id={open ? at.id : undefined} role={open ? "region" : undefined} aria-label={open ? label : undefined} className={className}>
+            {open ? children : kept.current}
           </div>
         )}
       </div>
@@ -103,7 +127,7 @@ export function Chips({ parts }: { parts: SheetEntry["parts"] }) {
 }
 
 /**
- * What an opened value says: the sum, when to use it, then anything more. An entry with no sum (nothing to show yet, or a list)
+ * What an opened value says: any lead, the sum, when to use it, then anything more. An entry with no sum (nothing to show yet, or a list)
  * says its own explanation; `withExplain` also gives it for a sum, where it names things the chips do not.
  */
 export function EntryDetail({ entry, hint, withExplain, children }: { entry: SheetEntry; hint?: string; withExplain?: boolean; children?: ReactNode }) {
@@ -111,10 +135,11 @@ export function EntryDetail({ entry, hint, withExplain, children }: { entry: She
   const showExplain = withExplain === true || !entry.parts;
   return (
     <>
+      {entry.lead && <p className="ab-pop-text">{entry.lead}</p>}
       <Chips parts={entry.parts} />
       {/* Not repeated when the explanation below already says it. */}
       {entry.caveat && !(showExplain && entry.explain.includes(entry.caveat)) && <p className="sheet-caveat">{entry.caveat}</p>}
-      {text && <p className="ab-pop-hint">{text}</p>}
+      {text && !entry.lead && <p className="ab-pop-hint">{text}</p>}
       {children}
       {showExplain && <p className="ab-pop-text">{entry.explain}</p>}
     </>

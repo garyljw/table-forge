@@ -1,4 +1,4 @@
-import { FIGHTING_STYLE_TEXT, formulaText, type FightingStyleChoice, type FightingStyleOption, type StartingEquipment, type Wearables, type Wearing } from "@table-forge/core";
+import { FIGHTING_STYLE_TEXT, type FightingStyleChoice, type FightingStyleOption, type StartingEquipment, type Wearables, type Wearing } from "@table-forge/core";
 import type { SheetEntry, SourceTag, SumPart } from "./builderSheet.js";
 import { originStepsOf } from "./builderOrigins.js";
 
@@ -24,27 +24,31 @@ export function armorClassEntry(w: Wearing, items: StartingEquipment["items"]): 
     else if (p.from === "feature" && p.owner) addTag(tags, { text: p.owner, step: "class" });
   }
   const messages = r.messages.map((m) => ({ kind: m.kind, code: m.code, text: m.text }));
-  let explain: string;
-  if (r.total === null) {
-    explain =
-      r.missing === "scores"
-        ? "Armour Class needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step."
-        : "Armour Class is not recorded for what you are wearing, so it cannot be worked out.";
-  } else {
-    explain = `Armour Class ${r.total}: ${r.basis ? `${r.basis}: ` : ""}${formulaText(r.parts)} = ${r.total}.`;
-  }
+  // The plain starting number is never shown; a feature that starts from it is named for what it adds.
+  const plain = (p: (typeof r.parts)[number]) => p.label === "Base" && p.value === 10;
+  const lead =
+    r.total === null
+      ? undefined
+      : `Enemies need ${r.total} or more to hit you.${r.parts.some((p) => p.from === "feature" && plain(p)) && r.basis ? ` ${r.basis} counts these:` : ""}`;
+  let explain =
+    lead ??
+    (r.missing === "scores"
+      ? "Armour Class needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step."
+      : "Armour Class is not recorded for what you are wearing, so it cannot be worked out.");
   if (messages.length > 0) explain += ` ${messages.map((m) => m.text).join(" ")}`;
-  // The first part is the starting number; the rest are added to it.
+  // A starting number (armour, or a feature's own) stands as it is; everything else is added to it.
   const parts: SumPart[] | undefined =
     r.total === null
       ? undefined
-      : r.parts.map((p, i) => ({
-          value: i === 0 ? String(p.value) : `${p.value < 0 ? "−" : "+"}${Math.abs(p.value)}`,
-          label: p.from === "base" ? "everyone starts here" : p.label === "Base" ? (r.basis ?? p.label) : p.label,
-          step: p.from === "armor" || p.from === "shield" ? origins(p.from)[0] : p.from === "feature" ? "class" : "abilities",
-        }));
+      : r.parts
+          .filter((p) => !plain(p))
+          .map((p) => ({
+            value: p.from === "armor" || p.label === "Base" ? String(p.value) : `${p.value < 0 ? "−" : "+"}${Math.abs(p.value)}`,
+            label: p.label === "Base" ? (r.basis ?? p.label) : p.label,
+            step: p.from === "armor" || p.from === "shield" ? origins(p.from)[0] : p.from === "feature" ? "class" : "abilities",
+          }));
   const gap = r.total !== null ? undefined : r.missing === "scores" ? ("scores" as const) : ("unrecorded" as const);
-  return { parts, gap, key: ARMOR_CLASS_KEY, label: "Armour Class", kind: "number", text: r.total === null ? "—" : String(r.total), tags, explain, messages };
+  return { parts, lead, gap, key: ARMOR_CLASS_KEY, label: "Armour Class", kind: "number", text: r.total === null ? "—" : String(r.total), tags, explain, messages };
 }
 
 /** The Fighting Style entry (only made when the class offers a choice at this level). */

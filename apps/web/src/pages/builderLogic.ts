@@ -23,6 +23,7 @@ import {
 } from "@table-forge/core";
 import { joinList } from "../format.js";
 import type { FeatureChoiceOption, AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
+import { BUILDER_DOCUMENTS } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
@@ -43,7 +44,7 @@ export interface Choice {
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /** TEMPORARY: the character builder only offers records from these documents. Widen this list to offer more books. */
-export const BUILDER_DOCUMENTS: readonly string[] = ["phb-2014"];
+export { BUILDER_DOCUMENTS };
 const allowed = (r: { summary: { documentKey: string } }) => BUILDER_DOCUMENTS.includes(r.summary.documentKey);
 
 /** The backgrounds the builder offers: those from `BUILDER_DOCUMENTS`, in the order the server sent them. */
@@ -170,6 +171,21 @@ export function backgroundChips(bg: BackgroundOption): string[] {
 
 /** The six final ability modifiers, or null when no ranking is possible. */
 export type FinalModifiers = Record<AbilityKey, number>;
+
+/** What moves a save number. The sheet gives the answer, never the fixed number it starts from. */
+export const saveGoesUp = (ability: AbilityKey) => `Your number goes up as your proficiency bonus and ${abilityName(ability)} do.`;
+
+/** What a class calls its subclass ("domain", "patron"): the last word of the feature that asks for one, else "subclass". */
+export function subclassWord(cls: ClassOption | null): string {
+  const fact = cls?.facts?.find((f) => f.kind === "subclassChoice");
+  return fact?.source.name.trim().split(/\s+/).pop()?.toLowerCase() || "subclass";
+}
+
+/** What these subclasses do for spells at `level`: `gives` some (free or to pick), only `adds` to the list to choose from, or neither. */
+export function subclassSpells(subs: readonly ClassOption[], level: number): "gives" | "adds" | null {
+  const kinds = new Set(subs.flatMap((s) => (s.facts ?? []).flatMap((f) => ("level" in f && f.level > level ? [] : [f.kind]))));
+  return kinds.has("spellGrant") || kinds.has("spellChoice") ? "gives" : kinds.has("spellListAdditions") ? "adds" : null;
+}
 
 /**
  * Whether to rank backgrounds, and the hint to show when not. Ranking needs a class and final modifiers that are not all the same

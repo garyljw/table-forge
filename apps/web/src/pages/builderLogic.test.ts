@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedBackgrounds, backgroundCards, backgroundChips, backgroundMatchState, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption } from "./builderLogic.js";
+import { allowedBackgrounds, backgroundCards, backgroundChips, backgroundMatchState, classChips, raceChips, subclassAtLevel1, splitRecommended, abilityTotals, formatModifier, type Card, type ClassOption, subclassWord } from "./builderLogic.js";
 import type { SpeciesIncreases } from "@table-forge/core";
 import type { AbilityKey, BuilderOptionsResponse } from "@table-forge/shared";
 
@@ -164,5 +164,16 @@ describe("backgrounds", () => {
       const m = mods({ dexterity: 1 });
       expect(backgroundMatchState(true, m)).toEqual({ modifiers: m, hint: null });
     });
+  });
+});
+
+describe("what a class calls its subclass", () => {
+  const asks = (name: string) => ({ facts: [{ kind: "subclassChoice", level: 1, source: { featureId: null, name } }] }) as unknown as ClassOption;
+
+  it("is the last word of the feature that asks, in lower case", () => {
+    expect(subclassWord(asks("Zorp Domain"))).toBe("domain");
+    expect(subclassWord(asks("Oozy Otherworldly Patron"))).toBe("patron");
+    expect(subclassWord({ facts: [] } as unknown as ClassOption)).toBe("subclass");
+    expect(subclassWord(null)).toBe("subclass");
   });
 });

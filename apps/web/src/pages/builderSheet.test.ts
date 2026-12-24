@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
-import { encodePicks } from "@table-forge/core";
+import { encodePicks, type Wearing } from "@table-forge/core";
 import { armorClassEntry } from "./builderArmor.js";
 import { NONE, buildSheetModel, deriveSelection, describeChange, diffSheets, joinAnd, withPatch, type SheetEntry } from "./builderSheet.js";
 
@@ -406,7 +406,8 @@ describe("Armour Class and the Fighting Style on the sheet model", () => {
     // Dexterity 14 (+2) and Constitution 12 (+1): 10 + 2 + 1.
     const m = mod("class=zz_guardian&abp=8,14,12,8,8,8");
     expect(m.armorClass!.text).toBe("13");
-    expect(m.armorClass!.explain).toBe("Armour Class 13: Zorp Defense: Base 10 + Dexterity 2 + Constitution 1 = 13.");
+    expect(m.armorClass!.explain).toBe("Enemies need 13 or more to hit you. Zorp Defense counts these:");
+    expect(m.armorClass!.parts!.map((p) => `${p.value} ${p.label}`)).toEqual(["+2 Dexterity", "+1 Constitution"]);
     expect(m.armorClass!.tags.map((t) => t.text)).toEqual(["Zorp-guardian", "Dexterity", "Constitution"]);
     expect(m.armorClass!.tags.map((t) => t.step)).toEqual(["class", "abilities", "abilities"]);
   });
@@ -453,6 +454,39 @@ describe("martial arts on the sheet model", () => {
     const on = buildSheetModel({ ...owned, wearing: { armorId: "zz_mail", shield: null } }, undefined, env)["attack.unarmed"]!;
     expect(on.text).toBe("+1 · 0 bludgeoning");
     expect(on.explain).toContain("Zorp Fists is off: you're wearing armour.");
+  });
+});
+
+describe("Armour Class and passive Perception never show their fixed 10", () => {
+  type Part = { label: string; value: number; from: string; owner: string | null };
+  const part = (label: string, value: number, from: string, owner: string | null = null): Part => ({ label, value, from, owner });
+  const ac = (parts: Part[], basis: string | null = null) => {
+    const total = parts.reduce((n, p) => n + p.value, 0);
+    return armorClassEntry({ result: { total, parts, basis, messages: [], missing: null }, armor: null, shield: null } as unknown as Wearing, []);
+  };
+  const chips = (e: SheetEntry) => e.parts!.map((p) => `${p.value} ${p.label}`);
+
+  it.each([
+    ["unarmoured", ac([part("Base", 10, "base"), part("Dexterity", 2, "ability")], "No armour"), 12, ["+2 Dexterity"], ""],
+    ["a negative Dexterity", ac([part("Base", 10, "base"), part("Dexterity", -1, "ability")], "No armour"), 9, ["−1 Dexterity"], ""],
+    ["worn armour", ac([part("Zorp mail", 16, "armor")]), 16, ["16 Zorp mail"], ""],
+    ["armour and a shield", ac([part("Zorp hide", 12, "armor"), part("Dexterity (max 2)", 2, "ability"), part("Zorp shield", 2, "shield")]), 16, ["12 Zorp hide", "+2 Dexterity (max 2)", "+2 Zorp shield"], ""],
+    ["a feature that starts from 10", ac([part("Base", 10, "feature", "Zorper"), part("Dexterity", 2, "ability"), part("Wisdom", 3, "ability")], "Zorp Calm"), 15, ["+2 Dexterity", "+3 Wisdom"], " Zorp Calm counts these:"],
+    ["a feature with its own number", ac([part("Base", 13, "feature", "Zorper"), part("Dexterity", 2, "ability")], "Zorp Scales"), 15, ["13 Zorp Scales", "+2 Dexterity"], ""],
+  ])("%s", (_, entry, total, expected, more) => {
+    expect(chips(entry)).toEqual(expected);
+    expect(entry.lead).toBe(`Enemies need ${total} or more to hit you.${more}`);
+    expect(entry.explain).not.toMatch(/\b10\b|everyone starts/);
+  });
+
+  it.each([
+    ["without proficiency", "abp=8,8,8,8,12,8", ["+1 Wisdom"]],
+    ["with proficiency", "abp=8,8,8,8,12,8&race=zz_drifter&pk=" + encodeURIComponent(encodePicks({ "zz_drifter#2": ["perception"] })), ["+1 Wisdom", "+2"]],
+  ])("passive Perception %s", (_, q, expected) => {
+    const e = model(q).passivePerception!;
+    expect(e.parts!.map((p) => (p.label === "Wisdom" ? `${p.value} ${p.label}` : p.value))).toEqual(expected);
+    expect(e.lead).toBe(e.explain);
+    expect(JSON.stringify([e.explain, e.parts])).not.toMatch(/\b10\b|everyone starts/);
   });
 });
 
@@ -504,7 +538,8 @@ describe("initiative and the parts behind each number", () => {
   it.each(CHARACTERS)("adds the parts up to what is shown (%s)", (q) => {
     const withParts = Object.values(model(q)).filter((e) => e.parts !== undefined);
     expect(withParts.length).toBeGreaterThan(0);
-    for (const e of withParts) {
+    // Armour Class and passive Perception leave their fixed start out of the chips.
+    for (const e of withParts.filter((x) => x.key !== "armorClass" && x.key !== "passivePerception")) {
       const shown = e.attack ? e.attack.bonus! : e.text;
       expect([e.key, e.parts!.reduce((n, p) => n + num(p.value), 0)]).toEqual([e.key, num(shown)]);
     }

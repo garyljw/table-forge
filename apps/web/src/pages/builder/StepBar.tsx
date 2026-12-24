@@ -1,13 +1,13 @@
 import type { Ref } from "react";
-import { STEPS, type StepId } from "../builderSteps.js";
+import { stepList, type StepId } from "../builderSteps.js";
 
-export const STEP_CLASS: Record<StepId, string> = { class: "st-class", race: "st-race", abilities: "st-abil", background: "st-bg", skills: "st-skills", equipment: "st-equipment" };
+export const STEP_CLASS: Record<StepId, string> = { class: "st-class", race: "st-race", abilities: "st-abil", background: "st-bg", skills: "st-skills", spells: "st-spells", equipment: "st-equipment" };
 
 /** What shows on screen where the full label is too long for the slim row. Screen readers get the full label. */
 const SHORT: Partial<Record<StepId, string>> = { abilities: "Scores", skills: "Skills" };
 
 /**
- * The slim row of the six steps: Class, Race, Ability scores, Background, Skills and languages, Equipment. Every step is a real button and any can be opened at any time.
+ * The slim row of the steps: Class, Race, Ability scores, Background, Skills and languages, Spells (only with spells to choose), Equipment. Every step is a real button and any can be opened at any time.
  */
 export function StepBar({
   open,
@@ -17,6 +17,7 @@ export function StepBar({
   controls,
   onSelect,
   buttonRef,
+  spells = false,
 }: {
   open: StepId | null;
   done: Record<StepId, boolean>;
@@ -26,12 +27,15 @@ export function StepBar({
   controls?: string;
   onSelect: (id: StepId) => void;
   buttonRef: (id: StepId) => Ref<HTMLButtonElement>;
+  /** True when there is a Spells step. */
+  spells?: boolean;
 }) {
-  const openIndex = STEPS.findIndex((s) => s.id === open);
+  const steps = stepList(spells);
+  const openIndex = steps.findIndex((s) => s.id === open);
   return (
     <nav className="stepbar-wrap" aria-label="Character steps">
-      <ol className="stepbar">
-        {STEPS.map((s, i) => (
+      <ol className={`stepbar${spells ? " has-spells" : ""}`}>
+        {steps.map((s, i) => (
           <li key={s.id} className={`step-item ${STEP_CLASS[s.id]}`}>
             <button
               type="button"
@@ -62,7 +66,7 @@ export function StepBar({
       </ol>
       {openIndex >= 0 && (
         <p className="step-count">
-          Step {openIndex + 1} of {STEPS.length}: {STEPS[openIndex]!.label}
+          Step {openIndex + 1} of {steps.length}: {steps[openIndex]!.label}
         </p>
       )}
     </nav>

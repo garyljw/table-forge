@@ -10,8 +10,10 @@ This is a design, not a progress note. Status is in [`character-sheet-progress.m
 
 So the coach never holds the spell list, and **can stay narrow**.
 
+**Because this step works differently from every other, the coach must say so outright** (owner, 2026-12-24): its heading sends the player to the sheet, a button takes them there, and the Spells section is lit and labelled while the step is open.
+
 ## Choosing
-- Tabs for each thing to choose, with a count: Cantrips, Spellbook (Wizard only), and Ready today or Spells you know. Plus "Only my picks".
+- Tabs for each thing to choose, with a count: Cantrips, Spellbook (Wizard only), and Prepared spells or Spells you know. ("Ready today" was dropped on 2026-12-24: it means nothing to a newcomer. Each tab says in plain words what its spells are.) Plus "Only my picks".
 - Each spell shows its name, a one-line summary in plain English and a + button. Pressing the name opens the full text in place.
 - The coach says what is being chosen and why, offers a few good picks, counts what is left, and has "Choose the rest for me" and Next.
 - Skills fold away while spells are being chosen, and come back afterwards.
@@ -24,9 +26,21 @@ So the coach never holds the spell list, and **can stay narrow**.
 - **Search** over names and summaries.
 - **Starting above level 1**, the coach splits the choosing into steps (8 from 1st level, then 4 from 2nd, then 2 from 3rd) and keeps to what could have been learned level by level.
 
+**Review when building level-up (owner, 2026-12-24):** Clerics, Druids and Paladins may prepare from their whole class list, so each new spell level adds all its spells at once. Check the choosing, the sheet's list of prepared spells and the spells page's "All you can prepare" with high-level ones. One spell level at a time, folded groups and search (above) are the starting point.
+
+## Reading the sheet (owner, 2026-12-24)
+- One block of the spells you can cast, in three columns, under two quiet labels: "Any time (cantrips)", then "Uses a spell slot (prepared)". Whitespace separates spells, not lines or boxes.
+- Counts show only while something is left to choose.
+- The spellbook is one line, "Spellbook: 6 spells, 4 prepared", with a link to its page. Unprepared spells are not listed on the sheet.
+
+## The spellbook page (owner, 2026-12-24)
+- Every spell the character has, with its full text, the prepared ones marked. Spells can be prepared and swapped there too. Other casters get the same page as "Your spells".
+- **Status effects are explained**: where a spell causes a condition, the page says what that condition does, from the conditions already in the rules data. Which spell causes which is recorded as a fact and checked against the book, never read out of the text: some spells only mention a condition.
+- It may be styled like a book later.
+
 ## Playing
 - One column for cantrips and one for each spell level, with that level's slots at the top.
-- Only spells that are ready are shown. The rest of the book is behind a button.
+- Only spells that are ready are shown. The rest of the book is on the spellbook page.
 - Cast uses the lowest slot that works. Opening a spell offers bigger slots, with what they add.
 - A rest button brings slots back (long rest, or short rest for a Warlock).
 - Attack cantrips also appear under Attacks.

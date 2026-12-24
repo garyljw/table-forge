@@ -1,4 +1,4 @@
-import { BuilderOptionsResponse } from "@table-forge/shared";
+import { BuilderOptionsResponse, BuilderSpellsResponse } from "@table-forge/shared";
 import { exports, env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { builderRoutes } from "../src/builder/routes.js";
 import { OTHER_USER, SERVICE_TOKEN, USER, type TestCaller } from "./identities.js";
 import { addBook, own, seedRules, setReplacesSrd } from "./seed.js";
 import { foldName } from "@table-forge/core";
-import { background, klass, species } from "./seed.js";
+import { background, klass, species, spell } from "./seed.js";
 
 // Facts are separate data: one `facts` row per record, served by GET /api/builder/options only with a visible record. All rows are invented.
 const src = { featureId: null, name: "Proficiencies" };
@@ -27,7 +27,7 @@ const backgroundFacts = (tool: string) => [
 const SECRET_TOOL = "Zorp's Glowtools";
 
 const j = JSON.stringify;
-async function addFacts(table: "classes" | "species" | "backgrounds" | "item_sets", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
+async function addFacts(table: "classes" | "species" | "backgrounds" | "item_sets" | "spells", recordId: string, documentKey: string, facts: unknown, raw?: string): Promise<void> {
   const data = raw ?? j({ table, recordId, documentKey, facts });
   await env.DB.prepare("INSERT INTO facts (record_id, record_table, document_key, data) VALUES (?, ?, ?, ?)").bind(recordId, table, documentKey, data).run();
 }
@@ -246,5 +246,84 @@ describe("authentication", () => {
     expect(res.status).toBe(rules.status);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual(await rules.json());
+  });
+});
+
+describe("builder spells", () => {
+  const SECRET_LINE = "Zorp the nearest foe.";
+  const lineFacts = (summary: string) => [{ kind: "spellLine", group: "hurt", summary }];
+
+  beforeEach(async () => {
+    const add = (id: string, name: string, documentKey: string, over: Parameters<typeof spell>[2] = {}) => {
+      const x = spell(id, name, { documentKey, ...over });
+      return env.DB.prepare("INSERT INTO spells (id, document_key, name, name_search, level, school, classes, concentration, ritual, casting_time, range_text, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, documentKey, name, foldName(name), x.level, x.school, `,${x.classes.join(",")},`, x.concentration ? 1 : 0, x.ritual ? 1 : 0, x.castingTime, x.range, j(x));
+    };
+    await env.DB.batch([
+      add("phb_zz-flash", "PHB Zz Flash", "phb-2014", { level: 0, classes: ["wizard", "cleric"], attackRoll: true, damageRoll: "1d8", damageTypes: ["fire"], concentration: true, components: { verbal: true, somatic: false, material: true, materialDescription: "a zz bead worth 50 gp", materialCostGp: 50, materialConsumed: true } }),
+      add("phb_zz-bare", "PHB Zz Bare", "phb-2014", { savingThrow: "wisdom", ritual: true, dmOnly: true }),
+      add("srd_zz-old", "SRD Zz Old", "srd-2014"),
+      add("secret_zz", "Hidden Zz", "secret-book"),
+    ]);
+    await addFacts("spells", "phb_zz-flash", "phb-2014", lineFacts(SECRET_LINE));
+    await addFacts("spells", "srd_zz-old", "srd-2014", lineFacts("Old zorp."));
+  });
+
+  const get = async (caller: TestCaller) => {
+    const app = new Hono<AppEnv>();
+    app.use("*", async (c, next) => {
+      if (caller) c.set("identity", caller);
+      await next();
+    });
+    app.route("/api/builder", builderRoutes);
+    const res = await app.request("https://example.com/api/builder/spells", {}, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    const text = await res.text();
+    return { text, spells: BuilderSpellsResponse.parse(JSON.parse(text)).spells };
+  };
+
+  it("gives an owner of the book its spells with their sums and facts, and no description", async () => {
+    await own(USER.email, "phb-2014");
+    const { spells, text } = await get(USER);
+    expect(spells.map((s) => s.id)).toEqual(["phb_zz-bare", "phb_zz-flash"]);
+    expect(spells[1]).toEqual({
+      id: "phb_zz-flash", documentKey: "phb-2014", name: "PHB Zz Flash", level: 0, school: "evocation", classes: ["wizard", "cleric"],
+      concentration: true, ritual: false, castingTime: "action", range: "60 feet",
+      attackRoll: true, savingThrow: null, damageRoll: "1d8", damageTypes: ["fire"], materialCostGp: 50, materialConsumed: true, facts: lineFacts(SECRET_LINE),
+    });
+    // dmOnly is not enforced, as for the options route.
+    expect(spells[0]).toMatchObject({ savingThrow: "wisdom", ritual: true, attackRoll: false, damageRoll: null, damageTypes: [], materialCostGp: null, materialConsumed: false, facts: null });
+    expect(text).not.toContain("description");
+    expect(text).not.toContain("zz bead");
+  });
+
+  it("gives malformed or mismatched facts as null", async () => {
+    await own(USER.email, "phb-2014");
+    const facts = async () => (await get(USER)).spells.find((s) => s.id === "phb_zz-flash")?.facts;
+    const set = (data: string) => env.DB.prepare("UPDATE facts SET data = ? WHERE record_id = 'phb_zz-flash'").bind(data).run();
+    await set("{not json");
+    expect(await facts()).toBeNull();
+    await set(j({ table: "spells", recordId: "phb_zz-flash", documentKey: "phb-2014", facts: [{ kind: "nope" }] }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "spells", recordId: "phb_zz-bare", documentKey: "phb-2014", facts: lineFacts("Other.") }));
+    expect(await facts()).toBeNull();
+    await set(j({ table: "classes", recordId: "phb_zz-flash", documentKey: "phb-2014", facts: [] }));
+    expect(await facts()).toBeNull();
+  });
+
+  it.each([
+    ["a signed-in user who owns no book", OTHER_USER],
+    ["a caller who is not a user", SERVICE_TOKEN],
+  ] as [string, TestCaller][])("gives %s none of the book's spells or their facts", async (_l, caller) => {
+    await own(USER.email, "phb-2014");
+    const { spells, text } = await get(caller);
+    expect(spells).toEqual([]);
+    for (const needle of ["phb_zz", "PHB Zz", SECRET_LINE, "Hidden Zz", "Old zorp"]) expect(text).not.toContain(needle);
+  });
+
+  it("rejects an unauthenticated request like the other /api routes", async () => {
+    const res = await exports.default.fetch(new Request("https://example.com/api/builder/spells"));
+    expect(res.status).toBe(401);
   });
 });

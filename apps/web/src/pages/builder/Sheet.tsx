@@ -42,6 +42,8 @@ export interface SheetBodyProps {
   scoreControls?: ScoreControls | null;
   /** The skill rows that can be picked from, while the sheet is picking. */
   skillRows?: SkillRowPicks | null;
+  /** The Spells section, for a character with magic. */
+  spells?: ReactNode;
   /** Changes with the step (and a reset): the blocks may get shorter again. */
   hold: string;
 }
@@ -123,6 +125,7 @@ export function SheetBody(props: SheetBodyProps) {
         <AbilityNotes {...props} />
       </Tallest>
       <PickerSite at="notes" />
+      {props.spells}
       {/* Across the whole sheet, above the box whose buttons open it. */}
       <PickerSite at="equipment" />
       <Tallest className="low" hold={hold} spare={tryingGear ? 96 : 0}>

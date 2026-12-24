@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { capitalise, castingTimeLabel, spellSubtitle, titleKey } from "../format.js";
 import { Markdown } from "./Markdown.js";
 
-function componentsText(c: Spell["components"]): string {
+export function componentsText(c: Spell["components"]): string {
   const parts: string[] = [];
   if (c.verbal) parts.push("V");
   if (c.somatic) parts.push("S");
