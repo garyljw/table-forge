@@ -90,7 +90,6 @@ export function VitalsRow({ display, worn, onWear }: { display: SheetModel; /** 
       </Vital>
       <Vital entry={profBonus} title="Proficiency bonus" hint={VITAL_HINTS.profBonus} />
       <Vital entry={passivePerception} title="Passive Perception" hint={VITAL_HINTS.passivePerception} small={<Small entry={darkvision} label="Darkvision" />}>
-        {passivePerception?.parts && <p className="ab-pop-text">{passivePerception.explain}</p>}
         {darkvision && <p>{darkvision.explain}</p>}
       </Vital>
     </div>

@@ -103,7 +103,7 @@ export function Chips({ parts }: { parts: SheetEntry["parts"] }) {
 }
 
 /**
- * What an opened value says: the sum, when to use it, then anything more. An entry with no sum (nothing to show yet, or a list)
+ * What an opened value says: any lead, the sum, when to use it, then anything more. An entry with no sum (nothing to show yet, or a list)
  * says its own explanation; `withExplain` also gives it for a sum, where it names things the chips do not.
  */
 export function EntryDetail({ entry, hint, withExplain, children }: { entry: SheetEntry; hint?: string; withExplain?: boolean; children?: ReactNode }) {
@@ -111,10 +111,11 @@ export function EntryDetail({ entry, hint, withExplain, children }: { entry: She
   const showExplain = withExplain === true || !entry.parts;
   return (
     <>
+      {entry.lead && <p className="ab-pop-text">{entry.lead}</p>}
       <Chips parts={entry.parts} />
       {/* Not repeated when the explanation below already says it. */}
       {entry.caveat && !(showExplain && entry.explain.includes(entry.caveat)) && <p className="sheet-caveat">{entry.caveat}</p>}
-      {text && <p className="ab-pop-hint">{text}</p>}
+      {text && !entry.lead && <p className="ab-pop-hint">{text}</p>}
       {children}
       {showExplain && <p className="ab-pop-text">{entry.explain}</p>}
     </>

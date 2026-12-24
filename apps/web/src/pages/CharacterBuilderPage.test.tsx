@@ -3278,11 +3278,14 @@ describe("the vitals row: hit points, hit dice, speed, size and senses", () => {
     expect(boxOf("Speed").querySelector(".vit-btn")!.classList.contains("dim")).toBe(true);
   });
 
-  it("shows passive Perception as 10 plus the Perception total", async () => {
+  it("shows passive Perception from the Perception total, without its fixed start", async () => {
     renderAt("/builder?abp=8,8,8,8,12,8");
     await screen.findByLabelText("Character name");
     expect(boxOf("Passive Perception").textContent).toContain("11");
-    expect(explain("passive perception")).toContain("Passive Perception 11: 10 plus your Perception total +1.");
+    const opened = explain("passive perception");
+    expect(opened).toContain("You notice things this well without looking. The DM compares it with how well something is hidden.");
+    expect(opened).toContain("+1 Wisdom");
+    expect(opened).not.toMatch(/10|everyone starts|How well you notice/);
   });
 
   it("previews hit points when a point-buy '+' on Constitution is hovered, and clears on leave", async () => {

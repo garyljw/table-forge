@@ -250,6 +250,8 @@ export interface SheetEntry {
   parts?: SumPart[];
   /** Something the parts cannot say, shown with them whenever the value is opened (for example that proficiency is not known yet). */
   caveat?: string;
+  /** What the value means in play, said before its chips and in place of its hint. */
+  lead?: string;
   /** Why there is no value: the thing still to pick or set, or that the picked records do not record it. */
   gap?: "class" | "race" | "scores" | "unrecorded";
   /** Ability entries only. */
@@ -369,6 +371,8 @@ export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): st
 
 /** Each weapon's category by its record id, once the weapons are loaded. Without it no specific weapon is marked as already covered. */
 export type WeaponCategories = ReadonlyMap<string, WeaponCategory>;
+
+const PASSIVE_LEAD = "You notice things this well without looking. The DM compares it with how well something is hidden.";
 
 /** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
 export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV, spells: SpellsState = NO_SPELLS): SheetModel {
@@ -628,7 +632,7 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
       : { ...text("initiative", "Initiative", signed(init), [{ text: dex, step: "abilities" }], `Initiative ${signed(init)}: your Dexterity modifier.`, "number"), parts: [{ value: signed(init), label: dex, step: "abilities" }] },
   );
 
-  // Passive Perception: 10 plus the Perception total, so proficiency and expertise count.
+  // Passive Perception comes from the Perception total, so proficiency and expertise count. The chips leave out its fixed start.
   const perception = model["skill.perception"];
   const total = perception?.total ?? null;
   const passive = passivePerception(total === null ? null : [{ skill: "perception", total }]);
@@ -636,8 +640,9 @@ function vitalEntries(s: Selection, model: SheetModel, speedPenalty: SpeedPenalt
     passive === null
       ? { ...text("passivePerception", "Passive Perception", null, [], "Passive Perception needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.", "number"), gap: "scores" }
       : {
-          ...text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], `Passive Perception ${passive}: 10 plus your Perception total ${perception?.text ?? ""}.`, "number"),
-          parts: [{ value: "10", label: "everyone starts here", step: "abilities" }, ...(perception?.parts ?? [])],
+          ...text("passivePerception", "Passive Perception", String(passive), perception?.tags ?? [], PASSIVE_LEAD, "number"),
+          lead: PASSIVE_LEAD,
+          parts: perception?.parts ?? [],
         },
   );
   return out;
