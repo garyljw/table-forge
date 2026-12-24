@@ -85,7 +85,7 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
-import { choiceTitles, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
+import { choiceTitles, joinAnd, pendingTitles, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
@@ -227,6 +227,8 @@ export interface SheetEntry {
   /** Saving throw and skill entries: the name on its own ("Stealth"); `sub` is the muted part ("Dexterity"). */
   short?: string;
   sub?: string;
+  /** For the "Still to choose" lines: what each item is matched and linked by, where its shown text changes with picks. */
+  itemIds?: string[];
   /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
   itemTags?: SourceTag[][];
   /** For the equipment list: each item's contents when it is a pack that opens, else null, in the same order as `items`. */
@@ -797,15 +799,19 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
   const titles = choiceTitles(pickInput(s, mods));
+  const shown = pendingTitles(pickInput(s, mods));
   const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
   const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
-    const items = list.map((c) => titles.get(c.id)!);
+    const ids = list.map((c) => titles.get(c.id)!);
+    const items = list.map((c) => shown.get(c.id)!);
     return {
       key,
       label,
       kind: "text",
-      text: items.length > 0 ? items.join("; ") : NONE,
+      // The titles, so that a pick that only shortens what is left is not a change to the sheet.
+      text: ids.length > 0 ? ids.join("; ") : NONE,
       items,
+      itemIds: ids,
       itemTags: list.map((c) => [{ text: c.ownerName, step: STEP_OF_ROLE[c.ownerRole] }]),
       tags: [],
       explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. Pick them in the Skills and languages step.` : none,

@@ -236,7 +236,9 @@ describe("proficiency bonus, saving throws and skills", () => {
     const done = model(`class=zz_brawler&pk=${pk({ "zz_brawler#5": ["athletics", "history"] })}`);
     expect(done.skillChoices!.items).toEqual([]);
     const bad = model(`class=zz_brawler&pk=${pk({ "zz_brawler#5": ["athletics", "perception"] })}`);
-    expect(bad.skillChoices!.items).toEqual(["Brawler: choose 2 skills"]);
+    expect(bad.skillChoices!.items).toEqual(["Brawler: choose 1 more skill"]);
+    // Linked and compared by the title, which a part-made choice keeps.
+    expect(bad.skillChoices).toMatchObject({ itemIds: ["Brawler: choose 2 skills"], text: "Brawler: choose 2 skills" });
   });
 
   it("gives picked skills their totals and sources, and expertise doubles the bonus", () => {
@@ -276,7 +278,7 @@ describe("proficiency bonus, saving throws and skills", () => {
     const picked = mk(`race=zz_polyglot&pk=${pk({ "zz_polyglot#1": ["Elvish", "Dwarvish"] })}`);
     // Dwarvish is already given, so that pick does not count.
     expect(picked.languages!.items).toEqual(["Dwarvish", "Elvish"]);
-    expect(picked.languageChoices!.items).toEqual(["Polyglot: choose 2 languages"]);
+    expect(picked.languageChoices!.items).toEqual(["Polyglot: choose 1 more language"]);
     const full = mk(`race=zz_polyglot&pk=${pk({ "zz_polyglot#1": ["Elvish", "Giant"] })}`);
     expect(full.languages!.items).toEqual(["Dwarvish", "Elvish", "Giant"]);
     expect(full.languageChoices!.items).toEqual([]);

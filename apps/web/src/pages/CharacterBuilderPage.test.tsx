@@ -2623,7 +2623,7 @@ describe("skills and languages step", () => {
     const bg = within(boxOf("Background"));
     expect(bg.getByText("Elvish")).toBeTruthy();
     expect(bg.getByText("1 of your choice — picked later")).toBeTruthy();
-    expect(langs.getByRole("button", { name: "Wayfarer: choose 2 languages" })).toBeTruthy();
+    expect(langs.getByRole("button", { name: "Wayfarer: choose 1 more language" })).toBeTruthy();
   });
 
   it("expertise offers only skills the character is proficient in (and thieves' tools), shows current and doubled totals, and doubles the sheet row", async () => {
@@ -2846,10 +2846,71 @@ describe("skills and languages step", () => {
 
     it("a pick made invalid later can be removed with the coach hidden", async () => {
       await hidden(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
-      expect(within(onSheet()).getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
+      expect(within(onSheet()).getByRole("alert").textContent).toContain("Drillhand already gives you Athletics, so choose another skill.");
       fireEvent.click(within(onSheet()).getByRole("button", { name: "Remove Athletics" }));
       expect(within(onSheet()).queryByRole("alert")).toBeNull();
       expect(stored().pk).not.toContain("athletics");
+    });
+
+    /** A pick of Athletics that the background then gives too, beside a good one. */
+    const WASTED = `/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`;
+    const LEFT = "Brawler: choose 1 more skill";
+
+    it("counts only good picks, and one press replaces a wasted one (coach hidden)", async () => {
+      await hidden(WASTED);
+      expect(choiceBtn(BRAWLER).textContent).toContain("1 of 2");
+      // The wasted pick looks like any taken skill, and is not said to be pressed.
+      expect(rowOf("Skills", "Athletics").hasAttribute("data-pick")).toBe(false);
+      expect(rowBtn("Athletics").hasAttribute("aria-pressed")).toBe(false);
+      expect(rowBtn("Athletics").textContent).toContain("your pick is wasted: press to remove it");
+      expect(rowOf("Skills", "History").getAttribute("data-pick")).toBe("open");
+      // The line says what is left, and leads to the choice as before.
+      fireEvent.click(choiceBtn(BRAWLER));
+      expect(marked()).toEqual([]);
+      fireEvent.click(within(onSheet()).getByRole("button", { name: LEFT }));
+      expect(activeTitle()).toBe(BRAWLER);
+      expect(document.activeElement!.closest("[data-pick]")).not.toBeNull();
+      fireEvent.click(rowBtn("History"));
+      expect(stored().pk).toContain("history");
+      expect(stored().pk).toContain("nature");
+      expect(stored().pk).not.toContain("athletics");
+      expect(within(onSheet()).queryByRole("alert")).toBeNull();
+      expect(within(onSheet()).queryByRole("button", { name: LEFT })).toBeNull();
+      expect(choiceBtn(BRAWLER).textContent).toContain("2 of 2");
+      expect(marked()).toEqual([]);
+    });
+
+    it("can also just take the wasted pick away by pressing its row", async () => {
+      await hidden(WASTED);
+      fireEvent.click(rowBtn("Athletics"));
+      expect(stored().pk).not.toContain("athletics");
+      expect(stored().pk).toContain("nature");
+    });
+
+    it("counts only good picks, and one press replaces a wasted one (coach shown)", async () => {
+      renderAt(WASTED);
+      const panel = within(await openSkills());
+      const group = panel.getByRole("group", { name: BRAWLER });
+      expect(within(group).getByText("1 of 2 picked")).toBeTruthy();
+      expect(within(group).getByRole("alert").textContent).toBe("Drillhand already gives you Athletics, so choose another skill.");
+      expect(within(onSheet()).getByRole("button", { name: LEFT })).toBeTruthy();
+      expect(opt(group, "History").getAttribute("aria-disabled")).toBeNull();
+      fireEvent.click(opt(group, "History"));
+      expect(within(group).getByText("2 of 2 picked \u2713")).toBeTruthy();
+      expect(within(group).queryByRole("alert")).toBeNull();
+      expect(opt(group, "Nature").getAttribute("aria-pressed")).toBe("true");
+      expect(within(onSheet()).queryByRole("button", { name: LEFT })).toBeNull();
+    });
+
+    it("does the same for a language", async () => {
+      await hidden(`${BASE}${pk({ "zz_wayfarer#4": ["Dwarvish", "Common"] })}`);
+      fireEvent.click(within(onSheet()).getByRole("button", { name: "Wayfarer: choose 1 more language" }));
+      const group = within(screen.getByRole("region", { name: "Choose languages" })).getByRole("group", { name: "Wayfarer: choose 2 languages" });
+      expect(within(group).getByText("1 of 2 picked")).toBeTruthy();
+      fireEvent.click(opt(group, "Giant"));
+      expect(within(group).getByText("2 of 2 picked \u2713")).toBeTruthy();
+      expect(stored().pk).toContain("Common");
+      expect(stored().pk).not.toContain("Dwarvish");
     });
 
     it("'Still to choose' leads to the rows without opening the coach, and languages open their picker", async () => {

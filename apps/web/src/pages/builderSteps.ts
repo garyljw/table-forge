@@ -240,15 +240,17 @@ export function todoMessage(all: readonly Todo[]): string {
 const many = (n: number, one: string) => (n === 1 ? `${/^[aeiou]/i.test(one) ? "an" : "a"} ${one}` : `${n} ${one}s`);
 
 /**
- * What an unfinished choice needs: the picks there is still room for (every stored one takes a place, valid or not), and a fix
- * when something stored is wrong.
+ * What an unfinished choice needs: the picks still to make, and a fix when something stored is wrong. A stored tool pick takes a
+ * place, valid or not.
  */
 function choiceLeft(c: BuilderChoice, checked: CheckedChoice | undefined, names: (n: number) => { label: string; short?: string; kind: string; plural: (n: number) => string }, fix: string): Todo[] {
   const target = `${c.kind === "tool" ? "tool" : "pick"}:${c.id}`;
-  const n = Math.max(0, c.count - (checked?.picks.length ?? 0));
+  // Outside tools a wasted pick takes no room (the next press replaces it), so only valid picks count and it is not a fix of its own.
+  const tool = c.kind === "tool";
+  const n = Math.max(0, c.count - ((tool ? checked?.picks : checked?.valid)?.length ?? 0));
   return [
     ...(n > 0 ? [{ target, ...names(n), count: n }] : []),
-    ...(n === 0 || (checked?.problems.length ?? 0) > 0 ? [{ target, label: fix, fix: true }] : []),
+    ...(n === 0 || (tool && (checked?.problems.length ?? 0) > 0) ? [{ target, label: fix, fix: true }] : []),
   ];
 }
 

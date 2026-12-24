@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuilderChoice, CheckedChoice, Modifiers } from "@table-forge/core";
-import { activeAfterPick, activeChoice, afterPress, bestPicks, choiceTitles, pickOptions, rowPicks, type PickInput } from "./builderPicks.js";
+import { activeAfterPick, activeChoice, afterPress, bestPicks, choiceTitles, pendingTitles, pickOptions, problemText, rowPicks, type PickInput } from "./builderPicks.js";
 
 const mods: Modifiers = { strength: 3, dexterity: 3, constitution: 0, intelligence: 0, wisdom: 1, charisma: 0 };
 
@@ -99,11 +99,46 @@ describe("picking on the sheet", () => {
   const done = (picks: string[]): CheckedChoice => ({ picks, problems: [], valid: picks, complete: true });
 
   it("says what a press leaves: toggle, taken, full, and a single pick swapping", () => {
-    expect(afterPress(a, [], "stealth", false)).toEqual(["stealth"]);
-    expect(afterPress(a, ["stealth"], "stealth", true)).toEqual([]);
-    expect(afterPress(a, [], "stealth", true)).toBeNull();
-    expect(afterPress(a, ["athletics", "stealth"], "perception", false)).toBeNull();
-    expect(afterPress(b, ["history"], "insight", false)).toEqual(["insight"]);
+    expect(afterPress(a, undefined, "stealth", false)).toEqual(["stealth"]);
+    expect(afterPress(a, done(["stealth"]), "stealth", true)).toEqual([]);
+    expect(afterPress(a, undefined, "stealth", true)).toBeNull();
+    expect(afterPress(a, done(["athletics", "stealth"]), "perception", false)).toBeNull();
+    expect(afterPress(b, done(["history"]), "insight", false)).toEqual(["insight"]);
+  });
+
+  const flagged = (picks: string[], valid: string[], ...problems: CheckedChoice["problems"]): CheckedChoice => ({ picks, valid, problems, complete: false });
+  const have = (value: string) => ({ value, reason: "alreadyHave" as const });
+
+  it("replaces the first wasted pick of a full choice, never a valid one", () => {
+    const one = flagged(["athletics", "stealth"], ["stealth"], have("athletics"));
+    expect(afterPress(a, one, "perception", false)).toEqual(["perception", "stealth"]);
+    expect(afterPress(a, one, "athletics", true)).toEqual(["stealth"]);
+    expect(afterPress(a, one, "perception", true)).toBeNull();
+    expect(afterPress(a, flagged(["athletics", "stealth"], [], have("athletics"), have("stealth")), "perception", false)).toEqual(["perception", "stealth"]);
+    expect(afterPress(a, flagged(["stealth", "stealth"], ["stealth"], { value: "stealth", reason: "pickedTwice" }), "perception", false)).toEqual(["stealth", "perception"]);
+    // Every place already granted: an extra flagged pick does not let a press in.
+    expect(afterPress(a, flagged(["athletics", "stealth", "perception"], ["stealth", "perception"], have("athletics")), "history", false)).toBeNull();
+  });
+
+  it("moves on when a press replaces the wasted pick and finishes the choice", () => {
+    const i = { a: flagged(["athletics", "stealth"], ["stealth"], have("athletics")) };
+    expect(activeAfterPick([a, b], i, a, ["perception", "stealth"])).toBe("b");
+    // Only taking the wasted pick away leaves the choice unfinished.
+    expect(activeAfterPick([a, b], i, a, ["stealth"])).toBe("a");
+  });
+
+  it("marks a wasted pick on its row", () => {
+    const i = input([a], { a: flagged(["athletics", "stealth"], ["stealth"], have("athletics")) });
+    expect(Object.fromEntries(rowPicks(i, a).map((r) => [r.skill, r.state]))).toEqual({ athletics: "wasted", stealth: "picked", perception: "open" });
+  });
+
+  it("words what is left once something valid is picked, and why a pick is wasted", () => {
+    const e = choice({ id: "e", kind: "expertise", options: ["stealth"] });
+    const l = choice({ id: "l2", kind: "language", options: ["Common"] });
+    const some = input([a, e, l], { a: checked(["stealth"]), e: checked(["stealth"]), l2: checked(["Common"]) });
+    expect([...pendingTitles(some).values()]).toEqual(["Fighter: choose 1 more skill", "Fighter: choose 1 more for expertise", "Fighter: choose 1 more language"]);
+    expect([...pendingTitles(input([a, e, l])).values()]).toEqual(["Fighter: choose 2 skills", "Fighter: choose 2 for expertise", "Fighter: choose 2 languages"]);
+    expect(problemText(input([a]), a, have("athletics"))).toBe("You already have Athletics, so choose another skill.");
   });
 
   it("the active choice is the one asked for, else the first unfinished, never a language one", () => {

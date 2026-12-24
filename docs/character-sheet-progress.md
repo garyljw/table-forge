@@ -168,6 +168,7 @@ Background to the gaps:
     - **Order of release:** deploy the app before importing these facts. An older app does not know the kind, and treats a record's facts as missing.
     - Not yet tried: Safari, a real phone.
     - How to try it: laptop: `/builder`, pick a class, race and background, and scroll to Features and traits under Training; press a line for its rules; point at another class to preview. Phone: the Sheet view.
+  - [x] **Fix: a pick another choice now gives (owner, 2026-12-24).** Built on the same branch. Counts and "Still to choose" say what is really left ("choose 1 more skill"); pressing another option replaces the wasted pick in one press (`afterPress`), and nothing is dropped without a press. Skills, expertise and languages; tools and equipment are unchanged. "Still to choose" entries carry `itemIds` (the full titles) for their links.
   - [ ] **7b. The missing choices:** Dragonborn ancestry, Ranger favoured enemy (with its language) and terrain, Draconic Bloodline ancestor. They go in the Race and Class steps, not a step of their own; the language in Skills and languages.
   - [ ] **7c. The character's own numbers in the lines** (such as a save DC or healing), each explained when opened.
 - [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md).

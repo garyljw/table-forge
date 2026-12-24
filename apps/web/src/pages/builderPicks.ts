@@ -85,6 +85,24 @@ export function choiceTitles(i: PickInput): Map<string, string> {
   return distinctTitles(skillStepChoices(i.choices), (c) => c.id, (c) => choiceTitle(i, c), (c) => `${choiceTitle(i, c)} (${c.sourceName})`);
 }
 
+/** How many picks `c` still needs: only valid picks count. */
+const leftOf = (i: PickInput, c: BuilderChoice) => Math.max(0, c.count - (i.checked[c.id]?.valid.length ?? 0));
+
+/**
+ * The "Still to choose" wording for each step-5 choice: its title, or once something valid is picked, what is left ("Fighter: choose 1
+ * more skill"). Only for showing: a choice is matched and linked by its `choiceTitles` title, which does not change with picks.
+ */
+export function pendingTitles(i: PickInput): Map<string, string> {
+  const text = (c: BuilderChoice) => {
+    const n = leftOf(i, c);
+    if (n === 0 || n === c.count) return choiceTitle(i, c);
+    if (c.kind === "expertise") return `${c.ownerName}: choose ${n} more for expertise`;
+    const noun = c.kind === "language" ? "language" : "skill";
+    return `${c.ownerName}: choose ${n} more ${noun}${n === 1 ? "" : "s"}${c.expertise ? " (double proficiency)" : ""}`;
+  };
+  return distinctTitles(skillStepChoices(i.choices), (c) => c.id, text, (c) => `${text(c)} (${c.sourceName})`);
+}
+
 /** One thing a player can pick. */
 export interface PickOption {
   value: string;
@@ -187,8 +205,10 @@ export function problemText(i: PickInput, c: BuilderChoice, p: PickProblem): str
   const label = option?.label ?? p.value;
   const noun = c.kind === "language" ? "language" : "skill";
   switch (p.reason) {
-    case "alreadyHave":
-      return option?.takenBy ? `${option.takenBy} now gives ${label} — pick another ${noun}.` : `${label} is already given to you — pick another ${noun}.`;
+    case "alreadyHave": {
+      const several = c.kind === "skill" && new Set(fixedSkillOwners(i).get(p.value as SkillKey)).size > 1;
+      return option?.takenBy ? `${option.takenBy} already ${several ? "give" : "gives"} you ${label}, so choose another ${noun}.` : `You already have ${label}, so choose another ${noun}.`;
+    }
     case "notAnOption":
       return `${label} is not one of the options — pick another ${noun}.`;
     case "pickedTwice":
@@ -208,11 +228,21 @@ export function skillsProgress(choices: readonly BuilderChoice[], checked: Reado
   };
 }
 
-/** The picks a press on `value` would leave, or null when the press does nothing: taken, or the choice is full (a single pick swaps). */
-export function afterPress(c: BuilderChoice, picks: readonly string[], value: string, taken: boolean): string[] | null {
+/**
+ * The picks a press on `value` would leave, or null when the press does nothing: taken, or the choice is full (a single pick swaps).
+ * A wasted pick takes no room: while valid picks are short, the first flagged one is replaced. A valid pick never is.
+ */
+export function afterPress(c: BuilderChoice, checked: Pick<CheckedChoice, "picks" | "problems" | "valid"> | undefined, value: string, taken: boolean): string[] | null {
+  const picks = checked?.picks ?? [];
   if (picks.includes(value)) return picks.filter((x) => x !== value);
   if (taken) return null;
   if (picks.length < c.count) return [...picks, value];
+  const bad = checked!.problems[0];
+  if (bad && checked!.valid.length < c.count) {
+    // Of a pick made twice, it is the second that is wasted.
+    const at = bad.reason === "pickedTwice" ? picks.lastIndexOf(bad.value) : picks.indexOf(bad.value);
+    return picks.map((x, n) => (n === at ? value : x));
+  }
   return c.count === 1 ? [value] : null;
 }
 
@@ -231,7 +261,10 @@ export function activeChoice(choices: readonly BuilderChoice[], checked: Checked
 /** The choice asked for once `next` is picked in `c`: `c` still, or when this pick completes it the next unfinished one (null: none is). */
 export function activeAfterPick(choices: readonly BuilderChoice[], checked: Checked, c: BuilderChoice, next: readonly string[]): string | null {
   const before = checked[c.id];
-  const completes = next.length >= c.count && next.length > (before?.picks.length ?? 0) && (before?.problems.length ?? 0) === 0;
+  // A press that adds a pick (perhaps in place of a wasted one) and leaves every one valid. Changing a finished choice stays in it.
+  const added = next.some((v) => !before?.picks.includes(v));
+  const kept = before?.valid.filter((v) => next.includes(v)).length ?? 0;
+  const completes = before?.complete !== true && added && next.length === c.count && kept + 1 >= c.count;
   if (!completes) return c.id;
   const list = sheetChoices(choices);
   const at = list.findIndex((x) => x.id === c.id);
@@ -251,22 +284,28 @@ export function bestPicks(i: PickInput, c: BuilderChoice, most = 5): PickOption[
     .slice(0, most);
 }
 
+/** Whether a stored pick is one the character already has from something else. */
+export const isWasted = (checked: CheckedChoice | undefined, value: string) =>
+  checked !== undefined && !checked.valid.includes(value) && checked.problems.some((p) => p.value === value && p.reason === "alreadyHave");
+
 /** How a skill's row on the sheet stands for one choice. `next` is what a press would leave (null: pressing does not pick). */
 export interface RowPick {
   skill: SkillKey;
-  state: "picked" | "open" | "full" | "taken";
+  /** "wasted": picked here, but something else already gives it. A press removes it. */
+  state: "picked" | "open" | "full" | "taken" | "wasted";
   next: string[] | null;
   takenBy?: string;
 }
 
 /** The rows `c` has something to say about: the skills it offers, and its own stored picks. */
 export function rowPicks(i: PickInput, c: BuilderChoice): RowPick[] {
-  const picks = i.checked[c.id]?.picks ?? [];
+  const checked = i.checked[c.id];
+  const picks = checked?.picks ?? [];
   return pickOptions(i, c)
     .filter((o) => Object.hasOwn(SKILL_ABILITY, o.value))
     .map((o) => {
-      const next = afterPress(c, picks, o.value, o.takenBy !== undefined);
-      const state = picks.includes(o.value) ? "picked" : o.takenBy !== undefined ? "taken" : next ? "open" : "full";
+      const next = afterPress(c, checked, o.value, o.takenBy !== undefined);
+      const state = picks.includes(o.value) ? (isWasted(checked, o.value) ? "wasted" : "picked") : o.takenBy !== undefined ? "taken" : next ? "open" : "full";
       return { skill: o.value as SkillKey, state, next, ...(o.takenBy !== undefined ? { takenBy: o.takenBy } : {}) };
     });
 }

@@ -40,7 +40,7 @@ import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquip
 import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
 import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
-import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
+import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, isWasted, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks, toolPrompt } from "./builder/ToolPicks.js";
@@ -381,12 +381,19 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     for (const c of sheetChoices(choices)) {
       if (c.id === active.id) continue;
       for (const v of checked[c.id]?.picks ?? []) {
+        // A wasted pick does not mark its skill as picked here: something else gives it.
+        if (isWasted(checked[c.id], v)) continue;
         skillRows[v as keyof SkillRowPicks] = { state: "other", action: `Picked for ${titles.get(c.id)}: press to change that choice`, onPress: () => setWantedChoice(c.id) };
       }
     }
     const what = active.kind === "expertise" ? " for expertise" : "";
     for (const { skill, state, next } of rowPicks(skillInput, active)) {
       if (!next || state === "taken" || state === "full") continue;
+      if (state === "wasted") {
+        // Looks like any other taken skill (dotted if another choice has it); a press still removes the wasted pick.
+        skillRows[skill] = { state: skillRows[skill] ? "other" : "wasted", action: "You already have this, so your pick is wasted: press to remove it", onPress: () => pickSkill(active, next) };
+        continue;
+      }
       skillRows[skill] = {
         state,
         action: state === "picked" ? `Your pick${what}: press to remove it` : `Press to pick this skill${what}`,

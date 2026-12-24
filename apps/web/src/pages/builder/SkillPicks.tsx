@@ -29,7 +29,6 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
   const picks = checked?.picks ?? [];
   const problems = checked?.problems ?? [];
   const bad = new Set(problems.map((p) => p.value));
-  const full = picks.length >= c.count;
   const options = pickOptions(input, c);
   const standard = options.filter((o) => !o.exotic);
   const exotic = options.filter((o) => o.exotic);
@@ -41,10 +40,9 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
       o={o}
       c={c}
       picks={picks}
-      full={full}
       bad={bad.has(o.value)}
       star={best.has(o.value)}
-      next={afterPress(c, picks, o.value, o.takenBy !== undefined)}
+      next={afterPress(c, checked, o.value, o.takenBy !== undefined)}
       onChange={onChange}
       onPreview={onPreview}
     />
@@ -56,7 +54,7 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
           <span className="tag pick-tag">{title}</span>
         </h3>
         <span className="pick-count">
-          {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
+          {checked?.valid.length ?? 0} of {c.count} picked{checked?.complete ? " ✓" : ""}
         </span>
       </div>
       <div className="pick-options">
@@ -90,7 +88,6 @@ function PickButton({
   o,
   c,
   picks,
-  full,
   bad,
   star,
   next,
@@ -100,7 +97,6 @@ function PickButton({
   o: PickOption;
   c: BuilderChoice;
   picks: string[];
-  full: boolean;
   bad: boolean;
   star: boolean;
   next: string[] | null;
@@ -109,7 +105,8 @@ function PickButton({
 }) {
   const on = picks.includes(o.value);
   const taken = o.takenBy !== undefined;
-  const disabled = !on && (taken || (full && c.count > 1));
+  // Nothing a press would do: taken, or full.
+  const disabled = !on && next === null;
   // A disabled option never previews: only its hint shows.
   const preview = disabled ? null : next;
   const isSkill = c.kind !== "language" && Object.hasOwn(SKILL_HINTS, o.value);
