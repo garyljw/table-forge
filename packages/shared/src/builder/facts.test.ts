@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BuilderOptionsResponse } from "./options.js";
-import { BackgroundFact, ClassFact, PackFact, RecordFacts, SkillKey, SpeciesFact } from "./facts.js";
+import { BackgroundFact, ClassFact, FeatureUse, PackFact, RecordFacts, SkillKey, SpeciesFact } from "./facts.js";
 
 const src = { featureId: "zz_mystic_spellcasting", name: "Spellcasting" };
 const classFacts = [
@@ -511,5 +511,36 @@ describe("martialArts fact", () => {
   });
   it("rejects two per record", () => {
     expect(file([fact, fact])).toBe(false);
+  });
+});
+
+describe("feature fact", () => {
+  const trait = { featureId: null, name: "Zorp Compass" };
+  const classFeature = { kind: "feature", use: "turn", summary: "Push yourself to do one more thing.", level: 1, source: src };
+  const otherFeature = { kind: "feature", use: "always", summary: "You can tell which way is north.", source: trait };
+  const file = (table: string, facts: unknown[]) => RecordFacts.safeParse({ table, recordId: "zz_thing", documentKey: "zz-book", facts }).success;
+
+  it("has three uses", () => {
+    expect(FeatureUse.options).toEqual(["turn", "trigger", "always"]);
+  });
+  it("is accepted on classes (with a level), species and backgrounds", () => {
+    expect(ClassFact.safeParse(classFeature).success).toBe(true);
+    expect(SpeciesFact.safeParse(otherFeature).success).toBe(true);
+    expect(BackgroundFact.safeParse(otherFeature).success).toBe(true);
+    expect(ClassFact.safeParse({ ...classFeature, level: undefined }).success).toBe(false);
+    expect(PackFact.safeParse(otherFeature).success).toBe(false);
+  });
+  it("trims the summary and limits it to 1 to 140 characters", () => {
+    expect(SpeciesFact.parse({ ...otherFeature, summary: "  Zorp.  " })).toMatchObject({ summary: "Zorp." });
+    expect(SpeciesFact.safeParse({ ...otherFeature, summary: "z".repeat(140) }).success).toBe(true);
+    for (const summary of ["", "   ", "z".repeat(141), undefined]) expect(SpeciesFact.safeParse({ ...otherFeature, summary }).success).toBe(false);
+    expect(SpeciesFact.safeParse({ ...otherFeature, use: "bonus" }).success).toBe(false);
+  });
+  it("allows one per source per record", () => {
+    expect(file("classes", [classFeature, { ...classFeature, source: { featureId: "zz_other", name: "Spellcasting" } }])).toBe(true);
+    expect(file("classes", [classFeature, { ...classFeature, use: "always" }])).toBe(false);
+    expect(file("species", [otherFeature, { ...otherFeature, source: { featureId: null, name: "Zorp Nose" } }])).toBe(true);
+    expect(file("species", [otherFeature, otherFeature])).toBe(false);
+    expect(file("backgrounds", [otherFeature, otherFeature])).toBe(false);
   });
 });

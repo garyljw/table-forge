@@ -9,6 +9,9 @@ import {
   builderChoices,
   backgroundToolPicks,
   checkPicks,
+  checkFeaturePick,
+  featureChoices,
+  NO_LANGUAGE,
   choiceBonuses,
   equipmentGroups,
   goldEquipment,
@@ -56,6 +59,8 @@ import {
   weaponTraining,
   type BuilderChoice,
   type CheckedChoice,
+  type CheckedFeatureChoice,
+  type FeatureChoice,
   type ChoicePicks,
   type ChoicePicksMap,
   type ChoiceSources,
@@ -85,11 +90,13 @@ import {
   type SpeciesOption,
 } from "./builderLogic.js";
 import type { StepId } from "./builderSteps.js";
-import { choiceTitles, joinAnd, skillStepChoices, type PickInput } from "./builderPicks.js";
+import { choiceTitles, joinAnd, pendingTitles, skillStepChoices, type PickInput } from "./builderPicks.js";
 import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builderEquipment.js";
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
+import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
+import { changedNumbers } from "./builderFeatureNumbers.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -105,6 +112,9 @@ export interface Selection {
   increases: SpeciesIncreases | null;
   /** Every pick the chosen records ask for (tools now; skills and languages next). */
   choices: BuilderChoice[];
+  /** The picks the records' features ask for, and each checked, by choice id. Their picks are in `choicePicks` too. */
+  featureChoices: FeatureChoice[];
+  featureChecked: Record<string, CheckedFeatureChoice>;
   /** The player's picks per choice id. Picks of choices that no longer exist are gone; invalid picks of existing choices are kept. */
   choicePicks: ChoicePicksMap;
   /** `choicePicks` checked against the choices, by choice id. */
@@ -148,7 +158,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const sources = choiceSources({ cls, subclass, race, subrace, background });
   const choices = builderChoices(sources, BUILDER_LEVEL);
   // Only picks of choices that no longer exist are removed. A bad pick of a choice that is still there is kept, so it can be shown as a problem.
-  const choicePicks = pruneOrphans(choices, parsePicks(get("pk")));
+  const features = featureChoices(sources, BUILDER_LEVEL);
+  const choicePicks = pruneOrphans([...choices, ...features], parsePicks(get("pk")));
   const equipmentPicks = pruneEquipmentOrphans(equipmentGroups({ cls: sources.cls, background: sources.background }, BUILDER_LEVEL), parseEquipmentPicks(get("eq")));
   return {
     cls,
@@ -162,6 +173,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     increases: increasesFor(race, subrace),
     choices,
     choicePicks,
+    featureChoices: features,
+    featureChecked: Object.fromEntries(features.map((c) => [c.id, checkFeaturePick(c, choicePicks[c.id])])),
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
@@ -226,6 +239,8 @@ export interface SheetEntry {
   /** Saving throw and skill entries: the name on its own ("Stealth"); `sub` is the muted part ("Dexterity"). */
   short?: string;
   sub?: string;
+  /** For the "Still to choose" lines: what each item is matched and linked by, where its shown text changes with picks. */
+  itemIds?: string[];
   /** For list entries with a note per item: the tags of each item, in the same order as `items`. */
   itemTags?: SourceTag[][];
   /** For the equipment list: each item's contents when it is a pack that opens, else null, in the same order as `items`. */
@@ -238,6 +253,8 @@ export interface SheetEntry {
   noWeapons?: boolean;
   /** Armour Class only: the warnings and notes about what is worn. */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
+  /** Feature lines only (see builderFeatures.ts). */
+  feature?: SheetFeature;
   /** Attack lines only: the pieces the Attacks box shows. Its notes and hand are compared too (see `diffEntry`). */
   attack?: { bonus: string | null; damage: string | null; notes: string[]; hand?: "main" | "off" | "carried" | null; state: "ok" | "scores" | "unrecorded" };
 }
@@ -401,6 +418,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing, equipment.items));
+  for (const e of featureEntries(s, finalModifiers(m), proficiencyBonus(BUILDER_LEVEL))) add(e);
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -701,7 +719,7 @@ function languagesEntry(s: Selection): SheetEntry {
     e.from.push(`${owner}, ${feature}`);
   };
   for (const l of fixedLanguageGrants(choiceSources(s), BUILDER_LEVEL)) add(l.name, l.ownerName, l.ownerRole, l.sourceName);
-  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) if (name !== NO_LANGUAGE) add(name, c.ownerName, c.ownerRole, c.sourceName);
   const items = [...byName.keys()];
   const itemTags = items.map((n) => byName.get(n)!.tags);
   const tags: SourceTag[] = [];
@@ -793,15 +811,19 @@ function proficiencyEntries(s: Selection, mods: Record<AbilityKey, number> | nul
 
   // The choices of step 5 that are not complete yet, each as a line (skills here; languages in their own box).
   const titles = choiceTitles(pickInput(s, mods));
+  const shown = pendingTitles(pickInput(s, mods));
   const waiting = (kinds: readonly string[]) => skillStepChoices(s.choices).filter((c) => kinds.includes(c.kind) && s.checked[c.id]?.complete !== true);
   const pendingEntry = (key: string, label: string, list: BuilderChoice[], none: string): SheetEntry => {
-    const items = list.map((c) => titles.get(c.id)!);
+    const ids = list.map((c) => titles.get(c.id)!);
+    const items = list.map((c) => shown.get(c.id)!);
     return {
       key,
       label,
       kind: "text",
-      text: items.length > 0 ? items.join("; ") : NONE,
+      // The titles, so that a pick that only shortens what is left is not a change to the sheet.
+      text: ids.length > 0 ? ids.join("; ") : NONE,
       items,
+      itemIds: ids,
       itemTags: list.map((c) => [{ text: c.ownerName, step: STEP_OF_ROLE[c.ownerRole] }]),
       tags: [],
       explain: items.length > 0 ? `Still to choose: ${joinAnd(items)}. Pick them in the Skills and languages step.` : none,
@@ -861,7 +883,11 @@ export function diffEntry(was: SheetEntry | undefined, e: SheetEntry): Change {
   // Training that changes while the number cannot (no scores yet) is put into words; a number that moved already says it.
   const training = was && from === e.text ? trainingChanges(was, e, added) : [];
   const newTags = training.length > 0 ? [] : added;
-  const parts = was ? [...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
+  // A feature's pick is shown after its name, not in its text.
+  const picked = was?.feature && e.feature && was.feature.pick !== e.feature.pick ? [e.feature.pick ?? "not picked"] : [];
+  // A feature's own numbers are shown under its text.
+  const numbers = was?.feature && e.feature ? changedNumbers(was.feature.numbers, e.feature.numbers) : [];
+  const parts = was ? [...picked, ...numbers, ...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
   return { key: e.key, label: e.label, kind: e.kind, from, to: e.text, newTags, parts };
 }
 
@@ -902,6 +928,8 @@ export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
 export function describeChange(c: Change): string {
   // Warnings end in a full stop, which would read as ".;" once joined.
   const parts = c.parts.map((p) => p.replace(/\.$/, ""));
+  // A new feature is named; its summary is too long for a line of changes.
+  if (c.key.startsWith(FEATURE_KEY_PREFIX) && c.from === NONE) return `New feature: ${c.label}`;
   if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
   const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
   return `${c.label}: ${[...parts, ...also].join("; ")}`;

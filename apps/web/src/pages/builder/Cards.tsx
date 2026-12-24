@@ -118,6 +118,15 @@ export function CardList({ label, cards, isSelected, onPick, onPreview }: { labe
           onBlur={() => onPreview?.(null)}
         >
           {c.name}
+          {c.note && (
+            <>
+              <span className="b-name-note" aria-hidden="true">
+                {" · "}
+                {c.note}
+              </span>
+              <span className="sr-only">, {c.note} damage</span>
+            </>
+          )}
         </button>
       ))}
     </div>

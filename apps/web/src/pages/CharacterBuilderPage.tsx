@@ -5,7 +5,7 @@ import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, featurePickValues, type EquipmentPick, type FeatureChoice, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -14,12 +14,12 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, featureCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
-import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
+import { backgroundQuestion, classQuestion, equipmentQuestion, featureQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { keepInPlace, reveal } from "./builder/reveal.js";
 import { makeFigures } from "./builder/figures.js";
@@ -39,14 +39,18 @@ import { ArmourChoices, HandChoices, WearingLine, wornLine, type Gear } from "./
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
-import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
-import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
+import { STEPS, afterPick, equipmentLeft, featuresLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
+import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, isWasted, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks, toolPrompt } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
+import { FeatureNames } from "./builder/FeatureNames.js";
 import { SheetTools } from "./builder/SheetTools.js";
 import type { SkillRowPicks } from "./builder/Abilities.js";
+
+/** A card's change: fixed values, or one built on the draft as it is when used, so that a waiting tray never carries old picks. */
+type CardPatch = ParamPatch | ((current: DraftValues) => ParamPatch);
 
 /** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`); `tk` is the number rolled for the free trinket. */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", ...ABILITY_PARAMS] as const;
@@ -182,6 +186,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     subracePending,
     subclassPending,
     stylePending,
+    features: {
+      class: featuresLeft(sel.featureChoices, sel.featureChecked, "class"),
+      race: featuresLeft(sel.featureChoices, sel.featureChecked, "race"),
+    },
     backgroundName: background?.summary.name ?? null,
     abilities,
     increases,
@@ -225,7 +233,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const [preview, setPreview] = useState<ParamPatch | null>(null);
   const [tray, setTray] = useState<{
     name: string;
-    patch: ParamPatch;
+    patch: CardPatch;
   } | null>(null);
   const trayRef = useRef<HTMLElement>(null);
   const trayOpener = useRef<HTMLElement | null>(null);
@@ -252,7 +260,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
   const sheetUi = useSheetUi(previewModel ? null : source);
-  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch)), weaponCategories, equipmentEnv) : null;
+  /** A card's change as it would be on the draft as it is now. */
+  const patchNow = (patch: CardPatch): ParamPatch => (typeof patch === "function" ? patch(Object.fromEntries(params)) : patch);
+  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, patchNow(tray.patch))), weaponCategories, equipmentEnv) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
   useEffect(() => {
     if (tray) trayRef.current?.focus();
@@ -263,7 +273,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   }, [narrow]);
   useEffect(() => setPreview(null), [openId, coachHidden]);
   /** Commits a change to the draft: the preview is over. */
-  const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
+  const commit = (patch: CardPatch) => {
     setPreview(null);
     setNote(null);
     update(patch);
@@ -381,12 +391,19 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     for (const c of sheetChoices(choices)) {
       if (c.id === active.id) continue;
       for (const v of checked[c.id]?.picks ?? []) {
+        // A wasted pick does not mark its skill as picked here: something else gives it.
+        if (isWasted(checked[c.id], v)) continue;
         skillRows[v as keyof SkillRowPicks] = { state: "other", action: `Picked for ${titles.get(c.id)}: press to change that choice`, onPress: () => setWantedChoice(c.id) };
       }
     }
     const what = active.kind === "expertise" ? " for expertise" : "";
     for (const { skill, state, next } of rowPicks(skillInput, active)) {
       if (!next || state === "taken" || state === "full") continue;
+      if (state === "wasted") {
+        // Looks like any other taken skill (dotted if another choice has it); a press still removes the wasted pick.
+        skillRows[skill] = { state: skillRows[skill] ? "other" : "wasted", action: "You already have this, so your pick is wasted: press to remove it", onPress: () => pickSkill(active, next) };
+        continue;
+      }
       skillRows[skill] = {
         state,
         action: state === "picked" ? `Your pick${what}: press to remove it` : `Press to pick this skill${what}`,
@@ -407,7 +424,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return { id: c.id, title: toolTitles.get(c.id)!, step, tag: { text: c.ownerName, step } };
   });
   /** A pick from a card: on a phone it opens the tray first, elsewhere it commits at once. */
-  const pick = (cardName: string, patch: ParamPatch) => {
+  const pick = (cardName: string, patch: CardPatch) => {
     if (!narrow) return commit(patch);
     trayOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setTray({ name: cardName, patch });
@@ -426,9 +443,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       setJustChosen({ name: chosen });
     });
   };
-  const cardProps = (patchOf: (c: Card) => ParamPatch) => ({
+  const cardProps = (patchOf: (c: Card) => CardPatch) => ({
     onPick: (c: Card) => pick(c.name, patchOf(c)),
-    onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchNow(patchOf(c)) : null),
     repick: narrow,
   });
   // Re-choosing what is already picked must not clear its sub-pick (subclass, subrace, free-choice picks).
@@ -440,6 +457,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const racePatch = (c: Card): ParamPatch => (c.primary === race?.summary.id ? { race: c.primary } : { race: c.primary, subrace: undefined, abc: undefined });
   const subracePatch = (c: Card): ParamPatch => ((c.secondary === null ? subraceNone : c.secondary === subrace?.summary.id) ? { subrace: c.secondary ?? "none" } : { subrace: c.secondary ?? "none", abc: undefined });
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
+  // Picking the same option again keeps the names typed for it.
+  const featurePatch = (choice: FeatureChoice) => (c: Card): CardPatch => (cur) =>
+    parsePicks(cur.pk)[choice.id]?.[0] === c.secondary ? {} : withPicks(cur, choice.id, featurePickValues(c.secondary!));
+  /** The names typed for an option. They are dropped if another option has been picked since they were typed. */
+  const setFeatureNames = (choiceId: string, option: string, names: string[]) =>
+    commit((cur) => (parsePicks(cur.pk)[choiceId]?.[0] === option ? withPicks(cur, choiceId, featurePickValues(option, names)) : {}));
+  const featuresOf = (step: FeatureChoice["step"]) => sel.featureChoices.filter((c) => c.step === step);
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
   /** A commit that takes choices away: not something to report. */
@@ -605,15 +629,38 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   );
   // The last thing in the step, whichever way the equipment is got.
   const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
-  const pickerCardProps = (patchOf: (c: Card) => ParamPatch) => ({
+  const pickerCardProps = (patchOf: (c: Card) => CardPatch) => ({
     onPick: (c: Card) => {
       // At once: whether the picker stays is decided from the step as it is with the pick in it.
       flushSync(() => commit(patchOf(c)));
       setPickedCard({});
     },
-    onPreview: (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    onPreview: (c: Card | null) => setPreview(c ? patchNow(patchOf(c)) : null),
     repick: false,
   });
+  /** A step's feature choices, in the coach or (compact) in the sheet's picker. */
+  const featureSections = (step: FeatureChoice["step"], compact: boolean) => {
+    const Cards = compact ? CardList : CardGroup;
+    const cards = compact ? pickerCardProps : cardProps;
+    const list = featuresOf(step);
+    return list.map((c, n) => {
+      const now = sel.featureChecked[c.id]!;
+      const option = now.option;
+      // Folded when something follows, or so that the names to type sit right under the picked row.
+      const folds = n < list.length - 1 || toolPicks(step) !== null || !!option?.asksNames;
+      return (
+        <Choice key={c.id} compact={compact} todo={`feature:${c.id}`} term={c.sourceName} question={featureQuestion(c)}>
+          <Cards label={c.sourceName} name={`feature-${c.id}`} heading="h4" fold={folds ? c.sourceName : undefined} cards={featureCards(c)} isSelected={(card) => option?.name === card.secondary} {...cards(featurePatch(c))} />
+          {now.stale !== null && (
+            <p className="tool-problems" role="alert">
+              {now.stale} is not one of the options — pick another.
+            </p>
+          )}
+          {option?.asksNames && <FeatureNames key={option.name} choice={c.choice} option={option.name} names={now.names} duplicate={now.duplicate} onNames={(names) => setFeatureNames(c.id, option.name, names)} />}
+        </Choice>
+      );
+    });
+  };
   /** The Class step's choices, in the coach or (compact) in the sheet's picker. */
   const classChoices = (compact: boolean) => {
     const Cards = compact ? CardList : CardGroup;
@@ -621,11 +668,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return (
       <>
         <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
-          <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
+          <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
         </div>
         {cls && clsSubs.length > 0 && (
           <Choice compact={compact} todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
-            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
+            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
           </Choice>
         )}
         {cls && styleChoice && (
@@ -634,13 +681,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               label="Fighting Style"
               name="fightingStyle"
               heading="h4"
-              fold={toolPicks("class") !== null ? "Fighting Style" : undefined}
+              fold={featuresOf("class").length > 0 || toolPicks("class") !== null ? "Fighting Style" : undefined}
               cards={fightingStyleCards(cls.summary.id, styleChoice)}
               isSelected={(c) => sel.fightingStyle === c.secondary}
               {...cards(stylePatch)}
             />
           </Choice>
         )}
+        {featureSections("class", compact)}
         {toolPicks("class")}
         <div className="b-foot">
           {cls && (
@@ -659,7 +707,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return (
       <>
         <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
-          <Cards label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cards(racePatch)} />
+          <Cards label="Race" name="race" fold={raceSubs.length > 0 || featuresOf("race").length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cards(racePatch)} />
         </div>
         {race && raceSubs.length > 0 && (
           <Choice compact={compact} todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
@@ -667,13 +715,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               label="Subrace"
               name="subrace"
               heading="h4"
-              fold={toolPicks("race") !== null ? "subrace" : undefined}
+              fold={featuresOf("race").length > 0 || toolPicks("race") !== null ? "subrace" : undefined}
               cards={withAlone(races.subs, aloneCard(options, ranking, race))}
               isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
               {...cards(subracePatch)}
             />
           </Choice>
         )}
+        {featureSections("race", compact)}
         {toolPicks("race")}
         <div className="b-foot">
           {race && (

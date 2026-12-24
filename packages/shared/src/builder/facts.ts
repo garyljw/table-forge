@@ -6,7 +6,8 @@ import { AbilityKey, DocumentKey, RecordId } from "../rules/common.js";
  * (by reading the record's text, then checked against it) and each linked to the feature or trait it came from.
  * The app never parses rules prose at runtime; the character builder uses only these facts.
  *
- * There is deliberately no free-text field here (apart from the source name and a specific weapon's name), so
+ * There is deliberately no free-text field here (apart from the source name, a specific weapon's name, and the
+ * descriptions written in OUR OWN words: `tagline`, `goodFor` and a `feature` fact's `summary`), so
  * book prose cannot leak into a fact. Facts are NOT part of the rules records: they are separate data that points at a record by id (see `RecordFacts`), so the rules browser never shows or changes them.
  *
  * Levels 1 to 3 are the only ones recorded for now, but the schema allows 1 to 20.
@@ -25,6 +26,13 @@ export const FactSource = z.object({
   name: z.string().min(1),
 });
 export type FactSource = z.infer<typeof FactSource>;
+
+/**
+ * When a feature matters: `turn` = something you choose to do on your turn; `trigger` = applies when something happens (a reaction,
+ * a hit, a failed roll, dropping to 0 hit points); `always` = always on, or out of combat.
+ */
+export const FeatureUse = z.enum(["turn", "trigger", "always"]);
+export type FeatureUse = z.infer<typeof FeatureUse>;
 
 /** The 18 skills, in camelCase. Skill names are generic game terms. */
 export const SkillKey = z.enum([
@@ -140,6 +148,37 @@ export type ClassEquipmentOption = z.infer<typeof ClassEquipmentOption>;
 export const BackgroundEquipmentOption = z.object({ entries: z.array(BackgroundEquipmentEntry).min(1).max(12) });
 export type BackgroundEquipmentOption = z.infer<typeof BackgroundEquipmentOption>;
 
+/** The 13 damage types, in lower case. Generic game terms. */
+export const DamageType = z.enum(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"]);
+export type DamageType = z.infer<typeof DamageType>;
+
+/** What a `featureChoice` fact asks the player to pick. */
+export const FeatureChoiceKind = z.enum(["dragonAncestor", "favoredEnemy", "favoredTerrain"]);
+export type FeatureChoiceKind = z.infer<typeof FeatureChoiceKind>;
+
+/** The area and save of a breath weapon. `widthFeet` is for a line only. */
+export const BreathWeapon = z.object({ shape: z.enum(["line", "cone"]), lengthFeet: feetMultipleOf5(300), widthFeet: feetMultipleOf5(60).optional(), save: AbilityKey });
+export type BreathWeapon = z.infer<typeof BreathWeapon>;
+
+/**
+ * One option of a `featureChoice` fact. `name` is the option as printed. `asksNames`: the player also types that many names
+ * (an option such as "two kinds of humanoid" has `asksNames: 2`).
+ */
+export const FeatureChoiceOption = z.object({
+  name: z.string().trim().min(1).max(60),
+  damageType: DamageType.optional(),
+  breath: BreathWeapon.optional(),
+  asksNames: z.number().int().min(1).max(4).optional(),
+});
+export type FeatureChoiceOption = z.infer<typeof FeatureChoiceOption>;
+
+/**
+ * A feature the player makes one pick for. Option names are unique, a line is the only shape with a width, and a record has
+ * at most one `featureChoice` of each `choice`. `source` is the same as that of the record's `feature` fact for the feature,
+ * so the sheet can show the pick on that line.
+ */
+const featureChoiceShape = { kind: z.literal("featureChoice"), choice: FeatureChoiceKind, options: z.array(FeatureChoiceOption).min(2).max(30) };
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -169,6 +208,63 @@ const taglineFact = z.object({ kind: z.literal("tagline"), text: z.string().trim
  * Example: `{ kind: "goodFor", items: ["Sneaking past guards", "Getting information out of people"] }`.
  */
 const goodForFact = z.object({ kind: z.literal("goodFor"), items: z.array(z.string().trim().min(1).max(60)).min(1).max(4) });
+
+/** A roll as written, such as "2d6". */
+const DiceRoll = z.string().regex(/^[1-9]\d?d[1-9]\d{0,2}$/);
+
+/** Values that change with level: each step holds from its `level` on, in ascending level order. */
+const levelSteps = <T extends z.ZodRawShape>(value: T) =>
+  z
+    .array(z.object({ level: z.number().int().min(1).max(20), ...value }))
+    .min(1)
+    .refine((a) => (a as { level: number }[]).every((d, i, all) => i === 0 || d.level > all[i - 1]!.level), "Step levels must be strictly ascending");
+
+const DiceSteps = levelSteps({ dice: DiceRoll });
+
+/**
+ * How big a feature's number is: the dice at the character's level, plus the flat number at that level, plus one ability's modifier,
+ * plus a share of the level (`times`, or `half` rounded up); `min` is the least it can be. At least one of the first four.
+ */
+export const FeatureAmount = z
+  .strictObject({
+    dice: DiceSteps.optional(),
+    flat: levelSteps({ amount: z.number().int().min(1).max(100) }).optional(),
+    ability: AbilityKey.optional(),
+    levels: z.union([z.strictObject({ times: z.number().int().min(1).max(20) }), z.strictObject({ half: z.literal(true) })]).optional(),
+    min: z.number().int().min(0).max(20).optional(),
+  })
+  .refine((a) => a.dice !== undefined || a.flat !== undefined || a.ability !== undefined || a.levels !== undefined, "An amount needs dice, a flat number, an ability or levels")
+  .refine((a) => a.min === undefined || a.dice === undefined, "A minimum cannot be used with dice");
+export type FeatureAmount = z.infer<typeof FeatureAmount>;
+
+/** "dragonAncestor": read from the record's dragon ancestor pick. */
+const fromAncestor = z.literal("dragonAncestor");
+
+const amountNumber = <S extends string>(shows: S) => z.strictObject({ shows: z.literal(shows), amount: FeatureAmount });
+
+/**
+ * One of the character's own numbers on a feature line. `saveDC` is 8 + proficiency bonus + the ability's modifier; `check` is the
+ * skill's total with the proficiency bonus doubled; `area` and `resistance` come from the dragon ancestor pick.
+ * Example: `{ shows: "healing", amount: { dice: [{ level: 1, dice: "1d8" }], levels: { times: 1 } } }`.
+ */
+export const FeatureNumber = z.discriminatedUnion("shows", [
+  z.strictObject({ shows: z.literal("uses"), per: z.enum(["rest", "longRest"]), amount: FeatureAmount }),
+  amountNumber("healing"),
+  amountNumber("healingPool"),
+  z.strictObject({ shows: z.literal("damage"), amount: FeatureAmount, types: z.union([z.array(DamageType).min(1).max(4), fromAncestor]).optional() }),
+  amountNumber("damageBonus"),
+  amountNumber("temporaryHitPoints"),
+  z.strictObject({ shows: z.literal("die"), amount: z.strictObject({ dice: DiceSteps }) }),
+  amountNumber("spellSlotLevels"),
+  z.strictObject({ shows: z.literal("saveDC"), save: z.union([AbilityKey, fromAncestor]), ability: AbilityKey }),
+  z.strictObject({ shows: z.literal("check"), skill: SkillKey }),
+  z.strictObject({ shows: z.literal("area") }),
+  z.strictObject({ shows: z.literal("resistance") }),
+]);
+export type FeatureNumber = z.infer<typeof FeatureNumber>;
+
+/** The fields of a `feature` fact, apart from where it came from. */
+const featureFactShape = { kind: z.literal("feature"), use: FeatureUse, summary: z.string().trim().min(1).max(140), numbers: z.array(FeatureNumber).min(1).max(4).optional() };
 
 /**
  * A fact recorded on a class record. Subclasses are class records too (with `parentClass` set) and carry only their own facts;
@@ -286,7 +382,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("martialArts"),
     dice: z
-      .array(z.object({ level: z.number().int().min(1).max(20), dice: z.string().regex(/^[1-9]\d?d[1-9]\d{0,2}$/) }))
+      .array(z.object({ level: z.number().int().min(1).max(20), dice: DiceRoll }))
       .min(1)
       .refine((a) => a.every((d, i) => i === 0 || d.level > a[i - 1]!.level), "Dice levels must be strictly ascending"),
     weaponIds: z.array(RecordId).refine((a) => new Set(a).size === a.length, "Weapon ids must be unique"),
@@ -344,8 +440,10 @@ export const ClassFact = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("language"), name: LanguageName, ...classFactBase }),
   /**
    * Languages of the player's choice: "one language of your choice" is `{ kind: "languageChoice", count: 1, level: 1, source: ... }`.
+   * `mayHaveNone`: the player may answer that there is no language to learn (a feature that teaches a language only if the chosen
+   * creature speaks one): `{ kind: "languageChoice", count: 1, mayHaveNone: true, level: 1, source: { featureId: "zz_tracker_quarry", name: "Zorp Quarry" } }`.
    */
-  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), ...classFactBase }),
+  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), mayHaveNone: z.literal(true).optional(), ...classFactBase }),
   /**
    * The class (or subclass) raises the hit point maximum by `amount` for each level in the class, from `level` on (a feature that says
    * "your hit point maximum increases by 1 and increases by 1 again whenever you gain a level in this class").
@@ -368,6 +466,18 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Example: "3d6 x 10 gp" is `{ kind: "startingWealth", dice: 3, sides: 6, multiplier: 10, level: 1, source: { featureId: null, name: "Starting Wealth" } }`.
    */
   z.object({ kind: z.literal("startingWealth"), dice: z.number().int().min(1).max(10), sides: z.number().int().min(2).max(20), multiplier: z.number().int().min(1).max(1000), ...classFactBase }),
+  /**
+   * One line on the character sheet for one feature. `summary` is OUR OWN words, never book text (like a tagline); `use` says when it
+   * matters (see `FeatureUse`). `source.featureId` says which feature holds the rules text. At most one per source per record.
+   * Example: an invented "Zorp Surge" feature records
+   * `{ kind: "feature", use: "turn", summary: "Push yourself to do one more thing.", level: 1, source: { featureId: "zz_brawler_zorp-surge", name: "Zorp Surge" } }`.
+   */
+  z.object({ ...featureFactShape, ...classFactBase }),
+  /**
+   * A choice made for a feature (see `featureChoiceShape`).
+   * Example: `{ kind: "featureChoice", choice: "favoredEnemy", options: [{ name: "Zorps" }, { name: "Two Kinds of Folk", asksNames: 2 }], level: 1, source: { featureId: "zz_tracker_quarry", name: "Zorp Quarry" } }`.
+   */
+  z.object({ ...featureChoiceShape, ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -470,6 +580,17 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "hitPointsPerLevel", amount: 1, source: { featureId: null, name: "Zorp Toughness" } }`.
    */
   z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), source: FactSource }),
+  /**
+   * One line on the character sheet for one trait, in OUR OWN words (same fields as the class fact, without a level). The rules text is
+   * found by `source.name`, with `featureId` null. At most one per source per record.
+   * Example: `{ kind: "feature", use: "always", summary: "You can tell which way is north.", source: { featureId: null, name: "Zorp Compass" } }`.
+   */
+  z.object({ ...featureFactShape, source: FactSource }),
+  /**
+   * A choice made for a trait (see `featureChoiceShape`).
+   * Example: `{ kind: "featureChoice", choice: "dragonAncestor", options: [{ name: "Zz Ember", damageType: "fire", breath: { shape: "cone", lengthFeet: 15, save: "dexterity" } }, { name: "Zz Brine", damageType: "acid", breath: { shape: "line", lengthFeet: 30, widthFeet: 5, save: "dexterity" } }], source: { featureId: null, name: "Zorp Ancestry" } }`.
+   */
+  z.object({ ...featureChoiceShape, source: FactSource }),
   taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
@@ -517,6 +638,11 @@ export const BackgroundFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "pouchGold", gp: 15, source: { featureId: null, name: "Equipment" } }`.
    */
   z.object({ kind: z.literal("pouchGold"), gp: z.number().int().min(0).max(10000), source: FactSource }),
+  /**
+   * One line on the character sheet for the background's benefit, in OUR OWN words (same fields as the species fact).
+   * Example: `{ kind: "feature", use: "always", summary: "Guild members will put you up for the night.", source: { featureId: null, name: "Zorp Welcome" } }`.
+   */
+  z.object({ ...featureFactShape, source: FactSource }),
   taglineFact,
   goodForFact,
 ]);
@@ -558,6 +684,14 @@ export const RecordFacts = z.discriminatedUnion("table", [
       ctx.addIssue({ code: "custom", path: ["facts"], message: `At most one "${kind}" fact per record` });
     }
   };
+  // At most one `feature` line per source: the feature id when there is one, otherwise the name.
+  const sources = new Set<string>();
+  (rf.facts as ({ kind: string; source?: FactSource })[]).forEach((f, fi) => {
+    if (f.kind !== "feature" || !f.source) return;
+    const key = f.source.featureId ?? f.source.name;
+    if (sources.has(key)) ctx.addIssue({ code: "custom", path: ["facts", fi, "source"], message: `At most one "feature" fact per source per record` });
+    sources.add(key);
+  });
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty", "replacesParentAbilityIncreases"]) atMostOne(kind);
   if (rf.table === "classes") {
@@ -575,6 +709,39 @@ export const RecordFacts = z.discriminatedUnion("table", [
       }
     });
   }
+  if (rf.table === "classes" || rf.table === "species") {
+    const choices = new Set<string>();
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "featureChoice") return;
+      const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["facts", fi], message });
+      if (choices.has(f.choice)) issue(`At most one "${f.choice}" choice per record`);
+      choices.add(f.choice);
+      if (new Set(f.options.map((o) => o.name.toLowerCase())).size !== f.options.length) issue("Feature choice option names must be unique");
+      if (f.options.some((o) => o.breath?.shape === "cone" && o.breath.widthFeet !== undefined)) issue("Only a line breath has a width");
+    });
+  }
+  // A feature's numbers: one of each kind, steps that start where the feature does, and an ancestor pick where one is read.
+  const ancestors = (rf.facts as { kind: string; choice?: string; options?: FeatureChoiceOption[] }[]).find((f) => f.kind === "featureChoice" && f.choice === "dragonAncestor")?.options;
+  const ancestorGives = (key: "damageType" | "breath") => ancestors !== undefined && ancestors.every((o) => o[key] !== undefined);
+  (rf.facts as { kind: string; level?: number; numbers?: FeatureNumber[] }[]).forEach((f, fi) => {
+    if (f.kind !== "feature" || !f.numbers) return;
+    const seen = new Set<string>();
+    f.numbers.forEach((n, ni) => {
+      const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["facts", fi, "numbers", ni], message });
+      if (seen.has(n.shows)) issue(`At most one "${n.shows}" number per feature`);
+      seen.add(n.shows);
+      if ("amount" in n) {
+        const amount: FeatureAmount = n.amount;
+        for (const steps of [amount.dice, amount.flat]) {
+          if (steps && steps[0]!.level !== (f.level ?? 1)) issue("The first step must be the feature's level");
+        }
+      }
+      const needs: ("damageType" | "breath")[] = [];
+      if ((n.shows === "damage" && n.types === "dragonAncestor") || n.shows === "resistance") needs.push("damageType");
+      if ((n.shows === "saveDC" && n.save === "dragonAncestor") || n.shows === "area") needs.push("breath");
+      for (const key of needs) if (!ancestorGives(key)) issue(`Needs a dragon ancestor choice whose options all give a ${key}`);
+    });
+  });
   if (rf.table === "item_sets") atMostOne("packContents");
   if (rf.table === "backgrounds") {
     atMostOne("pouchGold");

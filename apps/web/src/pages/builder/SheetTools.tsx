@@ -51,11 +51,11 @@ export function SheetTools({ scores, onChange, input, active, onActivate, onPick
           const x = input.checked[c.id];
           const picks = x?.picks ?? [];
           const thieves = pickOptions(input, c).find((o) => o.value === "thievesTools");
-          const next = thieves && afterPress(c, picks, thieves.value, thieves.takenBy !== undefined);
+          const next = thieves && afterPress(c, x, thieves.value, thieves.takenBy !== undefined);
           return (
             <span key={c.id} className="st-choice">
               <button type="button" className="b-btn st-btn" data-choice-id={c.id} aria-pressed={c.id === active} onClick={() => onActivate(c.id)}>
-                {titles.get(c.id)} {"\u00b7"} {picks.length} of {c.count}
+                {titles.get(c.id)} {"\u00b7"} {x?.valid.length ?? 0} of {c.count}
                 {/* Its room is always there, so that finishing a choice moves nothing. */}
                 <span style={x?.complete ? undefined : { visibility: "hidden" }}> {"\u2713"}</span>
               </button>

@@ -264,7 +264,10 @@ describe("what is left in a step", () => {
     const choices = [mk("a", "class", "tool", 1, ["artisansTools", "musicalInstrument"]), mk("b", "class", "tool", 1, ["artisansTools"]), mk("c", "skills", "skill", 2), mk("d", "skills", "language")];
     const checked = { c: { picks: ["x"], problems: [], valid: ["x"], complete: false }, d: { picks: ["x"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: [], complete: false } };
     expect(toolsLeft(choices, checked, "class").map((t) => t.label)).toEqual(["an artisan's tool or musical instrument", "a type of artisan's tools"]);
-    expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language pick"]);
+    expect(skillsLeft(choices, checked).map((t) => t.label)).toEqual(["a skill", "a language"]);
+    // A wasted pick takes no room: what is left is what has no valid pick, with nothing extra to fix.
+    const wasted = { picks: ["x", "y"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: ["y"], complete: false };
+    expect(skillsLeft(choices, { ...checked, c: wasted }).filter((t) => t.target === "pick:c")).toMatchObject([{ label: "a skill", count: 1 }]);
   });
 
   it("never asks for more tool picks than there is room for, and reports what is wrong as a fix", () => {
@@ -278,11 +281,11 @@ describe("what is left in a step", () => {
     expect(todoMessage(toolsLeft([choices[1]!], { b: over }, "class"))).toBe("Fix a tool pick");
   });
 
-  it("counts a choice of two holding one bad pick as one to choose and one to fix", () => {
+  it("counts a bad pick as taking no room: both of two still to choose, and nothing extra to fix", () => {
     const one = { picks: ["x"], problems: [{ value: "x", reason: "alreadyHave" as const }], valid: [], complete: false };
     const left = skillsLeft([mk("c", "skills", "skill", 2)], { c: one });
-    expect(todoMessage(left)).toBe("1 more to choose: a skill · 1 to fix");
-    expect(outstanding("skills", { ...picked, skills: { picked: 0, total: 2, complete: false }, left: { skills: left } })).toHaveLength(2);
+    expect(todoMessage(left)).toBe("Choose 2 skills");
+    expect(outstanding("skills", { ...picked, skills: { picked: 0, total: 2, complete: false }, left: { skills: left } })).toHaveLength(1);
   });
 
   it("shortens a tool choice from several categories to fit", () => {

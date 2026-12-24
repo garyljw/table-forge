@@ -159,7 +159,31 @@ Background to the gaps:
     - `diffEntry` (`builderSheet.ts`) is the one comparison behind the glow, the previews and the phone tray. It also compares warnings and notes, and an attack line's hand and notes. Weapons or the trinket table arriving or failing to load does not glow.
     - Known limits: no hover preview on the selects that remain (choosing a weapon, instrument or focus inside an equipment option) or on the gold choice buttons. If the shop's item list fails to load, switching gold off does not glow (it predates gap 4).
     - How to try it: laptop: `/builder`, Fighter, any race, any background; Equipment: roll the free trinket, then "No trinket". Under "What you're wearing and holding", hover the armour and hand buttons and watch the sheet, then click one and watch the line glow. Phone: the same buttons, no preview.
-- [ ] 7. Features and traits.
+- [ ] 7. Features and traits. Plan agreed 2026-12-24: three pieces, each shown to the owner before the next. `/code-review` once all are built.
+  - [x] **7a. The list.** Built 2026-12-24 on branch `builder-features` (not pushed); waiting for the owner to try it.
+    - New fact kind `feature` (`use`: `turn`, `trigger` or `always`; `summary`: our own words, at most 140 characters) on classes, species and backgrounds. In `NON_RULE_KINDS`. Core `features.ts` (`characterFeatures`), web `builderFeatures.ts` (keys `feature.<recordId>.<featureId or name>`) and `builder/Features.tsx`.
+    - 84 lines recorded in `table-forge-data` for level 1. `validate` there fails when a level 1 feature has neither a line nor an entry in its skip list (things the sheet already shows, such as training, speed and darkvision).
+    - The full rules text is fetched from the record when a line is opened: by feature id for classes, by exact name for traits and backgrounds.
+    - Fighting Style moved from About into this section.
+    - **Order of release:** deploy the app before importing these facts. An older app does not know the kind, and treats a record's facts as missing.
+    - Not yet tried: Safari, a real phone.
+    - How to try it: laptop: `/builder`, pick a class, race and background, and scroll to Features and traits under Training; press a line for its rules; point at another class to preview. Phone: the Sheet view.
+  - [x] **Fix: a pick another choice now gives (owner, 2026-12-24).** Built on the same branch. Counts and "Still to choose" say what is really left ("choose 1 more skill"); pressing another option replaces the wasted pick in one press (`afterPress`), and nothing is dropped without a press. Skills, expertise and languages; tools and equipment are unchanged. "Still to choose" entries carry `itemIds` (the full titles) for their links.
+  - [x] **7b. The missing choices.** Built 2026-12-24 on the same branch (not pushed); waiting for the owner to try it.
+    - New fact kind `featureChoice` (`choice`: `dragonAncestor`, `favoredEnemy` or `favoredTerrain`; options may carry `damageType`, `breath` and `asksNames`), and `mayHaveNone` on a class's `languageChoice`. Core `featureChoices.ts`. In `NON_RULE_KINDS`.
+    - Asked in the Class and Race steps; the favoured enemy's language in Skills and languages, with "They don't have a language". The pick shows after the feature's name on the sheet, which has a "Still to choose" button until then.
+    - Picks share the `pk` draft key, as `[option, "=name", ...]`. **Choice ids are fact positions, so new facts are always added at the end of a record.**
+    - A running `wrangler dev` may not pick up a new fact kind: restart it. Until then those records read as having no facts (the same thing the order of release avoids).
+    - Not offered: background variants (Spy, Gladiator, Guild Merchant, Knight, Pirate). Specialty tables belong with step 10.
+    - How to try it: laptop: `/builder`, Dragonborn (Race step), Ranger (Class step, then the language in Skills), Sorcerer with Draconic Bloodline. Then hide the coach and use the links on the feature lines. Phone: Choose view.
+  - [x] **7c. The character's own numbers in the lines.** Built 2026-12-24 on the same branch (not pushed); waiting for the owner to try it.
+    - A `feature` fact may carry `numbers` (1 to 4, one of each `shows`): amounts (`uses`, `healing`, `healingPool`, `damage`, `damageBonus`, `temporaryHitPoints`, `die`, `spellSlotLevels`: dice and flat steps by level, one ability, a share of the level, a minimum), `saveDC`, `check` (proficiency counted twice), and `area` and `resistance` (from the dragon ancestor pick). A minimum cannot be used with dice.
+    - Core `featureNumbers.ts` does the maths; web `builderFeatureNumbers.ts` does the words. The numbers sit under the summary; a pressed line shows each sum as chips. A number that changes counts as a change to its line (glow, preview, coach's list, after the ability scores).
+    - `validate` in `table-forge-data` checks that the first-level dice and the abilities are named in the feature's text, apart from `NUMBER_EXCEPTIONS`.
+    - **Order of release:** deploy the app before importing these facts. A running `wrangler dev` needs a restart, and the local facts need importing again.
+    - To sort out before levels above 3: an unlimited number of uses cannot be recorded, and a use that comes back sooner from a later level (a second feature) does not change the first one's "per".
+    - Not yet looked at in a browser.
+    - How to try it: laptop: `/builder`, set ability scores, then try Fighter, Paladin, Barbarian and Dragonborn (pick an ancestor) and read the lines under Features and traits; press a line for the sums; point at another race or ancestor to preview. Phone: the Sheet view.
 - [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md).
 - [ ] 9. Feats.
 - [ ] 10. Personality and description.

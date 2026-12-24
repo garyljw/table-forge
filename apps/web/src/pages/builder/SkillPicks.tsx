@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { BuilderChoice } from "@table-forge/core";
+import { NO_LANGUAGE, type BuilderChoice } from "@table-forge/core";
 import { afterPress, bestPicks, choiceTitles, expertiseRoom, pickOptions, problemText, sheetChoices, skillStepChoices, type PickInput, type PickOption } from "../builderPicks.js";
 import { STEP_OF_ROLE } from "../builderSheet.js";
 import { STEP_CLASS } from "./StepBar.js";
@@ -29,22 +29,22 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
   const picks = checked?.picks ?? [];
   const problems = checked?.problems ?? [];
   const bad = new Set(problems.map((p) => p.value));
-  const full = picks.length >= c.count;
   const options = pickOptions(input, c);
   const standard = options.filter((o) => !o.exotic);
   const exotic = options.filter((o) => o.exotic);
   const best = new Set(c.kind === "language" ? [] : bestPicks(input, c).map((o) => o.value));
   const gaps = reserve && c.kind === "expertise" ? Math.max(0, expertiseRoom(input, c) - options.length) : 0;
+  const none = picks.includes(NO_LANGUAGE);
+  const noneNext = afterPress(c, checked, NO_LANGUAGE, false);
   const button = (o: PickOption) => (
     <PickButton
       key={o.value}
       o={o}
       c={c}
       picks={picks}
-      full={full}
       bad={bad.has(o.value)}
       star={best.has(o.value)}
-      next={afterPress(c, picks, o.value, o.takenBy !== undefined)}
+      next={afterPress(c, checked, o.value, o.takenBy !== undefined)}
       onChange={onChange}
       onPreview={onPreview}
     />
@@ -56,9 +56,11 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
           <span className="tag pick-tag">{title}</span>
         </h3>
         <span className="pick-count">
-          {picks.length} of {c.count} picked{checked?.complete ? " ✓" : ""}
+          {none && checked?.complete ? "None to learn" : `${checked?.valid.length ?? 0} of ${c.count} picked`}
+          {checked?.complete ? " ✓" : ""}
         </span>
       </div>
+      {c.mayHaveNone && <p className="b-hint">Choose one that those creatures speak.</p>}
       <div className="pick-options">
         {standard.map(button)}
         {Array.from({ length: gaps }, (_, i) => (
@@ -73,6 +75,25 @@ function PickGroup({ title, input, choice: c, reserve, onChange, onPreview }: { 
           <h4 className="pick-exotic">Exotic {"—"} ask your DM</h4>
           <div className="pick-options">{exotic.map(button)}</div>
         </>
+      )}
+      {c.mayHaveNone && (
+        <div className="pick-options pick-none">
+          <button
+            type="button"
+            className="b-btn tool-btn pick-btn"
+            aria-pressed={none}
+            onClick={() => {
+              if (noneNext) onChange(noneNext);
+              onPreview?.(null);
+            }}
+            onMouseEnter={() => noneNext && onPreview?.(noneNext)}
+            onMouseLeave={() => onPreview?.(null)}
+            onFocus={() => noneNext && onPreview?.(noneNext)}
+            onBlur={() => onPreview?.(null)}
+          >
+            They don&apos;t have a language
+          </button>
+        </div>
       )}
       {problems.length > 0 && (
         <ul className="tool-problems" role="alert">
@@ -90,7 +111,6 @@ function PickButton({
   o,
   c,
   picks,
-  full,
   bad,
   star,
   next,
@@ -100,7 +120,6 @@ function PickButton({
   o: PickOption;
   c: BuilderChoice;
   picks: string[];
-  full: boolean;
   bad: boolean;
   star: boolean;
   next: string[] | null;
@@ -109,7 +128,8 @@ function PickButton({
 }) {
   const on = picks.includes(o.value);
   const taken = o.takenBy !== undefined;
-  const disabled = !on && (taken || (full && c.count > 1));
+  // Nothing a press would do: taken, or full.
+  const disabled = !on && next === null;
   // A disabled option never previews: only its hint shows.
   const preview = disabled ? null : next;
   const isSkill = c.kind !== "language" && Object.hasOwn(SKILL_HINTS, o.value);

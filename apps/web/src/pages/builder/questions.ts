@@ -1,3 +1,4 @@
+import type { FeatureChoice } from "@table-forge/core";
 import { distinctTitles } from "../builderPicks.js";
 
 /** The plain-English question each step of the coach asks, with the line or two under it. Words only: the facts are passed in. */
@@ -66,6 +67,16 @@ export function subclassQuestion(cls: string): Question {
 
 export function styleQuestion(cls: string): Question {
   return { title: "How do you like to fight?", lines: [`This is your Fighting Style. ${A(cls)} ${cls} picks one at level 1, so pick one to finish this step.`] };
+}
+
+/** The question for a feature's pick. A dragon in the family is asked of a race; one behind a class's magic is asked differently. */
+export function featureQuestion(c: Pick<FeatureChoice, "choice" | "step" | "sourceName">): Question {
+  const title = {
+    dragonAncestor: c.step === "race" ? "Which dragon is in your family?" : "Which dragon does your magic come from?",
+    favoredEnemy: "What do you hunt best?",
+    favoredTerrain: "Where do you feel at home?",
+  }[c.choice];
+  return { title, lines: [`This is called ${c.sourceName}. Pick one to finish this step.`] };
 }
 
 export function subraceQuestion(race: string): Question {

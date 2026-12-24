@@ -2,6 +2,7 @@ import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor,
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { encodePicks, featurePickValues, parsePicks } from "@table-forge/core";
 import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
@@ -2292,6 +2293,33 @@ describe("phone tray", () => {
     expect(sheet().getByRole("region", { name: "Hit dice" }).classList.contains("glow-a")).toBe(true);
   });
 
+  it("Choose keeps what was saved while the tray was open", async () => {
+    const choice = (choiceKind: string, name: string, options: object[]) => ({ kind: "featureChoice", choice: choiceKind, options, level: 1, source: src(name) });
+    const tracker = {
+      summary: cls("zz_tracker", "Tracker"),
+      savingThrows: [],
+      primaryAbilities: [],
+      primaryAbilitiesJoin: null,
+      facts: [
+        choice("favoredEnemy", "Zorp Quarry", [{ name: "Zorps" }, { name: "Two Folk", asksNames: 2 }]),
+        choice("favoredTerrain", "Zorp Ground", [{ name: "Zz Bog" }, { name: "Zz Dune" }]),
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, classes: [...OPTIONS.classes, tracker] }))));
+    const pk = () => parsePicks(new URLSearchParams(draftUrl().split("?")[1]).get("pk") ?? "");
+    renderAt(`/builder?class=zz_tracker&pk=${encodeURIComponent(encodePicks({ "zz_tracker#0": featurePickValues("Two Folk") }))}`);
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Zz Bog" }));
+    const [first, second] = ["First kind", "Second kind"].map((label) => screen.getByLabelText(label));
+    fireEvent.change(first!, { target: { value: "gnolls" } });
+    fireEvent.change(second!, { target: { value: "orcs" } });
+    fireEvent.blur(second!);
+    await waitFor(() => expect(pk()["zz_tracker#0"]).toEqual(featurePickValues("Two Folk", ["gnolls", "orcs"])));
+    fireEvent.click(within(tray()).getByRole("button", { name: "Choose Zz Bog" }));
+    await waitFor(() => expect(pk()["zz_tracker#1"]).toEqual(["Zz Bog"]));
+    expect(pk()["zz_tracker#0"]).toEqual(featurePickValues("Two Folk", ["gnolls", "orcs"]));
+  });
+
   const choose = async (name: string) => {
     fireEvent.click(await screen.findByRole("radio", { name }));
     fireEvent.click(within(tray()).getByRole("button", { name: `Choose ${name}` }));
@@ -2623,7 +2651,7 @@ describe("skills and languages step", () => {
     const bg = within(boxOf("Background"));
     expect(bg.getByText("Elvish")).toBeTruthy();
     expect(bg.getByText("1 of your choice — picked later")).toBeTruthy();
-    expect(langs.getByRole("button", { name: "Wayfarer: choose 2 languages" })).toBeTruthy();
+    expect(langs.getByRole("button", { name: "Wayfarer: choose 1 more language" })).toBeTruthy();
   });
 
   it("expertise offers only skills the character is proficient in (and thieves' tools), shows current and doubled totals, and doubles the sheet row", async () => {
@@ -2846,10 +2874,71 @@ describe("skills and languages step", () => {
 
     it("a pick made invalid later can be removed with the coach hidden", async () => {
       await hidden(`/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`);
-      expect(within(onSheet()).getByRole("alert").textContent).toContain("Drillhand now gives Athletics — pick another skill.");
+      expect(within(onSheet()).getByRole("alert").textContent).toContain("Drillhand already gives you Athletics, so choose another skill.");
       fireEvent.click(within(onSheet()).getByRole("button", { name: "Remove Athletics" }));
       expect(within(onSheet()).queryByRole("alert")).toBeNull();
       expect(stored().pk).not.toContain("athletics");
+    });
+
+    /** A pick of Athletics that the background then gives too, beside a good one. */
+    const WASTED = `/builder?class=zz_brawler&race=zz_skyfolk&background=zz_drill&abp=14,8,12,8,10,8${pk({ "zz_brawler#5": ["athletics", "nature"] })}`;
+    const LEFT = "Brawler: choose 1 more skill";
+
+    it("counts only good picks, and one press replaces a wasted one (coach hidden)", async () => {
+      await hidden(WASTED);
+      expect(choiceBtn(BRAWLER).textContent).toContain("1 of 2");
+      // The wasted pick looks like any taken skill, and is not said to be pressed.
+      expect(rowOf("Skills", "Athletics").hasAttribute("data-pick")).toBe(false);
+      expect(rowBtn("Athletics").hasAttribute("aria-pressed")).toBe(false);
+      expect(rowBtn("Athletics").textContent).toContain("your pick is wasted: press to remove it");
+      expect(rowOf("Skills", "History").getAttribute("data-pick")).toBe("open");
+      // The line says what is left, and leads to the choice as before.
+      fireEvent.click(choiceBtn(BRAWLER));
+      expect(marked()).toEqual([]);
+      fireEvent.click(within(onSheet()).getByRole("button", { name: LEFT }));
+      expect(activeTitle()).toBe(BRAWLER);
+      expect(document.activeElement!.closest("[data-pick]")).not.toBeNull();
+      fireEvent.click(rowBtn("History"));
+      expect(stored().pk).toContain("history");
+      expect(stored().pk).toContain("nature");
+      expect(stored().pk).not.toContain("athletics");
+      expect(within(onSheet()).queryByRole("alert")).toBeNull();
+      expect(within(onSheet()).queryByRole("button", { name: LEFT })).toBeNull();
+      expect(choiceBtn(BRAWLER).textContent).toContain("2 of 2");
+      expect(marked()).toEqual([]);
+    });
+
+    it("can also just take the wasted pick away by pressing its row", async () => {
+      await hidden(WASTED);
+      fireEvent.click(rowBtn("Athletics"));
+      expect(stored().pk).not.toContain("athletics");
+      expect(stored().pk).toContain("nature");
+    });
+
+    it("counts only good picks, and one press replaces a wasted one (coach shown)", async () => {
+      renderAt(WASTED);
+      const panel = within(await openSkills());
+      const group = panel.getByRole("group", { name: BRAWLER });
+      expect(within(group).getByText("1 of 2 picked")).toBeTruthy();
+      expect(within(group).getByRole("alert").textContent).toBe("Drillhand already gives you Athletics, so choose another skill.");
+      expect(within(onSheet()).getByRole("button", { name: LEFT })).toBeTruthy();
+      expect(opt(group, "History").getAttribute("aria-disabled")).toBeNull();
+      fireEvent.click(opt(group, "History"));
+      expect(within(group).getByText("2 of 2 picked \u2713")).toBeTruthy();
+      expect(within(group).queryByRole("alert")).toBeNull();
+      expect(opt(group, "Nature").getAttribute("aria-pressed")).toBe("true");
+      expect(within(onSheet()).queryByRole("button", { name: LEFT })).toBeNull();
+    });
+
+    it("does the same for a language", async () => {
+      await hidden(`${BASE}${pk({ "zz_wayfarer#4": ["Dwarvish", "Common"] })}`);
+      fireEvent.click(within(onSheet()).getByRole("button", { name: "Wayfarer: choose 1 more language" }));
+      const group = within(screen.getByRole("region", { name: "Choose languages" })).getByRole("group", { name: "Wayfarer: choose 2 languages" });
+      expect(within(group).getByText("1 of 2 picked")).toBeTruthy();
+      fireEvent.click(opt(group, "Giant"));
+      expect(within(group).getByText("2 of 2 picked \u2713")).toBeTruthy();
+      expect(stored().pk).toContain("Common");
+      expect(stored().pk).not.toContain("Dwarvish");
     });
 
     it("'Still to choose' leads to the rows without opening the coach, and languages open their picker", async () => {
@@ -6374,5 +6463,305 @@ describe("choosing on a wide screen with the coach hidden", () => {
     expect(slot("race").hasAttribute("aria-haspopup")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Hide coach" }));
     expect(dialog()).toBeNull();
+  });
+});
+
+describe("features and traits", () => {
+  const feature = (name: string, use: string, more: object = {}) => ({ kind: "feature", use, summary: `${name} in short.`, source: { featureId: `zz_${name}`, name }, ...more });
+  const trait = (name: string, use: string) => ({ kind: "feature", use, summary: `${name} in short.`, source: src(name) });
+  const style = { kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 1, source: { featureId: "zz_Style", name: "Style" } };
+  const summary = cls("zz_fighter", "Zorper");
+  const DATA = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      { summary, savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [feature("Surge", "turn", { level: 1 }), feature("Parry", "trigger", { level: 1 }), feature("Style", "always", { level: 1 }), style] },
+    ],
+    species: [...OPTIONS.species, { summary: sp("zz_compassfolk", "Compassfolk"), facts: [trait("Compass", "always")] }],
+  };
+  const document_ = { key: "phb-2014", name: "Zz", displayName: "Zz", publisher: "Zz", author: null, gameSystem: "5e-2014", licenses: [], attribution: "Zz", copyrightNotice: null, url: null, publicationDate: null, visibility: "private", origin: "private" };
+  const detail = {
+    data: {
+      ...summary,
+      description: "",
+      hitPoints: null,
+      savingThrows: [],
+      primaryAbilities: [],
+      proficiencies: null,
+      startingEquipment: null,
+      table: [],
+      features: [
+        { id: "zz_Surge", name: "Surge", description: "The full zz surge text.\n\n| Zz | Roll |\n|---|---|\n| a | 1 |", levels: [1] },
+        { id: "zz_Style", name: "Style", description: "The full zz style text.", levels: [1] },
+      ],
+    },
+    document: document_,
+    subclasses: [],
+  };
+  let fails = false;
+  let asked: string[] = [];
+  beforeEach(() => {
+    fails = false;
+    asked = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/classes/")) {
+          asked.push(u);
+          return fails ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(detail));
+        }
+        return new Response(JSON.stringify(DATA));
+      }),
+    );
+  });
+  const section = async () => within(await screen.findByRole("region", { name: "Features and traits" }));
+  const group = (name: string) => screen.getByRole("group", { name });
+  const line = (name: string) => document.querySelector(`[data-explain="${name}"]`) as HTMLButtonElement;
+
+  it("asks for a pick, then says why a picked record has no lines", async () => {
+    renderAt("/builder");
+    expect((await section()).getByText("Pick a class, race or background to see what it gives you.")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_brawler");
+    expect((await section()).getByText("What Brawler gives you is already in the numbers and lists above.")).toBeTruthy();
+    expect(screen.queryByText(/not recorded yet for/)).toBeNull();
+    expect(screen.queryByRole("group", { name: "On your turn" })).toBeNull();
+  });
+
+  it("tells records with no recorded facts from those with nothing to list, one or several", async () => {
+    renderAt("/builder?class=zz_wanderer");
+    expect((await section()).getByText("Features are not recorded yet for Wanderer.")).toBeTruthy();
+    expect(screen.queryByText(/already in the numbers/)).toBeNull();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_wanderer&race=zz_mossling&background=zz_hermit");
+    expect((await section()).getByText("Features are not recorded yet for Wanderer and Mossling.")).toBeTruthy();
+    expect(screen.getByText("What Hermit gives you is already in the numbers and lists above.")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_brawler&race=zz_skyfolk");
+    expect((await section()).getByText("What Brawler and Skyfolk give you is already in the numbers and lists above.")).toBeTruthy();
+  });
+
+  it("groups the lines by when they matter, without fetching, and leaves out an empty group", async () => {
+    renderAt("/builder?class=zz_fighter&race=zz_compassfolk");
+    await section();
+    expect(group("On your turn").textContent).toContain("Surge in short.");
+    expect(group("When something happens").textContent).toContain("Parry in short.");
+    expect(group("Always on").textContent).toContain("Compass in short.");
+    expect(line("Style")).toBeNull();
+    expect(asked).toEqual([]);
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?race=zz_compassfolk");
+    await section();
+    expect(screen.queryByRole("group", { name: "On your turn" })).toBeNull();
+    expect(group("Always on")).toBeTruthy();
+  });
+
+  it("opens one line at a time to its rules text, and Escape closes it", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    fireEvent.click(line("Surge"));
+    const open = screen.getByRole("region", { name: "Where Surge comes from" });
+    expect(open.textContent).toContain("From your class, Zorper.");
+    expect(await within(open).findByText("The full zz surge text.")).toBeTruthy();
+    expect(within(open).getByRole("table")).toBeTruthy();
+    expect(within(open).getByRole("link", { name: /rules page/ }).getAttribute("href")).toBe("/classes/zz_fighter");
+    expect(line("Surge").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(line("Parry"));
+    expect(screen.queryByRole("region", { name: "Where Surge comes from" })).toBeNull();
+    // The record has no feature of that id.
+    expect(await screen.findByText("The rules text for this was not found.")).toBeTruthy();
+    fireEvent.keyDown(line("Parry"), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Where Parry comes from" })).toBeNull();
+  });
+
+  it("says when the text cannot be loaded, with a link to the rules page", async () => {
+    fails = true;
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    fireEvent.click(line("Surge"));
+    const open = screen.getByRole("region", { name: "Where Surge comes from" });
+    expect((await within(open).findByRole("alert")).textContent).toBe("The rules text could not be loaded.");
+    expect(within(open).getByRole("link", { name: /rules page/ })).toBeTruthy();
+  });
+
+  it("has the Fighting Style under Always on, with its rules text when opened", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    const box = within(group("Always on")).getByRole("region", { name: "Fighting Style" });
+    expect(box.textContent).toContain("Not picked yet");
+    expect(within(screen.getByRole("region", { name: "About this character" })).queryByRole("region", { name: "Fighting Style" })).toBeNull();
+    expect(await within(openDetail("fighting style")).findByText("The full zz style text.")).toBeTruthy();
+  });
+
+  it("previews added and removed lines on hover, and puts them back", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await openPick("Class");
+    await section();
+    await change("class").catch(() => {});
+    const card = radio("Brawler").closest(".b-card")!;
+    fireEvent.mouseEnter(card);
+    const gone = document.querySelector('[data-key="feature.zz_fighter.zz_Surge"]')!;
+    expect(gone.className).toContain("is-removed");
+    expect(gone.textContent).toMatch(/^removed: Surge/);
+    // What is picked has not changed, so neither has the note.
+    expect(screen.queryByText(/What Brawler gives you/)).toBeNull();
+    fireEvent.mouseLeave(card);
+    expect(line("Surge")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.mouseEnter(radio("Zorper").closest(".b-card")!);
+    const added = document.querySelector('[data-key="feature.zz_fighter.zz_Surge"]')!;
+    expect(added.className).toContain("is-added");
+    expect(added.textContent).toMatch(/^new: Surge/);
+  });
+});
+
+describe("feature choices", () => {
+  const source = { featureId: "zz_quarry", name: "Zorp Quarry" };
+  const trait = src("Zorp Ancestry");
+  const enemy = { kind: "featureChoice", choice: "favoredEnemy", options: [{ name: "Zz Beasts" }, { name: "Two Folk", asksNames: 2 }], level: 1, source };
+  const ancestry = {
+    kind: "featureChoice",
+    choice: "dragonAncestor",
+    options: [{ name: "Zz Ember", damageType: "fire", breath: { shape: "cone", lengthFeet: 15, save: "dexterity" } }, { name: "Zz Brine", damageType: "acid" }],
+    source: trait,
+  };
+  const line_ = { kind: "feature", use: "always", summary: "You hunt.", level: 1, source };
+  const DATA = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      {
+        summary: cls("zz_tracker", "Tracker"),
+        savingThrows: [],
+        primaryAbilities: [],
+        primaryAbilitiesJoin: null,
+        facts: [line_, enemy, { kind: "languageChoice", count: 1, mayHaveNone: true, level: 1, source }],
+      },
+    ],
+    species: [...OPTIONS.species, { summary: sp("zz_wyrmfolk", "Wyrmfolk"), facts: [{ kind: "feature", use: "turn", summary: "You breathe.", source: trait }, ancestry] }],
+  };
+  beforeEach(() => void vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(DATA)))));
+
+  const picks = () => new URLSearchParams(draftUrl().split("?")[1] ?? "").get("pk") ?? "";
+  const line = (name: string) => document.querySelector(`[data-explain="${name}"]`) as HTMLElement;
+  const todoBtn = (name: string) => screen.queryByRole("button", { name: `Still to choose: ${name}` });
+  const nameBox = (n: number) => screen.getByRole("textbox", { name: `${n === 1 ? "First" : "Second"} kind` }) as HTMLInputElement;
+  const type = (n: number, value: string) => fireEvent.change(nameBox(n), { target: { value } });
+
+  it("asks a race's ancestry in its step, with a line from the recorded fields, and shows the pick on the trait", async () => {
+    renderAt("/builder?class=zz_wanderer&race=zz_wyrmfolk");
+    await openPick("Race");
+    expect(screen.getByRole("heading", { name: "Which dragon is in your family?" })).toBeTruthy();
+    expect(cards("Zorp Ancestry").join("|")).toContain("Fire damage · 15-foot cone");
+    expect(screen.getByText("This is called Zorp Ancestry. Pick one to finish this step.")).toBeTruthy();
+    expect(todoBtn("Zorp Ancestry")).toBeTruthy();
+    expect(line("Zorp Ancestry").contains(todoBtn("Zorp Ancestry"))).toBe(false);
+    fireEvent.click(radio("Zz Ember"));
+    expect(line("Zorp Ancestry").textContent).toContain("Zorp Ancestry: Zz Ember");
+    expect(todoBtn("Zorp Ancestry")).toBeNull();
+    expect(screen.getByText("What that changed:", { exact: false }).parentElement!.textContent).toContain("Zorp Ancestry: Zz Ember");
+    expect(picks()).toContain("Zz%20Ember");
+  });
+
+  it("takes typed names once they are finished, not at each key", async () => {
+    renderAt("/builder?class=zz_tracker&race=zz_rockfolk");
+    await openPick("Class");
+    expect(cards("Zorp Quarry").join("|")).toContain("You choose two kinds");
+    fireEvent.click(radio("Two Folk"));
+    expect(screen.getByRole("group", { name: "Which two kinds? For example, gnolls and orcs." })).toBeTruthy();
+    expect(line("Zorp Quarry").textContent).toContain("Zorp Quarry: Two Folk");
+    type(1, "gnolls");
+    expect(picks()).not.toContain("gnolls");
+    expect(line("Zorp Quarry").textContent).not.toContain("gnolls");
+    fireEvent.blur(nameBox(1));
+    expect(line("Zorp Quarry").textContent).toContain("Zorp Quarry: gnolls");
+    expect(todoBtn("Zorp Quarry")).toBeTruthy();
+    type(2, "GNOLLS");
+    fireEvent.blur(nameBox(2));
+    expect(screen.getByRole("alert").textContent).toBe("Choose two different kinds.");
+    type(2, "<b>orcs</b>");
+    fireEvent.keyDown(nameBox(2), { key: "Enter" });
+    // Only ever text.
+    expect(line("Zorp Quarry").textContent).toContain("Zorp Quarry: gnolls and <b>orcs</b>");
+    expect(todoBtn("Zorp Quarry")).toBeNull();
+    // Picking the same option again keeps them; another drops them.
+    fireEvent.click(radio("Two Folk"));
+    expect(nameBox(1).value).toBe("gnolls");
+    await change("Zorp Quarry").catch(() => {});
+    fireEvent.click(radio("Zz Beasts"));
+    expect(screen.queryByRole("textbox", { name: "First kind" })).toBeNull();
+    expect(picks()).not.toContain("gnolls");
+  });
+
+  it("leads from the feature's line to the choice", async () => {
+    renderAt("/builder?class=zz_tracker&race=zz_rockfolk");
+    await openPick("Race");
+    fireEvent.click(todoBtn("Zorp Quarry")!);
+    expect(screen.getByRole("group", { name: "Zorp Quarry" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What do you hunt best?" })).toBeTruthy();
+  });
+
+  it("chooses on the sheet with the coach hidden, names and all", async () => {
+    localStorage.setItem("table-forge.builder.coach", "hidden");
+    renderAt("/builder?class=zz_tracker&race=zz_rockfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(todoBtn("Zorp Quarry")!);
+    const dialog = () => document.querySelector(".pick-fold:not([inert]) .picker") as HTMLElement;
+    expect((document.activeElement as HTMLElement).dataset.todo).toBe("feature:zz_tracker#1");
+    expect(dialog().textContent).toContain("Still to choose: a favoured enemy");
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Two Folk" }));
+    expect(dialog().textContent).toContain("Still to choose: 2 kinds");
+    type(1, "gnolls");
+    type(2, "orcs");
+    // Closed while the last name is still being typed: it is kept.
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(line("Zorp Quarry").textContent).toContain("gnolls and orcs"));
+    expect(document.querySelector(".coach")!.hasAttribute("inert")).toBe(true);
+  });
+
+  it("shows a dragon's damage type after its name in the sheet's picker", async () => {
+    localStorage.setItem("table-forge.builder.coach", "hidden");
+    renderAt("/builder?class=zz_wanderer&race=zz_wyrmfolk");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(todoBtn("Zorp Ancestry")!);
+    const option = screen.getByRole("button", { name: "Zz Ember, fire damage" });
+    expect(option.querySelector('[aria-hidden="true"]')!.textContent).toBe(" · fire");
+  });
+
+  it("lets the player say there is no language to learn", async () => {
+    renderAt("/builder?class=zz_tracker&race=zz_rockfolk&background=zz_tagonly");
+    await screen.findByLabelText("Character name");
+    fireEvent.click(stepBtn("Skills and languages"));
+    const group = screen.getByRole("group", { name: "Tracker: choose 1 language for Zorp Quarry" });
+    expect(group.textContent).toContain("Choose one that those creatures speak.");
+    const none = within(group).getByRole("button", { name: "They don't have a language" });
+    fireEvent.click(within(group).getByRole("button", { name: /^Elvish/ }));
+    fireEvent.click(none);
+    expect(none.getAttribute("aria-pressed")).toBe("true");
+    expect(group.textContent).toContain("None to learn");
+    expect(within(group).getByRole("button", { name: /^Elvish/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(picks()).toContain("noLanguage");
+    expect(sheet().queryByText("noLanguage")).toBeNull();
+  });
+
+  it("on a phone, picks through the tray, then asks for the names on the Choose view", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    renderAt("/builder?class=zz_tracker&race=zz_rockfolk");
+    await openPick("Class");
+    fireEvent.click(radio("Two Folk"));
+    const tray = within(screen.getByRole("region", { name: "If you choose Two Folk" }));
+    expect(tray.getByText("Zorp Quarry: Two Folk")).toBeTruthy();
+    fireEvent.click(tray.getByRole("button", { name: "Choose Two Folk" }));
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.todo).toBe("feature:zz_tracker#1"));
+    expect(nameBox(1)).toBeTruthy();
+    expect(nameBox(2)).toBeTruthy();
   });
 });

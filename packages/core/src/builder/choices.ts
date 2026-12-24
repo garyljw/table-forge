@@ -30,7 +30,12 @@ export interface BuilderChoice {
   expertise?: boolean;
   /** Tool choices from categories: which ones (for wording such as "1 gaming set"). */
   categories?: readonly ToolCategory[];
+  /** Language choices only: the player may answer `NO_LANGUAGE` instead. */
+  mayHaveNone?: boolean;
 }
+
+/** The pick that says there is no language to learn. It completes the choice and gives nothing. */
+export const NO_LANGUAGE = "noLanguage";
 
 /** One record the choices come from: its id, name and facts. */
 export interface ChoiceSource<F> {
@@ -85,7 +90,7 @@ export function builderChoices(sources: ChoiceSources, level: number): BuilderCh
           out.push({ ...base, step: "skills", kind: "expertise", count: f.count, options: f.includeThievesTools ? [...ALL_SKILLS, "thievesTools"] : ALL_SKILLS });
           break;
         case "languageChoice":
-          out.push({ ...base, step: "skills", kind: "language", count: f.count, options: LANGUAGES.map((l) => l.name) });
+          out.push({ ...base, step: "skills", kind: "language", count: f.count, options: LANGUAGES.map((l) => l.name), ...("mayHaveNone" in f && f.mayHaveNone ? { mayHaveNone: true } : {}) });
           break;
       }
     });
@@ -282,6 +287,11 @@ export function checkPicks(choices: readonly BuilderChoice[], picks: ChoicePicks
     const seen = new Set<string>();
     const problems: PickProblem[] = [];
     const valid: string[] = [];
+    // "No language" on its own answers the whole choice. It is not added to what the character has.
+    if (c.mayHaveNone && mine.length === 1 && mine[0] === NO_LANGUAGE) {
+      out[c.id] = { picks: mine, problems, valid: [NO_LANGUAGE], complete: true };
+      return;
+    }
     for (const value of mine) {
       const n = norm(value);
       if (!opts.has(n)) problems.push({ value, reason: "notAnOption" });
@@ -306,7 +316,7 @@ export function checkPicks(choices: readonly BuilderChoice[], picks: ChoicePicks
 }
 
 /** Drops picks whose choice no longer exists (the background changed, say). This is the only removal. */
-export function pruneOrphans(choices: readonly BuilderChoice[], picks: ChoicePicksMap): ChoicePicksMap {
+export function pruneOrphans(choices: readonly { id: string }[], picks: ChoicePicksMap): ChoicePicksMap {
   const ids = new Set(choices.map((c) => c.id));
   return Object.fromEntries(Object.entries(picks).filter(([id]) => ids.has(id)));
 }

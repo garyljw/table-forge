@@ -48,7 +48,7 @@ describe("parseDraft", () => {
     expect(parseDraft(text, KEYS)).toEqual({});
   });
   it("drops unknown keys, non-string, empty and oversized values", () => {
-    const values = { name: "Bob", class: 5, abc: "x".repeat(2001), evil: "y", __proto__: "z" };
+    const values = { name: "Bob", class: 5, abc: "x".repeat(4001), evil: "y", __proto__: "z" };
     expect(parseDraft(raw({ v: 1, values }), KEYS)).toEqual({ name: "Bob" });
     expect(parseDraft(raw({ v: 1, values: { name: "" } }), KEYS)).toEqual({});
   });

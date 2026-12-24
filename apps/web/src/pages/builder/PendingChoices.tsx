@@ -35,14 +35,17 @@ export function PendingChoices({ entry, label, onOpenStep, step = "skills" }: { 
         Still to choose<span className="sr-only">: {label}</span>
       </h4>
       <ul>
-        {(entry.items ?? []).map((t, i) => (
-          <li key={i}>
-            <button type="button" className="todo pending-open" onClick={() => onOpenStep?.(step, t)} {...(step === "skills" || step === "equipment" ? opener(`pending:${step}:${t}`) : {})}>
-              {t}
-            </button>
-            <SourceNames tags={entry.itemTags?.[i]} />
-          </li>
-        ))}
+        {(entry.items ?? []).map((t, i) => {
+          const id = entry.itemIds?.[i] ?? t;
+          return (
+            <li key={i}>
+              <button type="button" className="todo pending-open" onClick={() => onOpenStep?.(step, id)} {...(step === "skills" || step === "equipment" ? opener(`pending:${step}:${id}`) : {})}>
+                {t}
+              </button>
+              <SourceNames tags={entry.itemTags?.[i]} />
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

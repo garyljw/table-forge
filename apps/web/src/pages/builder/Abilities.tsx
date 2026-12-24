@@ -139,9 +139,10 @@ function Head({ entry, ability, isKey, children }: { entry: SheetEntry; ability:
   );
 }
 
-/** A skill row while the sheet is picking: one to pick or put back, or one picked for another choice (a press goes to it). */
+/** A skill row while the sheet is picking: one to pick or put back, one picked for another choice (a press goes to it), or a wasted pick. */
 export interface SkillRowPick {
-  state: "picked" | "open" | "other";
+  /** "wasted": a pick of this choice that does nothing; it is not marked, and a press removes it. */
+  state: "picked" | "open" | "other" | "wasted";
   /** What a press does, for screen readers. */
   action: string;
   onPress: () => void;
@@ -157,7 +158,7 @@ function Row({ entry, save = false, pick }: { entry: SheetEntry; save?: boolean;
   const expert = entry.expert === true;
   const hint = hintForKey(entry.key)?.text;
   // A row that picks does not open.
-  const button = pick ? { type: "button" as const, "aria-pressed": pick.state === "other" ? undefined : pick.state === "picked", onClick: pick.onPress } : at.buttonProps;
+  const button = pick ? { type: "button" as const, "aria-pressed": pick.state === "picked" || pick.state === "open" ? pick.state === "picked" : undefined, onClick: pick.onPress } : at.buttonProps;
   const point = pick?.onPoint && {
     onMouseEnter: () => pick.onPoint!(true),
     onMouseLeave: () => pick.onPoint!(false),
@@ -165,7 +166,7 @@ function Row({ entry, save = false, pick }: { entry: SheetEntry; save?: boolean;
     onBlur: () => pick.onPoint!(false),
   };
   return (
-    <li className={`prof-row${save ? " is-save" : ""}${proficient ? " is-prof" : ""} ${v.className}`} data-key={entry.key} data-opened={(!pick && at.open) || undefined} data-pick={pick?.state}>
+    <li className={`prof-row${save ? " is-save" : ""}${proficient ? " is-prof" : ""} ${v.className}`} data-key={entry.key} data-opened={(!pick && at.open) || undefined} data-pick={pick?.state === "wasted" ? undefined : pick?.state}>
       <button {...button} {...point} className="prof-btn">
         <span className={`prof-dot${proficient ? " on" : ""}${expert ? " expert" : ""}${entry.caveat ? " unknown" : ""}`} aria-hidden="true" />
         <span className="prof-name">
