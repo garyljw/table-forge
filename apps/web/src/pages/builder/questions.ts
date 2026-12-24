@@ -51,8 +51,8 @@ export function skillsQuestion(state: keyof typeof SKILLS_LINES): Question {
 /** The spells are chosen on the sheet, so the coach on a wide screen only says what there is; a phone lists them here. */
 export function spellsQuestion(phone: boolean): Question {
   return {
-    title: "What magic do you know?",
-    lines: [phone ? "Your class or race gives you spells. Tap + to pick one, or its name to read it." : "Your class or race gives you spells. Choose them on your sheet, below your abilities."],
+    title: phone ? "What magic do you know?" : "Choose your spells on the sheet",
+    lines: [phone ? "Your class or race gives you spells. Tap + to pick one, or its name to read it." : "There are too many to fit here, so this step is different: pick them in the Spells section, lit up on your sheet."],
   };
 }
 

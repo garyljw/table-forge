@@ -118,8 +118,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** The spell choice on show (its id), and whether the sheet holds the choosing open while the coach is hidden. Neither is kept. */
   const [spellTab, setSpellTab] = useState<string | null>(null);
   const [spellsOpen, setSpellsOpen] = useState(false);
-  /** Set by a press on the coach that opens the Spells step: the sheet's section is then brought into view. */
+  /** Set by a press that opens the Spells step: the sheet's section is then brought into view. */
   const showSpells = useRef(false);
+  /** Bumped to replay the pulse round the lit Spells section. */
+  const [spellPulse, setSpellPulse] = useState(0);
   const focusPanel = useRef(false);
   // Bumped to ask for focus when the step itself does not change (it may still be hidden or not yet on screen).
   const [focusRequest, setFocusRequest] = useState(0);
@@ -549,17 +551,28 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     setOpenId(id);
     if (narrow) return showChoices();
     focusPanel.current = true;
+    showSpells.current = id === "spells";
     setFocusRequest((n) => n + 1);
   };
-  // The choosing is below the abilities: a press on the coach that opens it brings it up, only if it is not in view.
+  const smooth = (): ScrollBehavior => (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  const spellsSection = () => sheetRef.current?.querySelector<HTMLElement>(".sheet-spells");
+  /** The coach's own buttons: to the Spells section on the sheet, whether or not it is in view, with focus on its tab. */
+  const showSpellsSection = (choiceId?: string) => {
+    if (choiceId) flushSync(() => setSpellTab(choiceId));
+    const el = spellsSection();
+    el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: "start", behavior: smooth() });
+    setSpellPulse((n) => n + 1);
+  };
+  // The choosing is below the abilities: opening its step brings it to the top, unless it is already high in the view.
   useEffect(() => {
     if (!showSpells.current) return;
     showSpells.current = false;
-    const el = sheetRef.current?.querySelector<HTMLElement>(".sheet-spells");
+    const el = spellsSection();
     if (!el) return;
     const { top } = el.getBoundingClientRect();
-    if (top >= 0 && top < window.innerHeight * 0.6) return;
-    el.scrollIntoView?.({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (top >= 0 && top < window.innerHeight / 3) return;
+    el.scrollIntoView?.({ block: "start", behavior: smooth() });
   }, [openId, focusRequest]);
   // The Spells step goes with the magic (another class was picked): then whatever is next takes its place.
   useEffect(() => {
@@ -1013,6 +1026,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                         shown={previewSel ? spellModel(previewSel, spells) : magic}
                         display={display}
                         choosing={choosingSpells}
+                        lit={choosingSpells && !coachHidden ? spellPulse : null}
                         tab={spellTab}
                         onTab={setSpellTab}
                         onPick={pickSpell}
@@ -1081,11 +1095,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                 <SpellStep
                   model={magic}
                   tab={spellTab}
-                  onShow={(choiceId) => {
-                    setSpellTab(choiceId);
-                    showSpells.current = true;
-                    setFocusRequest((n) => n + 1);
-                  }}
+                  onShow={showSpellsSection}
                 />
               )}
               <div className="b-foot">

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { choiceHint, choiceName, countOf, otherNumbersFor, spellOptions, SPELL_KEY_PREFIX, type SpellModel, type SpellOption } from "../builderSpells.js";
+import { choiceHint, choiceMeaning, choiceName, countOf, otherNumbersFor, spellOptions, SPELL_KEY_PREFIX, type SpellModel, type SpellOption } from "../builderSpells.js";
 import { SpellColumns, SpellRow } from "./SpellRows.js";
 import { SheetViewContext } from "./sheetView.js";
 
@@ -89,6 +89,7 @@ export function SpellChooser({ model, tab, onTab, onPick, level }: SpellChooserP
         ))}
       </div>
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${current.id}`}>
+        <p className="spell-about">{choiceMeaning(current, model.casting)}</p>
         <p className="spell-hint" id={`${id}-hint`} aria-live="polite">
           {choiceHint(model, current)}
         </p>

@@ -229,12 +229,12 @@ describe("a class that knows its spells", () => {
 });
 
 describe("a class that prepares", () => {
-  it("readies from the class list, with the domain's spell already chosen", async () => {
+  it("prepares from the class list, with the domain's spell already chosen", async () => {
     await open({ class: "zz_priest", subclass: "zz_order", ...SCORES });
     await openSpells();
-    press(tab(/^Ready today/));
+    press(tab(/^Prepared spells/));
     // Wisdom 10 (+0) and level 1.
-    expect(tabs()).toEqual(["Cantrips 0 of 2", "Ready today 0 of 1"]);
+    expect(tabs()).toEqual(["Cantrips 0 of 2", "Prepared spells 0 of 1"]);
     const free = screen.getByRole("button", { name: "Zz Ward, already yours" });
     expect(free.getAttribute("aria-pressed")).toBe("true");
     expect(free.getAttribute("aria-disabled")).toBe("true");
@@ -246,17 +246,18 @@ describe("a class that prepares", () => {
   it("cannot say how many without the ability scores", async () => {
     await open({ class: "zz_priest", subclass: "zz_order", abm: "array" });
     await openSpells();
-    press(tab(/^Ready today/));
-    expect(tab(/^Ready today/).textContent).toContain("0 of ?");
+    press(tab(/^Prepared spells/));
+    expect(tab(/^Prepared spells/).textContent).toContain("0 of ?");
     expect(section().textContent).toContain("Set your ability scores first");
+    expect(section().querySelector(".spell-about")!.textContent).toContain("pick the spells you'll be able to cast: those are your prepared spells. You can swap them after a long rest (a night's sleep). Your ability scores decide how many.");
     expect(plus("Zz Mend").getAttribute("aria-disabled")).toBe("true");
   });
 
   it("wastes a pick that is given free, and one press on another replaces it", async () => {
     await open({ class: "zz_priest", subclass: "zz_order", sp: "zz_priest%23ready=zz_ward", ...SCORES });
     await openSpells();
-    press(tab(/^Ready today/));
-    expect(tab(/^Ready today/).textContent).toContain("0 of 1");
+    press(tab(/^Prepared spells/));
+    expect(tab(/^Prepared spells/).textContent).toContain("0 of 1");
     expect(section().textContent).toContain("so this pick does not count");
     press(plus("Zz Calm"));
     expect(sp()).toBe("zz_priest#ready=zz_calm");
@@ -264,17 +265,17 @@ describe("a class that prepares", () => {
 });
 
 describe("a class with a spellbook", () => {
-  it("readies only what is in the book, and a spell taken out is no longer ready", async () => {
+  it("prepares only what is in the book, and a spell taken out is no longer prepared", async () => {
     await open({ class: "zz_scholar", ...SCORES });
     await openSpells();
-    expect(tabs()).toEqual(["Cantrips 0 of 2", "Spellbook 0 of 3", "Ready today 0 of 2"]);
-    press(tab(/^Ready today/));
+    expect(tabs()).toEqual(["Cantrips 0 of 2", "Spellbook 0 of 3", "Prepared spells 0 of 2"]);
+    press(tab(/^Prepared spells/));
     expect(section().textContent).toContain("Write spells in your spellbook first");
     expect(screen.queryByRole("button", { name: "Choose Zz Bolt" })).toBeNull();
     press(tab(/^Spellbook/));
     press(plus("Zz Bolt"));
     press(plus("Zz Calm"));
-    press(tab(/^Ready today/));
+    press(tab(/^Prepared spells/));
     expect(screen.queryByRole("button", { name: "Choose Zz Mend" })).toBeNull();
     press(plus("Zz Bolt"));
     expect(sp()).toContain("zz_scholar#ready=zz_bolt");
@@ -367,5 +368,78 @@ describe("on a phone", () => {
     press(inSection().getByRole("button", { name: "Choose 2 spells" }));
     expect(screen.getByRole("region", { name: "Choose spells" })).toBeTruthy();
     expect(tab(/^Spells you know/).getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("the coach pointing at the sheet", () => {
+  const lit = () => ({ frame: section().classList.contains("is-lit"), label: screen.queryByText("Choose your spells here") !== null });
+
+  it("lights and names the section only while the coach is on the Spells step", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    expect(lit()).toEqual({ frame: false, label: false });
+    await openSpells();
+    expect(lit()).toEqual({ frame: true, label: true });
+    expect(screen.getByRole("heading", { name: "Choose your spells on the sheet" })).toBeTruthy();
+    press(stepBtn("Race")!);
+    expect(lit()).toEqual({ frame: false, label: false });
+    press(stepBtn("Spells")!);
+    press(screen.getByRole("button", { name: "Hide coach" }));
+    expect(lit()).toEqual({ frame: false, label: false });
+    // Opened on the sheet by the player: the choosing, with no frame.
+    press(inSection().getByRole("button", { name: "Change spells" }));
+    expect(inSection().getAllByRole("tab").length).toBe(2);
+    expect(lit()).toEqual({ frame: false, label: false });
+  });
+
+  it("goes there on request: the section in view, its tab focused and the frame pulsing again", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await open({ class: "zz_singer", ...SCORES });
+    await openSpells();
+    scroll.mockClear();
+    const frame = section().querySelector(".spell-frame");
+    press(screen.getByRole("button", { name: "Show me the Spells section" }));
+    expect(document.activeElement).toBe(tab(/^Cantrips/));
+    expect(scroll.mock.contexts).toContain(section());
+    expect(section().querySelector(".spell-frame")).not.toBe(frame);
+    press(within(screen.getByRole("region", { name: "Choose spells" })).getByRole("button", { name: /Spells you know 0 of 2/ }));
+    expect(document.activeElement).toBe(tab(/^Spells you know/));
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});
+
+describe("what is being chosen, in words", () => {
+  const about = () => section().querySelector(".spell-about")!.textContent;
+  const noOldWords = () => expect(document.body.textContent).not.toMatch(/ready today|to ready/i);
+
+  it("explains a spellbook and what is prepared from it", async () => {
+    await open({ class: "zz_scholar", ...SCORES });
+    await openSpells();
+    expect(about()).toBe("Small spells you can cast as often as you like, for free.");
+    press(tab(/^Spellbook/));
+    expect(about()).toBe("Every spell you own, written in your book. You can only cast the ones you prepare, which you choose next.");
+    press(plus("Zz Bolt"));
+    press(tab(/^Prepared spells/));
+    expect(about()).toBe(
+      "You can't cast your whole spellbook at once. Each day, pick the 2 spells you'll be able to cast: those are your prepared spells. You can swap them after a long rest (a night's sleep).",
+    );
+    press(plus("Zz Bolt"));
+    noOldWords();
+    press(stepBtn("Race")!);
+    expect(section().textContent).toContain("The spells you can cast today.");
+    expect(section().textContent).toContain("Only the ones you prepare can be cast.");
+    noOldWords();
+  });
+
+  it("explains a whole-list class preparing one, with a spell that is always prepared", async () => {
+    await open({ class: "zz_priest", subclass: "zz_order", ...SCORES });
+    await openSpells();
+    press(tab(/^Prepared spells/));
+    expect(about()).toBe(
+      "You can't cast the whole Zz Priest list at once. Each day, pick the one spell you'll be able to cast: that is your prepared spell. You can swap it after a long rest (a night's sleep). Zz Order's spells are always prepared and don't count.",
+    );
+    press(plus("Zz Mend"));
+    expect(inSection().getByText("Chosen. To swap it, remove it first.")).toBeTruthy();
+    noOldWords();
   });
 });

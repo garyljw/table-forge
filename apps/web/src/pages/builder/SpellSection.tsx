@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { choiceDone, otherNumbersFor, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type SpellModel } from "../builderSpells.js";
+import { choiceDone, otherNumbersFor, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type SpellListKind, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
 import { SpellColumns, SpellRow } from "./SpellRows.js";
 import { SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
@@ -25,6 +25,9 @@ function Stat({ entry, words }: { entry: SheetEntry; words: string }) {
     </div>
   );
 }
+
+/** What a list is, where its name alone does not say. */
+const LIST_NOTES: Partial<Record<SpellListKind, string>> = { ready: "The spells you can cast today.", spellbook: "Only the ones you prepare can be cast." };
 
 /** The sheet as shown, so that an own spell can find its entry. */
 const SheetEntries = createContext<SheetModel>({});
@@ -64,6 +67,8 @@ export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "le
   shown: SpellModel;
   display: SheetModel;
   choosing: boolean;
+  /** Given while the coach is on the Spells step: the section is lit. Each new number replays the pulse. */
+  lit?: number | null;
   /** "Still to choose" and "Change": `choiceId` says which choice. */
   onChoose: (choiceId?: string) => void;
   /** Given while the sheet itself holds the choosing open (the coach hidden). */
@@ -74,14 +79,20 @@ export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "le
 }
 
 /** The Spells section of the sheet: the numbers, then either the choosing or the character's own spells. */
-export function SpellSection({ model, shown, display, choosing, tab, onTab, onPick, onChoose, onDone, onClear, hold }: SpellSectionProps) {
+export function SpellSection({ model, shown, display, choosing, lit = null, tab, onTab, onPick, onChoose, onDone, onClear, hold }: SpellSectionProps) {
   const glow = useContext(SheetViewContext).glow.get("spells");
   const dc = display["spells.dc"];
   const attack = display["spells.attack"];
   const slots = shown.casting.slots;
   const open = model.choices.filter((c) => !choiceDone(model, c));
   return (
-    <section className={`sheet-spells${glow ? ` glow-${glow}` : ""}`} aria-labelledby="sheet-spells-title" data-key="spells">
+    <section className={`sheet-spells${lit !== null ? " is-lit" : ""}${glow ? ` glow-${glow}` : ""}`} aria-labelledby="sheet-spells-title" data-key="spells">
+      {lit !== null && (
+        <>
+          <span key={lit} className="spell-frame" aria-hidden="true" />
+          <p className="spell-here">Choose your spells here</p>
+        </>
+      )}
       <Tallest hold={hold}>
       <div className="spell-head">
         <h2 id="sheet-spells-title">Spells</h2>
@@ -131,6 +142,7 @@ export function SpellSection({ model, shown, display, choosing, tab, onTab, onPi
             shown.lists.map((l) => (
               <div key={l.kind} className="spell-list">
                 <h3>{l.title}</h3>
+                {LIST_NOTES[l.kind] && <p className="spell-list-note">{LIST_NOTES[l.kind]}</p>}
                 <SpellColumns items={l.spells} level="h4" row={(own) => <Own key={own.id} model={shown} own={own} list={l.kind} />} />
               </div>
             ))}

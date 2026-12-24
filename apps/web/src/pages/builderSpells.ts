@@ -82,7 +82,7 @@ export interface OwnSpell {
 }
 
 export type SpellListKind = "cantrips" | "spellbook" | "ready" | "known" | "spells";
-const LIST_TITLES: Record<SpellListKind, string> = { cantrips: "Cantrips", spellbook: "Spellbook", ready: "Ready today", known: "Spells you know", spells: "Spells" };
+const LIST_TITLES: Record<SpellListKind, string> = { cantrips: "Cantrips", spellbook: "Spellbook", ready: "Prepared spells", known: "Spells you know", spells: "Spells" };
 export interface OwnList {
   kind: SpellListKind;
   title: string;
@@ -155,28 +155,53 @@ export function choiceName(c: SpellChoice): string {
     case "known":
       return "Spells you know";
     case "ready":
-      return "Ready today";
+      return "Prepared spells";
     case "extra":
       return `${c.ownerName} ${c.spellLevel === 0 ? "cantrip" : "spell"}`;
   }
 }
 
-/** One or two sentences on what is being chosen. */
+/** A few words on a choice, for the coach's buttons beside the sheet (the chooser there says it in full). */
+export function choiceShort(c: SpellChoice): string {
+  switch (c.kind) {
+    case "cantrips":
+      return "Cast as often as you like";
+    case "spellbook":
+      return "Every spell you own";
+    case "known":
+      return "What you have learned";
+    case "ready":
+      return "What you can cast today";
+    case "extra":
+      return `From your ${c.ownerRole}`;
+  }
+}
+
+/** What is being chosen, for someone new to the game: shown with the choice's spells. */
 export function choiceMeaning(c: SpellChoice, casting: Spellcasting): string {
   switch (c.kind) {
     case "cantrips":
-      return "Small spells you can cast as often as you like.";
+      return "Small spells you can cast as often as you like, for free.";
     case "spellbook":
-      return "The spells written in your book. Each day you get some of them ready.";
+      return "Every spell you own, written in your book. You can only cast the ones you prepare, which you choose next.";
     case "known":
-      return "The spells you know. You cast them using your spell slots.";
+      return "The spells you have learned. You can cast any of them, as long as you have a spell slot left.";
     case "ready":
-      return casting.spellbook !== null
-        ? "The spells from your book you can cast today. You can change them after a long rest."
-        : "The spells you can cast today, from your whole class list. You can change them after a long rest.";
+      return preparedMeaning(c, casting);
     case "extra":
       return `A ${c.spellLevel === 0 ? "cantrip" : "spell"} that comes with your ${c.ownerRole}, ${c.ownerName}.`;
   }
+}
+
+function preparedMeaning(c: SpellChoice, casting: Spellcasting): string {
+  const whole = casting.spellbook !== null ? "your whole spellbook" : `the whole ${c.ownerName} list`;
+  const one = c.count === 1;
+  const what = one ? "the one spell" : c.count === null ? "the spells" : `the ${c.count} spells`;
+  const are = one ? "that is your prepared spell" : "those are your prepared spells";
+  const unknown = c.count === null ? " Your ability scores decide how many." : "";
+  const owners = [...new Set(casting.free.filter((f) => f.prepared === "always").map((f) => f.ownerName))];
+  const free = owners.length === 0 ? "" : owners.length === 1 ? ` ${owners[0]}'s spells are always prepared and don't count.` : ` Spells from ${owners.join(" and ")} are always prepared and don't count.`;
+  return `You can't cast ${whole} at once. Each day, pick ${what} you'll be able to cast: ${are}. You can swap ${one ? "it" : "them"} after a long rest (a night's sleep).${unknown}${free}`;
 }
 
 export const countOf = (m: SpellModel, c: SpellChoice) => `${m.checked[c.id]?.valid.length ?? 0} of ${c.count ?? "?"}`;
@@ -228,17 +253,17 @@ export function spellOptions(m: SpellModel, c: SpellChoice): SpellOption[] {
 /** The line above a choice's spells: how far on it is, and why the + buttons are off when they are. */
 export function choiceHint(m: SpellModel, c: SpellChoice): string {
   const valid = m.checked[c.id]?.valid.length ?? 0;
-  if (c.count === null) return "Set your ability scores first: they decide how many spells you can ready.";
+  if (c.count === null) return "Set your ability scores first: they decide how many spells you can prepare.";
   if (c.kind === "ready" && m.casting.spellbook !== null && !m.choices.some((x) => x.kind === "spellbook" && (m.checked[x.id]?.valid.length ?? 0) > 0))
-    return "Write spells in your spellbook first: what you ready comes from there.";
-  if (valid >= c.count) return `All ${c.count} chosen. To swap one, remove it first.`;
+    return "Write spells in your spellbook first: you prepare from those.";
+  if (valid >= c.count) return c.count === 1 ? "Chosen. To swap it, remove it first." : `All ${c.count} chosen. To swap one, remove it first.`;
   return `Choose ${c.count}. ${c.count - valid} still to choose.`;
 }
 
 /** The words for a choice still to finish, on the sheet. */
 export function stillToChoose(m: SpellModel, c: SpellChoice): string {
   const left = c.count === null ? null : c.count - (m.checked[c.id]?.valid.length ?? 0);
-  if (left === null) return "Set your ability scores to ready spells";
+  if (left === null) return "Set your ability scores to prepare spells";
   if (left <= 0) return `Fix a pick: ${choiceName(c)}`;
   // A race's own pick is named, so that it does not read like the class's.
   return c.kind === "extra" ? `${c.ownerName}: choose ${thing(c, left)}` : `Choose ${thing(c, left)}`;
@@ -249,7 +274,7 @@ function thing(c: SpellChoice, n: number): string {
   const a = (word: string) => (n === 1 ? `a ${word}` : `${n} ${word}${s}`);
   if (c.kind === "cantrips" || (c.kind === "extra" && c.spellLevel === 0)) return a("cantrip");
   if (c.kind === "spellbook") return `${a("spell")} for your spellbook`;
-  if (c.kind === "ready") return `${a("spell")} to ready`;
+  if (c.kind === "ready") return `${a("spell")} to prepare`;
   return a("spell");
 }
 
@@ -303,7 +328,7 @@ export function otherNumbersFor(m: SpellModel, own: { spell: BuilderSpell | null
 export const slotsWords = (slots: NonNullable<Spellcasting["slots"]>) =>
   `${slots.count} spell ${slots.count === 1 ? "slot" : "slots"}, back after a ${slots.recovery === "shortRest" ? "short or long rest" : "long rest"}`;
 
-const LIST_WORDS: Record<SpellListKind, string> = { cantrips: "cantrip", spellbook: "in your spellbook", ready: "ready today", known: "known", spells: "yours" };
+const LIST_WORDS: Record<SpellListKind, string> = { cantrips: "cantrip", spellbook: "in your spellbook", ready: "prepared", known: "known", spells: "yours" };
 
 /** The sheet entries for magic: its numbers, what there is to choose, and each spell the character has. */
 export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
@@ -314,7 +339,7 @@ export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
   const clsTags = s.cls && casting.casts ? [{ text: s.cls.summary.name, step: "class" as const }] : [];
   const sources = [...new Map([...casting.free, ...casting.choices].map((x) => [x.ownerName, { text: x.ownerName, step: STEP_OF_ROLE[x.ownerRole] }])).values()];
   const tags = [...clsTags, ...sources.filter((t) => !clsTags.some((c) => c.text === t.text))];
-  const asked = m.choices.map((c) => (c.count === null ? "spells to ready" : thing(c, c.count).replace(/^a /, "1 ")));
+  const asked = m.choices.map((c) => (c.count === null ? "spells to prepare" : thing(c, c.count).replace(/^a /, "1 ")));
   out.push({ key: "spells", label: "Spells", kind: "text", text: asked.length > 0 ? `${asked.join(", ")} to choose` : "Given to you", tags, explain: "Magic from your class or race." });
   if (casting.numbers) {
     const { ability, saveDC, attack } = casting.numbers;

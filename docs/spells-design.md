@@ -10,8 +10,10 @@ This is a design, not a progress note. Status is in [`character-sheet-progress.m
 
 So the coach never holds the spell list, and **can stay narrow**.
 
+**Because this step works differently from every other, the coach must say so outright** (owner, 2026-12-24): its heading sends the player to the sheet, a button takes them there, and the Spells section is lit and labelled while the step is open.
+
 ## Choosing
-- Tabs for each thing to choose, with a count: Cantrips, Spellbook (Wizard only), and Ready today or Spells you know. Plus "Only my picks".
+- Tabs for each thing to choose, with a count: Cantrips, Spellbook (Wizard only), and Prepared spells or Spells you know. ("Ready today" was dropped on 2026-12-24: it means nothing to a newcomer. Each tab says in plain words what its spells are.) Plus "Only my picks".
 - Each spell shows its name, a one-line summary in plain English and a + button. Pressing the name opens the full text in place.
 - The coach says what is being chosen and why, offers a few good picks, counts what is left, and has "Choose the rest for me" and Next.
 - Skills fold away while spells are being chosen, and come back afterwards.
