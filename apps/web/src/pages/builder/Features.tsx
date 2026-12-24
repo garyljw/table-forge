@@ -88,20 +88,25 @@ function Numbers({ numbers }: { numbers: SheetFeature["numbers"] }) {
 
 /** Where each number comes from: its sum as chips, or one plain line. */
 function HowWorkedOut({ numbers }: { numbers: SheetFeature["numbers"] }) {
-  return numbers?.map((n) =>
-    n.parts.length > 0 ? (
-      <div key={n.shows} className="feat-how">
-        <p>
-          {n.before}
-          {n.strong}
-          {n.after}:
-        </p>
-        <Chips parts={n.parts} />
-        {n.note && <p>{n.note}</p>}
-      </div>
-    ) : (
-      <p key={n.shows}>{n.note}</p>
-    ),
+  if (!numbers?.length) return null;
+  return (
+    <div className="feat-workings">
+      {numbers.map((n) =>
+        n.parts.length > 0 ? (
+          <div key={n.shows} className="feat-how">
+            <p>
+              {n.before}
+              {n.strong}
+              {n.after}:
+            </p>
+            <Chips parts={n.parts} />
+            {n.note && <p>{n.note}</p>}
+          </div>
+        ) : (
+          <p key={n.shows}>{n.note}</p>
+        ),
+      )}
+    </div>
   );
 }
 

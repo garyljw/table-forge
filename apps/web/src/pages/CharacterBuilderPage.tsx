@@ -49,6 +49,9 @@ import { FeatureNames } from "./builder/FeatureNames.js";
 import { SheetTools } from "./builder/SheetTools.js";
 import type { SkillRowPicks } from "./builder/Abilities.js";
 
+/** A card's change: fixed values, or one built on the draft as it is when used, so that a waiting tray never carries old picks. */
+type CardPatch = ParamPatch | ((current: DraftValues) => ParamPatch);
+
 /** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`); `tk` is the number rolled for the free trinket. */
 const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", ...ABILITY_PARAMS] as const;
 
@@ -230,7 +233,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const [preview, setPreview] = useState<ParamPatch | null>(null);
   const [tray, setTray] = useState<{
     name: string;
-    patch: ParamPatch;
+    patch: CardPatch;
   } | null>(null);
   const trayRef = useRef<HTMLElement>(null);
   const trayOpener = useRef<HTMLElement | null>(null);
@@ -257,7 +260,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const backgroundCardList = backgroundCards(options, bgMatch.modifiers);
   const previewModel = preview ? buildSheetModel(deriveSelection(options, withPatch(get, preview)), weaponCategories, equipmentEnv) : null;
   const sheetUi = useSheetUi(previewModel ? null : source);
-  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, tray.patch)), weaponCategories, equipmentEnv) : null;
+  /** A card's change as it would be on the draft as it is now. */
+  const patchNow = (patch: CardPatch): ParamPatch => (typeof patch === "function" ? patch(Object.fromEntries(params)) : patch);
+  const trayModel = tray ? buildSheetModel(deriveSelection(options, withPatch(get, patchNow(tray.patch))), weaponCategories, equipmentEnv) : null;
   const trayChanges = trayModel ? diffSheets(committedModel, trayModel) : [];
   useEffect(() => {
     if (tray) trayRef.current?.focus();
@@ -268,7 +273,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   }, [narrow]);
   useEffect(() => setPreview(null), [openId, coachHidden]);
   /** Commits a change to the draft: the preview is over. */
-  const commit = (patch: ParamPatch | ((current: DraftValues) => ParamPatch)) => {
+  const commit = (patch: CardPatch) => {
     setPreview(null);
     setNote(null);
     update(patch);
@@ -419,7 +424,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return { id: c.id, title: toolTitles.get(c.id)!, step, tag: { text: c.ownerName, step } };
   });
   /** A pick from a card: on a phone it opens the tray first, elsewhere it commits at once. */
-  const pick = (cardName: string, patch: ParamPatch) => {
+  const pick = (cardName: string, patch: CardPatch) => {
     if (!narrow) return commit(patch);
     trayOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setTray({ name: cardName, patch });
@@ -438,9 +443,9 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
       setJustChosen({ name: chosen });
     });
   };
-  const cardProps = (patchOf: (c: Card) => ParamPatch) => ({
+  const cardProps = (patchOf: (c: Card) => CardPatch) => ({
     onPick: (c: Card) => pick(c.name, patchOf(c)),
-    onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    onPreview: narrow ? undefined : (c: Card | null) => setPreview(c ? patchNow(patchOf(c)) : null),
     repick: narrow,
   });
   // Re-choosing what is already picked must not clear its sub-pick (subclass, subrace, free-choice picks).
@@ -453,8 +458,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const subracePatch = (c: Card): ParamPatch => ((c.secondary === null ? subraceNone : c.secondary === subrace?.summary.id) ? { subrace: c.secondary ?? "none" } : { subrace: c.secondary ?? "none", abc: undefined });
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
   // Picking the same option again keeps the names typed for it.
-  const featurePatch = (choice: FeatureChoice) => (c: Card): ParamPatch =>
-    c.secondary === sel.featureChecked[choice.id]?.option?.name ? {} : { pk: encodePicks({ ...choicePicks, [choice.id]: featurePickValues(c.secondary!) }) };
+  const featurePatch = (choice: FeatureChoice) => (c: Card): CardPatch => (cur) =>
+    parsePicks(cur.pk)[choice.id]?.[0] === c.secondary ? {} : withPicks(cur, choice.id, featurePickValues(c.secondary!));
   /** The names typed for an option. They are dropped if another option has been picked since they were typed. */
   const setFeatureNames = (choiceId: string, option: string, names: string[]) =>
     commit((cur) => (parsePicks(cur.pk)[choiceId]?.[0] === option ? withPicks(cur, choiceId, featurePickValues(option, names)) : {}));
@@ -624,13 +629,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   );
   // The last thing in the step, whichever way the equipment is got.
   const freeTrinket = cls && background && <FreeTrinket source={trinket} stored={sel.trinketRoll} valid={trinketValid} onSet={(value) => commit({ tk: value })} />;
-  const pickerCardProps = (patchOf: (c: Card) => ParamPatch) => ({
+  const pickerCardProps = (patchOf: (c: Card) => CardPatch) => ({
     onPick: (c: Card) => {
       // At once: whether the picker stays is decided from the step as it is with the pick in it.
       flushSync(() => commit(patchOf(c)));
       setPickedCard({});
     },
-    onPreview: (c: Card | null) => setPreview(c ? patchOf(c) : null),
+    onPreview: (c: Card | null) => setPreview(c ? patchNow(patchOf(c)) : null),
     repick: false,
   });
   /** A step's feature choices, in the coach or (compact) in the sheet's picker. */

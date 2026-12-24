@@ -2,6 +2,7 @@ import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor,
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { encodePicks, featurePickValues, parsePicks } from "@table-forge/core";
 import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
@@ -2290,6 +2291,33 @@ describe("phone tray", () => {
     expect(screen.queryByLabelText("Character name")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sheet" }));
     expect(sheet().getByRole("region", { name: "Hit dice" }).classList.contains("glow-a")).toBe(true);
+  });
+
+  it("Choose keeps what was saved while the tray was open", async () => {
+    const choice = (choiceKind: string, name: string, options: object[]) => ({ kind: "featureChoice", choice: choiceKind, options, level: 1, source: src(name) });
+    const tracker = {
+      summary: cls("zz_tracker", "Tracker"),
+      savingThrows: [],
+      primaryAbilities: [],
+      primaryAbilitiesJoin: null,
+      facts: [
+        choice("favoredEnemy", "Zorp Quarry", [{ name: "Zorps" }, { name: "Two Folk", asksNames: 2 }]),
+        choice("favoredTerrain", "Zorp Ground", [{ name: "Zz Bog" }, { name: "Zz Dune" }]),
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, classes: [...OPTIONS.classes, tracker] }))));
+    const pk = () => parsePicks(new URLSearchParams(draftUrl().split("?")[1]).get("pk") ?? "");
+    renderAt(`/builder?class=zz_tracker&pk=${encodeURIComponent(encodePicks({ "zz_tracker#0": featurePickValues("Two Folk") }))}`);
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Zz Bog" }));
+    const [first, second] = ["First kind", "Second kind"].map((label) => screen.getByLabelText(label));
+    fireEvent.change(first!, { target: { value: "gnolls" } });
+    fireEvent.change(second!, { target: { value: "orcs" } });
+    fireEvent.blur(second!);
+    await waitFor(() => expect(pk()["zz_tracker#0"]).toEqual(featurePickValues("Two Folk", ["gnolls", "orcs"])));
+    fireEvent.click(within(tray()).getByRole("button", { name: "Choose Zz Bog" }));
+    await waitFor(() => expect(pk()["zz_tracker#1"]).toEqual(["Zz Bog"]));
+    expect(pk()["zz_tracker#0"]).toEqual(featurePickValues("Two Folk", ["gnolls", "orcs"]));
   });
 
   const choose = async (name: string) => {
