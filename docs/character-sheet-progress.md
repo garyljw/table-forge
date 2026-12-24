@@ -212,7 +212,8 @@ Background to the gaps:
     - Where: `subclassWord` and `subclassSpells` in `builderLogic.ts`, `builder/Who.tsx`, `MissingLine` in `builder/SpellSection.tsx`.
     - How to try it: `/builder`, pick Cleric: the link in the sentence, with the coach shown, hidden and on a phone.
   - [x] **8d1. Attack cantrips under Attacks.** Built 2026-12-24. Not yet tried by the owner, Safari or a real phone.
-    - What: each cantrip that does damage, by name under "Cantrips": the attack bonus or the saving throw's number, the damage, the range. Pressing it shows the sum. It uses the ability the cantrip is cast with.
+    - What: each cantrip that does damage, by name under "Cantrips": the attack bonus or the saving throw's number, the damage, the range. Pressing an attack roll shows its chips; a saving throw says what the enemy needs and what happens. It uses the ability the cantrip is cast with.
+    - Owner's decision (2026-12-24): no fixed 8 anywhere on the sheet for a save number (cantrips, Spell save DC, features such as a breath weapon), only the answer and what moves it.
     - Where: `cantripAttackEntries` in `builderSpells.ts` (keys `attack.cantrip.<spell id>`), `builder/Attacks.tsx`. All from the spell records.
     - Limits: "or no damage" is assumed for every saving throw cantrip. Damage growing at higher levels is not said: the data does not hold it.
     - How to try it: a Wizard or Sorcerer with Fire Bolt; a Cleric with Sacred Flame; a High Elf with a cantrip (it uses Intelligence).

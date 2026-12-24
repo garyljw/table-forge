@@ -172,6 +172,9 @@ export function backgroundChips(bg: BackgroundOption): string[] {
 /** The six final ability modifiers, or null when no ranking is possible. */
 export type FinalModifiers = Record<AbilityKey, number>;
 
+/** What moves a save number. The sheet gives the answer, never the fixed number it starts from. */
+export const saveGoesUp = (ability: AbilityKey) => `Your number goes up as your proficiency bonus and ${abilityName(ability)} do.`;
+
 /** What a class calls its subclass ("domain", "patron"): the last word of the feature that asks for one, else "subclass". */
 export function subclassWord(cls: ClassOption | null): string {
   const fact = cls?.facts?.find((f) => f.kind === "subclassChoice");

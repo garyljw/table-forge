@@ -10,8 +10,6 @@ import { SourceNames, Tallest } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useOpen, useValue } from "./sheetUi.js";
 import { VITAL_HINTS } from "./skillHints.js";
 
-const SAVE_HINT = "The target rolls a saving throw. If it rolls lower than your number, it takes the damage.";
-
 const HAND_LABEL = { main: "Main hand", off: "Off hand", carried: "Carried" } as const;
 
 /** One attack line: the name, what to add to the d20, and the damage. Pressing it shows the sum. */
@@ -48,7 +46,8 @@ function AttackRow({ entry }: { entry: SheetEntry }) {
       </button>
       <SourceNames tags={entry.tags} isNew={v.isNewTag} />
       <Fold at={at}>
-        <EntryDetail entry={entry} hint={cantrip && dc !== null ? SAVE_HINT : VITAL_HINTS.attacks} withExplain />
+        {/* A cantrip with chips is an attack roll, and they say it all; without them its own words do. */}
+        <EntryDetail entry={entry} hint={cantrip && !entry.parts ? undefined : VITAL_HINTS.attacks} withExplain={!cantrip} />
       </Fold>
     </li>
   );

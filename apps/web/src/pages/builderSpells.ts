@@ -17,7 +17,7 @@ import {
 import type { AbilityKey, BuilderSpellsResponse, SpellGroup } from "@table-forge/shared";
 import { castingTimeLabel, costLabel } from "../format.js";
 import { ATTACK_KEY_PREFIX } from "./builderAttacks.js";
-import { formatModifier, subclassWord } from "./builderLogic.js";
+import { formatModifier, saveGoesUp, subclassWord } from "./builderLogic.js";
 import { NONE, STEP_OF_ROLE, type Selection, type SheetEntry, type SheetModel, type SumPart } from "./builderSheet.js";
 import type { Todo } from "./builderSteps.js";
 
@@ -407,14 +407,12 @@ export function spellsProgress(m: SpellModel): { picked: number; total: number }
   };
 }
 
-const PART_LABEL = { base: "to start", proficiency: "proficiency", level: "level", ability: "" } as const;
-
-/** A sum's parts as chips, or none while any of it is unknown. */
-function sumParts(sum: SpellSum, ability: AbilityKey, signedFirst: boolean): SumPart[] | undefined {
+/** An attack bonus's parts as chips, or none while any of it is unknown. A save number has none: only the answer is shown. */
+function attackParts(sum: SpellSum, ability: AbilityKey): SumPart[] | undefined {
   if (sum.total === null) return undefined;
-  return sum.parts.map((p, i) => ({
-    value: i === 0 && !signedFirst ? String(p.value) : formatModifier(p.value!),
-    label: p.kind === "ability" ? abilityName(ability) : PART_LABEL[p.kind],
+  return sum.parts.map((p) => ({
+    value: formatModifier(p.value!),
+    label: p.kind === "ability" ? abilityName(ability) : "proficiency",
     step: p.kind === "ability" ? "abilities" : "class",
   }));
 }
@@ -448,8 +446,8 @@ export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
   if (casting.numbers) {
     const { ability, saveDC, attack } = casting.numbers;
     const gap = saveDC.total === null ? { gap: "scores" as const, caveat: "Set your ability scores to work this out." } : {};
-    out.push({ key: "spells.dc", label: "Spell save DC", kind: "number", text: saveDC.total === null ? NONE : String(saveDC.total), tags: clsTags, parts: sumParts(saveDC, ability, false), explain: "When a spell lets an enemy resist it, they roll a saving throw and need this number or more.", ...gap });
-    out.push({ key: "spells.attack", label: "Spell attack bonus", kind: "number", text: attack.total === null ? NONE : formatModifier(attack.total), tags: clsTags, parts: sumParts(attack, ability, true), explain: "When a spell has to hit, roll a d20 and add this.", ...gap });
+    out.push({ key: "spells.dc", label: "Spell save DC", kind: "number", text: saveDC.total === null ? NONE : String(saveDC.total), tags: clsTags, explain: `When a spell lets an enemy resist it, they roll a saving throw and need this number or more. ${saveGoesUp(ability)}`, ...gap });
+    out.push({ key: "spells.attack", label: "Spell attack bonus", kind: "number", text: attack.total === null ? NONE : formatModifier(attack.total), tags: clsTags, parts: attackParts(attack, ability), explain: "When a spell has to hit, roll a d20 and add this.", ...gap });
   }
   if (casting.slots) {
     out.push({ key: "spells.slots", label: "Spell slots", kind: "number", text: String(casting.slots.count), tags: clsTags, explain: "A 1st-level spell uses up one slot. Cantrips never run out." });
@@ -502,14 +500,12 @@ export function cantripAttackEntries(s: Selection, state: SpellsState): SheetEnt
     const bonus = sum?.total == null ? null : save ? `DC ${sum.total}` : formatModifier(sum.total);
     const damage = [spell.damageRoll, spell.damageTypes.join(" and ")].filter(Boolean).join(" ");
     const notes = [...(save ? [`${abilityName(save)} save, or no damage`] : []), spell.range, ...timeWords(spell)].filter(Boolean);
-    const parts = sum && x.ability !== null ? sumParts(sum, x.ability, !save) : undefined;
-    let working = "";
-    if (state === "ok") {
-      const part = (kind: "proficiency" | "ability") => formatModifier(sum!.parts.find((p) => p.kind === kind)!.value!);
-      const ability = abilityName(x.ability!);
-      working = save
-        ? `8 + proficiency ${part("proficiency").replace("+", "")} + ${ability} ${part("ability").replace("+", "")} = ${sum!.total}`
-        : `${ability} ${part("ability")} + proficiency ${part("proficiency")} = ${bonus}`;
+    let explain = `Damage ${damage}.`;
+    if (state === "scores") explain = `${spell.name}: needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.`;
+    else if (state === "unrecorded") explain = `${spell.name}: the ability it is cast with is not recorded.`;
+    else if (save) {
+      const need = sum!.total!;
+      explain = `Enemies need ${need} or more to resist this. The target rolls a d20 and adds its ${abilityName(save)} save. On ${need - 1} or less it takes ${damage} damage. On ${need} or more it takes none. ${saveGoesUp(x.ability!)}`;
     }
     return [
       {
@@ -518,13 +514,8 @@ export function cantripAttackEntries(s: Selection, state: SpellsState): SheetEnt
         kind: "text",
         text: state === "ok" ? `${bonus} · ${damage}` : NONE,
         tags: [{ text: x.ownerName, step: STEP_OF_ROLE[x.ownerRole] }],
-        explain:
-          state === "scores"
-            ? `${spell.name}: needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.`
-            : state === "unrecorded"
-              ? `${spell.name}: the ability it is cast with is not recorded.`
-              : `${spell.name}: ${working}. Damage ${damage}.`,
-        parts,
+        explain,
+        parts: sum && !save ? attackParts(sum, x.ability!) : undefined,
         attack: { bonus, damage, notes, hand: null, state },
       },
     ];

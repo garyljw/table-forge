@@ -208,8 +208,12 @@ describe("a class that knows its spells", () => {
     await open({ class: "zz_singer", ...SCORES });
     expect(section().textContent).toContain("2 spell slots, back after a long rest");
     press(inSection().getByRole("button", { name: /Spell save DC/ }));
-    // 8, +2 proficiency and Charisma 8 (-1).
-    expect([...section().querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["8 to start", "+2 proficiency", "−1 Charisma"]);
+    // The answer and what moves it: no sum.
+    expect(section().querySelector(".chip")).toBeNull();
+    expect(section().textContent).toContain("need this number or more. Your number goes up as your proficiency bonus and Charisma do.");
+    expect(section().textContent).not.toMatch(/8 to start|8 \+/);
+    press(inSection().getByRole("button", { name: /Spell attack bonus/ }));
+    expect([...section().querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["+2 proficiency", "−1 Charisma"]);
     await openSpells();
     expect(fetchStub.mock.calls.some(([u]) => String(u).includes("/api/rules/spells/"))).toBe(false);
     press(screen.getByRole("button", { name: /Zz Chill in a line/ }));
@@ -795,7 +799,14 @@ describe("cantrips that do damage, under Attacks", () => {
     ]);
     expect(within(attacks()).getByText("Cantrips")).toBeTruthy();
     press(within(attacks()).getByRole("button", { name: /Zz Flame/ }));
-    expect(attacks().textContent).toContain("Zz Flame: 8 + proficiency 2 + Charisma −1 = 9. Damage 1d8 radiant.");
+    expect(attacks().textContent).toContain(
+      "Enemies need 9 or more to resist this. The target rolls a d20 and adds its Dexterity save. On 8 or less it takes 1d8 radiant damage. On 9 or more it takes none. Your number goes up as your proficiency bonus and Charisma do.",
+    );
+    expect(attacks().querySelector(".chip")).toBeNull();
+    expect(attacks().textContent).not.toMatch(/8 to start|8 \+/);
+    press(within(attacks()).getByRole("button", { name: /Zz Fire/ }));
+    expect([...attacks().querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["+2 proficiency", "−1 Charisma"]);
+    expect(attacks().textContent).not.toContain("= +1");
   });
 
   it("uses the ability each is cast with, free ones too", async () => {
@@ -810,6 +821,15 @@ describe("cantrips that do damage, under Attacks", () => {
     await within(attacks()).findByRole("button", { name: /Zz Glow/ });
     expect(rows()).toEqual([["Zz Glow", "+1", "1d6", "60 feet"]]);
     SPELLS[1] = { ...SPELLS[1]!, damageRoll: null };
+  });
+
+  it("counts a save cantrip with the ability it is cast with, not the class's", async () => {
+    await open({ class: "zz_singer", race: "zz_elf", sp: "zz_elf%230=zz_flame", ...SCORES, abp: "8,8,8,15,8,8" });
+    press(await within(attacks()).findByRole("button", { name: /Zz Flame/ }));
+    // Intelligence 15, not the class's Charisma.
+    expect(attacks().textContent).toContain("Enemies need 12 or more to resist this.");
+    expect(attacks().textContent).toContain("On 11 or less it takes 1d8 radiant damage. On 12 or more it takes none. Your number goes up as your proficiency bonus and Intelligence do.");
+    expect(attacks().textContent).not.toMatch(/8 to start|8 \+/);
   });
 
   it("waits for the ability scores, and tells of a new cantrip once", async () => {

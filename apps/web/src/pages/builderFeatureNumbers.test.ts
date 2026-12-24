@@ -95,11 +95,8 @@ describe("a feature's numbers on the sheet", () => {
     const m = model({}, ember);
     const [uses, dc] = numbers(m, "Zorp Flare");
     expect(uses).toMatchObject({ parts: [], note: "1 use per long rest: your Charisma modifier (−1), at least 1." });
-    expect(dc!.parts).toEqual([
-      { value: "8", label: "base" },
-      { value: "+2", label: "proficiency", step: "class" },
-      { value: "−1", label: "Charisma", step: "abilities" },
-    ]);
+    // A save number is only the answer and what moves it.
+    expect(dc).toMatchObject({ parts: [], note: "Enemies need 9 or more on their Wisdom save. Your number goes up as your proficiency bonus and Charisma do." });
     expect(numbers(m, "Zorp Surge")[0]!.parts).toEqual([
       { value: "1d8", label: "Brawler", step: "class" },
       { value: "+1", label: "your level", step: "class" },
