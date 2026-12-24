@@ -222,6 +222,7 @@ Background to the gaps:
     - Limits: "or no damage" is assumed for every saving throw cantrip. Damage growing at higher levels is not said: the data does not hold it.
     - How to try it: a Wizard or Sorcerer with Fire Bolt; a Cleric with Sacred Flame; a High Elf with a cantrip (it uses Intelligence).
   - [ ] **8d2. Casting, slots and resting:** waits for saved characters.
+  - **Reviews done 2026-12-24** for everything but 8d2: `/code-review` (two rounds, three real bugs fixed: preparing a spell read as gaining it, a status effect that failed to load stayed blank, the import's last check would have failed with more spells) and `/security-review` (nothing found), over this branch and the private repo. The private repo is pushed. Next, when the owner says so: PR, then per database migration 0012, app, import of the facts.
 - [ ] 9. Feats.
 - [ ] 10. Personality and description.
 - [ ] Levelling up, levels 1–20, including multiclassing.
