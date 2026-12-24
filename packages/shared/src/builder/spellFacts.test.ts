@@ -69,3 +69,26 @@ describe("spell facts", () => {
     expect(cls([line]).success).toBe(false);
   });
 });
+
+describe("a spell's conditions", () => {
+  const causes = { kind: "spellCondition", condition: "prone", effect: "causes" };
+
+  it("accepts several beside the line, with or without a note", () => {
+    expect(spell([line, causes, { kind: "spellCondition", condition: "charmed", effect: "protects", note: " While it lasts. " }]).success).toBe(true);
+  });
+
+  it.each([
+    ["an unknown condition", { ...causes, condition: "zorped" }],
+    ["an unknown effect", { ...causes, effect: "cures" }],
+    ["no effect", { kind: "spellCondition", condition: "prone" }],
+    ["an empty note", { ...causes, note: "  " }],
+    ["a long note", { ...causes, note: "z".repeat(91) }],
+  ])("rejects %s", (_name, fact) => {
+    expect(SpellFact.safeParse(fact).success).toBe(false);
+  });
+
+  it("allows each condition once, and only on a spell", () => {
+    expect(spell([causes, { ...causes, effect: "protects" }]).success).toBe(false);
+    expect(cls([causes]).success).toBe(false);
+  });
+});

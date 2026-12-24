@@ -6,17 +6,17 @@ import "./builder/builder.css";
 import "./builder/spells.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, featurePickValues, hasMagic, pressSpell, type EquipmentPick, type FeatureChoice, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { useLocation, useSearch } from "wouter";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, featurePickValues, type EquipmentPick, type FeatureChoice, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
 import { Async } from "../components/States.js";
 import { useApi } from "../hooks/useApi.js";
-import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
 import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, featureCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
-import { ABILITY_PARAMS, baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
+import { baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
@@ -53,13 +53,10 @@ import { spellModel, spellsLeft, spellsProgress } from "./builderSpells.js";
 import { SpellChooser } from "./builder/SpellChooser.js";
 import { SpellSection } from "./builder/SpellSection.js";
 import { SpellStep } from "./builder/SpellStep.js";
-import { useBuilderSpells } from "./builder/useSpells.js";
+import { BUILDER_PARAMS, spellPickPatch, useCharacter } from "./builder/useCharacter.js";
 
 /** A card's change: fixed values, or one built on the draft as it is when used, so that a waiting tray never carries old picks. */
 type CardPatch = ParamPatch | ((current: DraftValues) => ParamPatch);
-
-/** Every key the builder stores in its draft (this browser's localStorage, not the URL). `abc` holds the free-choice ability increases, groups split by ";", abilities by ","; `pk` holds the picks of tools, skills, expertise and languages, encoded by core `encodePicks`; `eq` holds the starting-equipment picks, encoded by core `encodeEquipmentPicks`. `gm` ("1") is "gold instead", `gr` the gold roll (`encodeGoldRoll`), `gb` what is being bought (`encodeBasket`). `fs` is the Fighting Style pick, `<classId>:<name>` (`encodeFightingStylePick`, so it only counts for that class); `wa` is the armour worn (a record id, or `none`) and `ws` the shield (`1` or `0`); `hm` and `ho` are the weapons in the main and off hand (a weapon record id, or `none`); `tk` is the number rolled for the free trinket; `sp` holds the spells picked, by choice id (encoded as `pk`). */
-const BUILDER_PARAMS = ["name", "class", "subclass", "race", "subrace", "background", "abc", "pk", "eq", "gm", "gr", "gb", "fs", "wa", "ws", "hm", "ho", "tk", "sp", ...ABILITY_PARAMS] as const;
 
 type PickerId = "class" | "race" | "background";
 
@@ -103,7 +100,7 @@ function Builder({ options }: { options: BuilderOptionsResponse }) {
 }
 
 function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
-  const { params, update, saveFailed } = useBuilderDraft(BUILDER_PARAMS);
+  const { params, update, saveFailed, sel, spells, magic } = useCharacter(options);
   const [name, setName, resetName] = useDebouncedParam(params.get("name") ?? "", (v) => update({ name: v }));
   const narrow = useMediaQuery(NARROW_QUERY);
   // Phone only: whether the choices or the sheet are showing.
@@ -116,10 +113,17 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const equipmentBtnRef = useRef<HTMLButtonElement>(null);
   const spellsBtnRef = useRef<HTMLButtonElement>(null);
   /** The spell choice on show (its id), and whether the sheet holds the choosing open while the coach is hidden. Neither is kept. */
-  const [spellTab, setSpellTab] = useState<string | null>(null);
-  const [spellsOpen, setSpellsOpen] = useState(false);
+  /** A link from the spellbook asks for the Spells step at one of its tabs (`?spells=<choice>`); read once, then dropped from the address. */
+  const search = useSearch();
+  const [location, navigate] = useLocation();
+  const [asked] = useState(() => new URLSearchParams(search).get("spells"));
+  const [spellTab, setSpellTab] = useState<string | null>(asked);
+  const [spellsOpen, setSpellsOpen] = useState(asked !== null);
+  useEffect(() => {
+    if (asked !== null) navigate(location, { replace: true });
+  }, []);
   /** Set by a press that opens the Spells step: the sheet's section is then brought into view. */
-  const showSpells = useRef(false);
+  const showSpells = useRef(asked !== null);
   /** Bumped to replay the pulse round the lit Spells section. */
   const [spellPulse, setSpellPulse] = useState(0);
   const focusPanel = useRef(false);
@@ -151,8 +155,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     if (confirmingReset) yesRef.current?.focus();
   }, [confirmingReset]);
 
-  // Picks from the saved draft are only used when they match the data (and each other).
-  const sel = deriveSelection(options, (k) => params.get(k));
   const { race, subrace, subraceNone, cls, subclass, background, abilities, picks, increases, choices, checked, choicePicks } = sel;
 
   const ranking = cls ? classRanking(cls, subclass) : null;
@@ -192,9 +194,6 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** A free trinket is there to be had. It is never something left to do. */
   const trinketOpen = !!cls && !!background && trinket.status === "loaded" && !trinketValid;
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
-  // The spell list is fetched only for a character with magic.
-  const spells = useBuilderSpells(hasMagic(sel.casting));
-  const magic = spellModel(sel, spells);
   const hasSpells = sel.spellChoices.length > 0;
   const stepInputs = {
     className: cls?.summary.name ?? null,
@@ -226,7 +225,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   const done = stepsDone(stepInputs);
   // Which step is open (only one at a time). On load: the first unfinished step, or none.
-  const [openId, setOpenId] = useState<StepId | null>(() => firstUnfinished(done));
+  const [openId, setOpenId] = useState<StepId | null>(() => (asked !== null && hasSpells ? "spells" : firstUnfinished(done)));
   // Opening or closing a step closes any open pop-up. Not on first mount: a pop-up opened right after the page appears is not "a step change"
   // (the mount effect used to run after such a click and close it, a race that tests hit under load).
   const lastOpenId = useRef(openId);
@@ -319,10 +318,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   }, [storedSp, cleanSp, update]);
   /** A press on a spell's + button, built on the picks stored right now. It commits at once, on a phone too. */
   const pickSpell = (choiceId: string, spellId: string) =>
-    commit((cur) => {
-      const next = pressSpell(sel.spellChoices, parsePicks(cur.sp), sel.casting, spells.spells, choiceId, spellId);
-      return next === null ? {} : { sp: encodePicks(next) || undefined };
-    });
+    commit((cur) => spellPickPatch(sel, spells, cur, choiceId, spellId));
   /** The new `pk` text with one choice's picks replaced, built on the picks stored right now. */
   const withPicks = (cur: DraftValues, choiceId: string, next: string[]): ParamPatch => ({ pk: encodePicks({ ...parsePicks(cur.pk), [choiceId]: next }) || undefined });
   /** A change to one tool choice. The new value builds on the latest stored picks, not on this render's. */

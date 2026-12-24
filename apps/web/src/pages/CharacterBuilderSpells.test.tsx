@@ -472,8 +472,7 @@ describe("the section as it is read", () => {
     expect(book()).toBe("Spellbook: 3 spells, 1 prepared");
     expect(section().textContent).not.toContain("Zz Bolt");
     expect(inSection().queryByRole("group", { name: "Hurt enemies" })).toBeNull();
-    press(inSection().getByRole("button", { name: "See your spellbook" }));
-    expect(tab(/^Spellbook/).getAttribute("aria-selected")).toBe("true");
+    expect(inSection().getByRole("link", { name: "See your spellbook" }).getAttribute("href")).toBe("/builder/spells");
   });
 
   it("words the spellbook line for none, one and an unfinished book", async () => {
@@ -484,7 +483,7 @@ describe("the section as it is read", () => {
     cleanup();
     await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt" }) });
     expect(book()).toBe("Spellbook: 1 of 3 chosen");
-    expect(inSection().queryByRole("button", { name: "See your spellbook" })).toBeNull();
+    expect(inSection().getByRole("link", { name: "See your spellbook" })).toBeTruthy();
     press(inSection().getByRole("button", { name: "Choose 2 spells for your spellbook" }));
     expect(tab(/^Spellbook/).getAttribute("aria-selected")).toBe("true");
   });
@@ -504,12 +503,15 @@ describe("the section as it is read", () => {
     await read({ class: "zz_singer", ...picks({ "zz_singer#known": "zz_bolt" }) });
     await listed("Zz Bolt");
     expect(groups().map((g) => g.label)).toEqual(["Any time (cantrips)", "Uses a spell slot (spells you know)"]);
+    expect(inSection().getByRole("link", { name: "Your spells in full" }).getAttribute("href")).toBe("/builder/spells");
   });
 
   it("has cantrips only for a race's cantrip", async () => {
     await open({ class: "zz_brawler", race: "zz_elf", ...SCORES });
     expect(await inSection().findByRole("button", { name: "Zz Elf: choose a cantrip" })).toBeTruthy();
     expect(groups()).toEqual([{ label: "Any time (cantrips)", count: "0 of 1", spells: [] }]);
+    // Nothing to read about yet.
+    expect(inSection().queryByRole("link", { name: "Your spells in full" })).toBeNull();
   });
 
   it("links every choice still open to its own tab, beside its label", async () => {

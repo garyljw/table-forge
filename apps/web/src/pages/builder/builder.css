@@ -2,14 +2,15 @@
  * The character builder: a white sheet and a deep red coach beside it (docs/character-sheet-redesign.md).
  * Everything here is scoped to the builder (.cb, or a :has(.cb) rule for the page around it), so other pages look unchanged.
  */
-body:has(.cb) { background: light-dark(#ffffff, #1b1517); }
+body:has(.cb, .sb) { background: light-dark(#ffffff, #1b1517); }
 main:has(.cb) { max-width: none; padding: 0; }
 main:has(.cb) > .crumbs { margin: 0; padding: 0 clamp(16px, 2.6vw, 40px); font-size: 0.8rem; opacity: 0.85; }
 main:has(.cb) > .crumbs a { min-height: 34px; }
 .app:has(.cb) .site-footer { max-width: none; font-size: 0.7rem; padding-block: 8px; }
 .cb-note { margin: 16px; }
 
-.cb {
+/* The paper and ink of the sheet, shared with the spellbook page. */
+.cb, .sb {
   --paper: light-dark(#ffffff, #1b1517);
   --ink: light-dark(#1d1416, #f6eeee);
   --soft: light-dark(#6b5c5f, #b9a8ab);
@@ -38,6 +39,8 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
   --bg: var(--wash);
   --tag-bg: var(--wash);
   --focus: var(--hot);
+}
+.cb {
   /* The coach gives up a little on a laptop, so the sheet keeps six ability columns. */
   --coach-w: clamp(340px, calc(100vw - 940px), 392px);
   display: grid;
@@ -51,7 +54,7 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 }
 .cb.coach-hidden { grid-template-columns: minmax(0, 1fr) 0px; }
 .cb :where(*) { min-width: 0; }
-.cb :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.cb :focus-visible, .sb :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
 /* The sheet */
 .cb-sheet { container-type: inline-size; padding: 2px clamp(16px, 2.6vw, 40px) 32px; grid-column: 1; }

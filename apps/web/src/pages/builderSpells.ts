@@ -39,6 +39,8 @@ const COLUMNS: readonly (readonly Group[])[] = [
 ];
 
 const lineOf = (s: BuilderSpell | null) => s?.facts?.find((f) => f.kind === "spellLine") ?? null;
+/** The conditions recorded for a spell. */
+export const spellConditions = (s: BuilderSpell | null) => s?.facts?.filter((f) => f.kind === "spellCondition") ?? [];
 
 export interface SpellColumnGroup<T> {
   group: Group;

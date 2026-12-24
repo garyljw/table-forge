@@ -730,6 +730,10 @@ export type PackFact = z.infer<typeof PackFact>;
 export const SpellGroup = z.enum(["hurt", "protect", "hinder", "find", "handy"]);
 export type SpellGroup = z.infer<typeof SpellGroup>;
 
+/** The conditions a spell can cause or protect against (the 2014 rules' list). */
+export const ConditionKey = z.enum(["blinded", "charmed", "deafened", "exhaustion", "frightened", "grappled", "incapacitated", "invisible", "paralyzed", "petrified", "poisoned", "prone", "restrained", "stunned", "unconscious"]);
+export type ConditionKey = z.infer<typeof ConditionKey>;
+
 /** A fact recorded on a spell record. */
 export const SpellFact = z.discriminatedUnion("kind", [
   /**
@@ -737,6 +741,12 @@ export const SpellFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "spellLine", group: "hurt", summary: "Throw a zorp at one enemy." }`.
    */
   z.object({ kind: z.literal("spellLine"), group: SpellGroup, summary: z.string().trim().min(1).max(90) }),
+  /**
+   * A condition the spell puts on someone (`causes`) or guards against (`protects`), with an optional note in OUR OWN words. Many per record,
+   * each condition at most once. Recorded, never read from the text: some spells only mention a condition.
+   * Example: `{ kind: "spellCondition", condition: "prone", effect: "causes", note: "Only on a failed save." }`.
+   */
+  z.object({ kind: z.literal("spellCondition"), condition: ConditionKey, effect: z.enum(["causes", "protects"]), note: z.string().trim().min(1).max(90).optional() }),
 ]);
 export type SpellFact = z.infer<typeof SpellFact>;
 
@@ -773,7 +783,15 @@ export const RecordFacts = z.discriminatedUnion("table", [
   });
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty", "replacesParentAbilityIncreases"]) atMostOne(kind);
-  if (rf.table === "spells") atMostOne("spellLine");
+  if (rf.table === "spells") {
+    atMostOne("spellLine");
+    const seen = new Set<string>();
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "spellCondition") return;
+      if (seen.has(f.condition)) ctx.addIssue({ code: "custom", path: ["facts", fi, "condition"], message: "At most one fact per condition per record" });
+      seen.add(f.condition);
+    });
+  }
   if (rf.table === "classes") {
     // One count of each kind per class level, and a class either knows its spells or prepares them, never both.
     const counted = new Set<string>();

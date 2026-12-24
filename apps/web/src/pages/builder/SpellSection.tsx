@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { Link } from "wouter";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { otherNumbersFor, reading, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingBook, type ReadingGroup, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
@@ -107,13 +108,10 @@ function BookLine({ model, book, onChoose }: { model: SpellModel; book: ReadingB
   return (
     <div className={["spell-book", ...marks, dim && entries.length > 0 ? "dim" : ""].filter(Boolean).join(" ")}>
       <p>Spellbook: {words}</p>
-      {open ? (
-        <Todo model={model} choices={book.todo} label="Spellbook" onChoose={onChoose} />
-      ) : (
-        <button type="button" className="quiet-btn spell-book-open" onClick={() => onChoose(book.choiceId)}>
-          See your spellbook
-        </button>
-      )}
+      {open && <Todo model={model} choices={book.todo} label="Spellbook" onChoose={onChoose} />}
+      <Link href="/builder/spells" className="spell-book-open">
+        See your spellbook
+      </Link>
     </div>
   );
 }
@@ -182,7 +180,17 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
             {groups.map((g) => (
               <Group key={g.kind} model={shown} group={g} onChoose={onChoose} />
             ))}
-            {book && <BookLine model={shown} book={book} onChoose={onChoose} />}
+            {book ? (
+              <BookLine model={shown} book={book} onChoose={onChoose} />
+            ) : (
+              shown.lists.length > 0 && (
+                <div className="spell-book">
+                  <Link href="/builder/spells" className="spell-book-open">
+                    Your spells in full
+                  </Link>
+                </div>
+              )
+            )}
           </div>
         </SheetEntries.Provider>
       )}

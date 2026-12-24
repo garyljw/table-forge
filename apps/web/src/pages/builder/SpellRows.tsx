@@ -1,13 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { getSpell } from "../../api/rules.js";
-import { Markdown } from "../../components/Markdown.js";
-import { componentsText } from "../../components/SpellCard.js";
-import { capitalise, castingTimeLabel } from "../../format.js";
 import { useApi } from "../../hooks/useApi.js";
 import { byGroup, spellSummary, spellTags, type BuilderSpell } from "../builderSpells.js";
 import { keepInPlace } from "./reveal.js";
 import { useOpen } from "./sheetUi.js";
+import { SpellDetails } from "./SpellText.js";
 
 /** The spell's own text and facts. Only rendered while opened, so nothing is fetched before. */
 function SpellText({ id }: { id: string }) {
@@ -24,25 +22,9 @@ function SpellText({ id }: { id: string }) {
         The rules text could not be loaded.
       </p>
     );
-  const s = state.data.data;
-  const facts = [
-    ["Casting time", s.castingTime === "reaction" && s.reactionCondition ? `1 reaction, ${s.reactionCondition}` : castingTimeLabel(s.castingTime)],
-    ["Range", s.range],
-    ["Duration", `${s.concentration ? "Concentration, " : ""}${capitalise(s.duration)}`],
-    ["Components", `${componentsText(s.components)}${s.components.materialCostGp !== null ? ` — ${s.components.materialCostGp} gp` : ""}${s.components.materialConsumed ? " (used up)" : ""}`],
-  ];
   return (
     <>
-      <dl className="spell-facts">
-        {facts.map(([term, value]) => (
-          <div key={term}>
-            <dt>{term}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <Markdown headingStart={5}>{s.description}</Markdown>
-      {s.higherLevel && <Markdown headingStart={5}>{`**At higher levels.** ${s.higherLevel}`}</Markdown>}
+      <SpellDetails spell={state.data.data} headingStart={5} />
       <p>
         <Link href={`/spells/${id}`}>Read this on the rules page</Link>
       </p>

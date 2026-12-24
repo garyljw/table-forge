@@ -59,7 +59,8 @@
 }
 .spell-book { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
 .cb-sheet .spell-book p { font-size: 14px; }
-.cb-sheet .spell-book-open { min-height: 32px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.cb-sheet .spell-book-open { display: inline-flex; align-items: center; min-height: 32px; font-size: 13px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.spell-head + .spell-body > .spell-group-read:first-child { margin-top: 10px; }
 .spell-book.is-preview { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
 
 .cb .spell-todo { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 0; list-style: none; }
