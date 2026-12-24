@@ -518,6 +518,8 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
   .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
   .vit-cell:is(.open, :has(> .fold[data-closing])) { grid-column: 1 / -1; border-left: 0; }
+  /* With another opened, one folding away gives up its row at once: two full rows would grow the sheet and drop it again. */
+  .vit:has(> .vit-cell.open) > .vit-cell:not(.open):has(> .fold[data-closing]) { grid-column: auto; }
   /* Room for "set your scores" over three lines above a line such as darkvision: scores set just below must not move. */
   .vit-cell:nth-child(n + 4) .vit-main { min-height: 98px; }
 }

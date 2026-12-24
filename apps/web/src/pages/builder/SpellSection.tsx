@@ -34,7 +34,7 @@ const SheetEntries = createContext<SheetModel>({});
 
 /** One spell the character has, with no button: the sheet as it is read. */
 function Own({ model, own, list }: { model: SpellModel; own: OwnSpell; list: string }) {
-  const { glow } = useContext(SheetViewContext);
+  const { glow, committed, previewing } = useContext(SheetViewContext);
   const key = `${SPELL_KEY_PREFIX}${own.id}`;
   const entry = useContext(SheetEntries)[key];
   const view = useEntryView(entry);
@@ -48,6 +48,8 @@ function Own({ model, own, list }: { model: SpellModel; own: OwnSpell; list: str
       spell={own.spell}
       name={own.spell?.name ?? "A spell that is not offered"}
       dataKey={key}
+      // Not for a spell only a preview shows.
+      ahead={!(previewing && committed !== null && !committed[key])}
       className={[view.className.includes("is-preview") ? "is-preview" : "", g ? `glow-${g}` : "", dim ? "dim" : ""].filter(Boolean).join(" ")}
       note={
         <>

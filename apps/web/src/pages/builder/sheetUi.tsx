@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { SheetEntry } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
+import { FOLD_MS, settle, still } from "./settle.js";
 import { useEntryView } from "./sheetView.js";
 import { hintForKey } from "./skillHints.js";
 
 /** The sheet's own interaction state: which value is opened in place (only one at a time) and which step's values are being pointed at. */
 export interface SheetUi {
   openKey: string | null;
-  toggle: (key: string) => void;
+  toggle: (key: string, pressed: Element) => void;
   /** While set, values that did not come from this step are faded. */
   source: StepId | null;
 }
@@ -24,13 +25,13 @@ export function useSheetUi(source: StepId | null): SheetUi {
       if (ev.key !== "Escape" || ev.defaultPrevented || (ev.target as Element | null)?.closest?.(".coach, .tray, .picker")) return;
       ev.stopPropagation();
       const had = document.activeElement?.closest("[data-opened]");
-      setOpenKey(null);
+      settle(null, () => setOpenKey(null));
       had?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [openKey]);
-  return { openKey, toggle: (key) => setOpenKey((k) => (k === key ? null : key)), source };
+  return { openKey, toggle: (key, pressed) => settle(pressed, () => setOpenKey((k) => (k === key ? null : key))), source };
 }
 
 /** The steps a value came from: its tags and the parts of its sum. */
@@ -67,16 +68,10 @@ export function useOpen(key: string, name: string) {
       "data-explain": name,
       "aria-expanded": open,
       "aria-controls": open ? id : undefined,
-      onClick: () => ui.toggle(key),
+      onClick: (e: { currentTarget: Element }) => ui.toggle(key, e.currentTarget),
     },
   };
 }
-
-/** How long a fold takes to shut, with a little to spare: `.fold` in builder.css. A timer, as `transitionend` cannot be relied on. */
-export const FOLD_MS = 430;
-
-/** No animation: reduced motion, or nothing to animate with (tests). */
-const still = () => typeof document.documentElement.animate !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /**
  * The opened detail. It takes its own room (nothing is covered), unfolds, and folds away again. While folding away it keeps showing

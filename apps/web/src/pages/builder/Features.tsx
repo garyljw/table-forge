@@ -4,7 +4,6 @@ import type { FeatureUse } from "@table-forge/shared";
 import { getBackground, getClass, getSpecies } from "../../api/rules.js";
 import { Markdown } from "../../components/Markdown.js";
 import { joinList } from "../../format.js";
-import { useApi } from "../../hooks/useApi.js";
 import { diffEntry, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import type { SheetFeature } from "../builderFeatures.js";
 import type { BackgroundOption, ClassOption, SpeciesOption } from "../builderLogic.js";
@@ -13,6 +12,7 @@ import { Panel } from "./Panel.js";
 import { useOpener } from "./Picker.js";
 import { Meaning, Prompt } from "./parts.js";
 import { keepInPlace } from "./reveal.js";
+import { useFetchAhead, useRulesText, type TextSource } from "./rulesText.js";
 import { SheetViewContext, SourceNames, useSettled } from "./sheetView.js";
 import { Chips, Fold, SheetUiContext, stepsOf, useDim, useOpen } from "./sheetUi.js";
 
@@ -28,21 +28,30 @@ const listed = (model: SheetModel) => Object.values(model).filter((e): e is Feat
 /** Which rules page a record is on. */
 const PAGE: Record<SheetFeature["role"], string> = { class: "classes", subclass: "classes", race: "races", subrace: "races", background: "backgrounds" };
 
-/** The feature's own rules text from its record, or null when the record does not have it. */
-async function loadText(f: SheetFeature, name: string, signal: AbortSignal): Promise<string | null> {
-  if (PAGE[f.role] === "classes") return (await getClass(f.recordId, signal)).data.features.find((x) => x.id === f.featureId)?.description ?? null;
-  if (PAGE[f.role] === "races") return (await getSpecies(f.recordId, signal)).data.traits.find((x) => x.name === name)?.description ?? null;
-  return (await getBackground(f.recordId, signal)).data.benefits.find((x) => x.name === name)?.description ?? null;
+type RulesRecord = Awaited<ReturnType<typeof getClass | typeof getSpecies | typeof getBackground>>;
+
+/** The record with a feature's rules text. Several features can share one. */
+function record(f: SheetFeature): TextSource<RulesRecord> {
+  const page = PAGE[f.role];
+  const get = page === "classes" ? getClass : page === "races" ? getSpecies : getBackground;
+  return { key: `${page}/${f.recordId}`, load: () => get(f.recordId) };
 }
 
-/** The full rules text. Only rendered while opened, so nothing is fetched before. */
+/** The feature's own rules text in its record, or null when the record does not have it. */
+function textIn({ data }: RulesRecord, f: SheetFeature, name: string): string | null {
+  if ("features" in data) return data.features.find((x) => x.id === f.featureId)?.description ?? null;
+  return ("traits" in data ? data.traits : data.benefits).find((x) => x.name === name)?.description ?? null;
+}
+
+/** The full rules text. Its record is usually here already, fetched ahead for the line on the sheet. */
 function FeatureText({ entry }: { entry: FeatureSheetEntry }) {
   const f = entry.feature;
-  const state = useApi((s) => loadText(f, entry.label, s), entry.key);
+  const state = useRulesText(record(f));
+  const text = state.status === "ok" ? textIn(state.data, f, entry.label) : null;
   return (
     <>
       {state.status === "loading" && (
-        <p className="b-quiet" role="status">
+        <p className="b-quiet" role="status" data-loading>
           Loading the rules text…
         </p>
       )}
@@ -51,7 +60,7 @@ function FeatureText({ entry }: { entry: FeatureSheetEntry }) {
           The rules text could not be loaded.
         </p>
       )}
-      {state.status === "ok" && (state.data ? <Markdown headingStart={5}>{state.data}</Markdown> : <p className="b-quiet">The rules text for this was not found.</p>)}
+      {state.status === "ok" && (text ? <Markdown headingStart={5}>{text}</Markdown> : <p className="b-quiet">The rules text for this was not found.</p>)}
       <p>
         <Link href={`/${PAGE[f.role]}/${f.recordId}`}>Read about {f.owner} on the rules page</Link>
       </p>
@@ -116,15 +125,18 @@ function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheet
   const at = useOpen(entry.key, entry.label);
   const glow = useContext(SheetViewContext).glow.get(entry.key);
   const dim = useDim(stepsOf(entry));
+  // Not for a line only a preview shows.
+  const ahead = useFetchAhead(added ? null : record(entry.feature), true);
   return (
     <li className={["feat", added ? "is-added" : "", changed ? "is-preview" : "", glow ? `glow-${glow}` : "", dim ? "dim" : ""].filter(Boolean).join(" ")} data-key={entry.key} data-opened={at.open || undefined}>
       <button
         {...at.buttonProps}
+        {...ahead}
         className="feat-btn"
         onClick={(e) => {
           // Another line closing above must not take this one away from the pointer.
           keepInPlace(e.currentTarget);
-          at.buttonProps.onClick();
+          at.buttonProps.onClick(e);
         }}
       >
         {added && <span className="sr-only">new: </span>}
@@ -153,6 +165,7 @@ function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheet
 /** The Fighting Style choice. `feature` is its recorded line, when there is one: its rules text is shown here. */
 function StylePanel({ entry, feature, onOpenStep }: { entry: SheetEntry; feature?: FeatureSheetEntry; onOpenStep?: (id: StepId, what?: string) => void }) {
   const opener = useOpener();
+  useFetchAhead(feature ? record(feature.feature) : null, true);
   return (
     <li className="feat">
       <Panel

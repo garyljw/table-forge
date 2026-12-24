@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { getSpell } from "../../api/rules.js";
-import { useApi } from "../../hooks/useApi.js";
 import { byGroup, spellSummary, spellTags, type BuilderSpell } from "../builderSpells.js";
 import { keepInPlace } from "./reveal.js";
+import { useFetchAhead, useRulesText } from "./rulesText.js";
 import { Fold, useOpen } from "./sheetUi.js";
 import { SpellDetails } from "./SpellText.js";
 
-/** The spell's own text and facts. Only rendered while opened, so nothing is fetched before. */
+const record = (id: string) => ({ key: `spells/${id}`, load: () => getSpell(id) });
+
+/** The spell's own text and facts: fetched when reached for, or ahead for a spell on the sheet. */
 function SpellText({ id }: { id: string }) {
-  const state = useApi((s) => getSpell(id, s), id);
+  const state = useRulesText(record(id));
   if (state.status === "loading")
     return (
-      <p className="b-quiet" role="status">
+      <p className="b-quiet" role="status" data-loading>
         Loading the rules text…
       </p>
     );
@@ -46,11 +48,14 @@ export interface SpellRowProps {
   dataKey?: string;
   /** Tagged as a good pick, while choosing. */
   good?: boolean;
+  /** Fetch its text ahead: for a spell on the sheet, not a list to choose from. */
+  ahead?: boolean;
 }
 
 /** One spell: its name (which opens the full text in place), one line, its marks, and a button while choosing. */
-export function SpellRow({ id, list, spell, name, note, className = "", action, dataKey, good = false }: SpellRowProps) {
+export function SpellRow({ id, list, spell, name, note, className = "", action, dataKey, good = false, ahead = false }: SpellRowProps) {
   const at = useOpen(`spelltext.${list}.${id}`, name);
+  const reach = useFetchAhead(record(id), ahead);
   const summary = spellSummary(spell);
   const tags = spellTags(spell);
   return (
@@ -58,11 +63,12 @@ export function SpellRow({ id, list, spell, name, note, className = "", action, 
       <div className="spell-row">
         <button
           {...at.buttonProps}
+          {...reach}
           className="spell-name"
           onClick={(e) => {
             // Another spell closing above must not take this one away from the pointer.
             keepInPlace(e.currentTarget);
-            at.buttonProps.onClick();
+            at.buttonProps.onClick(e);
           }}
         >
           <b>{name}</b>

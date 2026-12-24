@@ -216,6 +216,8 @@ Background to the gaps:
     - Owner's decision (2026-12-24): no fixed 8 anywhere on the sheet for a save number (cantrips, Spell save DC, features such as a breath weapon), only the answer and what moves it.
     - Owner's decision (2026-12-24): likewise no fixed 10 for Armour Class or passive Perception. Each opens with what it means in play, then chips only for what the character has (armour's or a feature's own starting number stays).
     - Owner's request (2026-12-24): an opened box folds away as it unfolds. One shared `Fold` (sheetUi.tsx) keeps its content, inert, until shut (at once with reduced motion).
+    - On a swap, what is below moves once, one way (builder/settle.ts): the smallest element holding both boxes slides from its old height to its final one, measured from an unseen copy of the sheet.
+    - Rules texts are kept in memory for the visit and fetched ahead for the lines on the sheet (builder/rulesText.ts), never stored. A swap to a text not yet here holds the height (2 s at most).
     - Where: `cantripAttackEntries` in `builderSpells.ts` (keys `attack.cantrip.<spell id>`), `builder/Attacks.tsx`. All from the spell records.
     - Limits: "or no damage" is assumed for every saving throw cantrip. Damage growing at higher levels is not said: the data does not hold it.
     - How to try it: a Wizard or Sorcerer with Fire Bolt; a Cleric with Sacred Flame; a High Elf with a cantrip (it uses Intelligence).

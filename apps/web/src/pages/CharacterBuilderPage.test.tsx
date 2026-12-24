@@ -7,7 +7,8 @@ import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { abilityEntries } from "./builderSheet.js";
-import { FOLD_MS } from "./builder/sheetUi.js";
+import { FOLD_MS } from "./builder/settle.js";
+import { forgetRulesTexts } from "./builder/rulesText.js";
 import { DEFAULT_ABILITY_STATE } from "./abilityScoreState.js";
 import { closeAllPopups } from "./builder/Popup.js";
 
@@ -135,6 +136,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetRulesTexts();
   closeAllPopups();
   vi.unstubAllGlobals();
 });
@@ -1723,6 +1725,48 @@ describe("opening a value in place", () => {
       expect(screen.queryByRole("region", { name: "Where strength comes from" })).toBeNull();
       await waitFor(() => expect(opened()).toHaveLength(1));
       expect(head("DEX").getAttribute("aria-expanded")).toBe("true");
+    });
+
+    describe("what is below, on a swap", () => {
+      // Which elements are slid, to see that it is the one holding both boxes, and only on a swap.
+      let slid: { el: Element; frames: unknown }[] = [];
+      beforeEach(() => {
+        slid = [];
+        (Element.prototype as unknown as { animate: unknown }).animate = function (this: Element, frames: unknown) {
+          slid.push({ el: this, frames });
+          return { cancel: () => {} };
+        };
+      });
+      afterEach(() => {
+        delete (Element.prototype as unknown as { animate?: unknown }).animate;
+      });
+
+      it("slides what holds both, and leaves a lone open or close to the fold", async () => {
+        await open();
+        fireEvent.click(head("STR"));
+        fireEvent.click(head("STR"));
+        expect(slid).toHaveLength(0);
+        fireEvent.click(head("DEX"));
+        expect(slid).toHaveLength(1);
+        expect(slid[0]!.el.contains(box("STR"))).toBe(true);
+        expect(slid[0]!.el.contains(box("DEX"))).toBe(true);
+        expect(slid[0]!.frames).toEqual([{ height: "0px" }, { height: "0px" }]);
+        const shared = slid[0]!.el as HTMLElement;
+        expect(shared.style.overflow).toBe("clip");
+        await waitFor(() => expect(shared.style.overflow).toBe(""));
+        // The copy it was measured from is gone.
+        expect(document.querySelectorAll(".cb-sheet")).toHaveLength(1);
+      });
+
+      it("leaves no height held after presses in a row, and none with reduced motion", async () => {
+        await open();
+        for (const abbr of ["DEX", "CON", "STR"]) fireEvent.click(head(abbr));
+        await waitFor(() => expect([...document.querySelectorAll<HTMLElement>(".cb-sheet, .cb-sheet *")].filter((x) => x.style.overflow || x.style.width)).toEqual([]));
+        slid = [];
+        vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("reduced-motion"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+        fireEvent.click(head("DEX"));
+        expect(slid).toHaveLength(0);
+      });
     });
 
     it("shuts at once with reduced motion", async () => {

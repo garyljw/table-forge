@@ -144,6 +144,7 @@
   .cb-sheet .spell-head:has(.spell-stat) h2 { flex-basis: 100%; }
   .spell-head .spell-stat { flex: 1 1 calc(50% - 8px); }
   .spell-head .spell-stat:is([data-opened], :has(> .fold[data-closing])) { flex-basis: 100%; }
+  .spell-head:has(.spell-stat[data-opened]) .spell-stat:not([data-opened]):has(> .fold[data-closing]) { flex-basis: auto; min-width: 0; }
   .cb-sheet .spell-head:has(.spell-stat) .spell-slots { flex: 1; }
 }
 

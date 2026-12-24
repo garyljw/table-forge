@@ -47,7 +47,7 @@ function Vital({ entry, title, hint, small, after, withExplain, children }: { en
           onClick={(e) => {
             // On a phone, another cell going back to its place must not take this one away from the pointer.
             keepInPlace(e.currentTarget);
-            at.buttonProps.onClick();
+            at.buttonProps.onClick(e);
           }}
         >
           <span className="vit-lab">{title}</span>

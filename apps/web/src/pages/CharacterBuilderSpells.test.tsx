@@ -4,6 +4,7 @@ import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { closeAllPopups } from "./builder/Popup.js";
+import { forgetRulesTexts } from "./builder/rulesText.js";
 import { SheetViewContext, type SheetView } from "./builder/sheetView.js";
 import { SpellSection } from "./builder/SpellSection.js";
 import type { SpellModel } from "./builderSpells.js";
@@ -125,6 +126,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetRulesTexts();
   closeAllPopups();
   vi.unstubAllGlobals();
 });
