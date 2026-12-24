@@ -103,6 +103,8 @@ export function describeClassFact(fact: ClassFact): string {
     case "feature":
       // Likewise not a rule: the sheet lists these itself.
       return fact.summary;
+    case "featureChoice":
+      return `A choice for ${fact.source.name}`;
   }
 }
 
@@ -152,5 +154,7 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return fact.text;
     case "feature":
       return fact.summary;
+    case "featureChoice":
+      return `A choice for ${fact.source.name}`;
   }
 }

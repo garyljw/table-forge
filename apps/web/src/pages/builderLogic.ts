@@ -14,7 +14,7 @@ import {
   goodForOf,
   taglineOf,
   FIGHTING_STYLE_TEXT,
-  type FightingStyleChoice,
+  type FeatureChoice, type FightingStyleChoice,
   type AbilityRankEntry,
   type ChoicePicks,
   type HowClassFights,
@@ -22,7 +22,7 @@ import {
   type SpeciesIncreases,
 } from "@table-forge/core";
 import { joinList } from "../format.js";
-import type { AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
+import type { FeatureChoiceOption, AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
@@ -152,6 +152,8 @@ export interface Card {
   fitFrom?: string;
   noFacts: boolean;
   tagline?: string;
+  /** A dragon option's damage type, shown after its name in a sheet's picker. */
+  note?: string;
   /** A background's recorded "Good for" tips, when it has them. */
   goodFor?: string[];
   primary: string;
@@ -307,6 +309,32 @@ export function abilityTotals(bases: readonly (number | null)[], inc: SpeciesInc
 
 /** "+2", "+0" or "\u22121" (a true minus sign). */
 export const formatModifier = (n: number): string => (n < 0 ? `\u2212${-n}` : `+${n}`);
+
+/** Small numbers in words, for how many kinds or names an option asks for (at most four). */
+export const NUMBER_WORD = ["no", "one", "two", "three", "four"] as const;
+
+/** "Fire damage · 15-foot cone", from an option's recorded fields; undefined when it has neither. */
+export function featureOptionLine(o: FeatureChoiceOption): string | undefined {
+  const damage = o.damageType && `${o.damageType[0]!.toUpperCase()}${o.damageType.slice(1)} damage`;
+  const breath = o.breath && `${o.breath.lengthFeet}-foot ${o.breath.shape}`;
+  return [damage, breath].filter(Boolean).join(" · ") || undefined;
+}
+
+/** One card per option of a feature choice. `secondary` is the name stored in the draft; `note` is what a list of bare names adds. */
+export function featureCards(choice: FeatureChoice): Card[] {
+  const asks = (n: number) => (choice.choice === "favoredEnemy" ? `You choose ${NUMBER_WORD[n]} kind${n === 1 ? "" : "s"}` : undefined);
+  return choice.options.map((o) => ({
+    key: o.name,
+    name: o.name,
+    chips: [],
+    fit: null,
+    noFacts: false,
+    tagline: featureOptionLine(o) ?? (o.asksNames ? asks(o.asksNames) : undefined),
+    ...(o.damageType ? { note: o.damageType } : {}),
+    primary: choice.id,
+    secondary: o.name,
+  }));
+}
 
 /** One card per Fighting Style the class offers: its name and our own one-line summary of what it does. `secondary` is the name stored in the draft. */
 export function fightingStyleCards(classId: string, choice: FightingStyleChoice): Card[] {

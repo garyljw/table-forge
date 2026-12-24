@@ -65,12 +65,14 @@ const From = ({ feature }: { feature: SheetFeature }) => (
   </p>
 );
 
-function Line({ entry, added }: { entry: FeatureSheetEntry; added: boolean }) {
+/** `todo` is as picked, not as a preview would leave it; `changed` marks a pick a preview would change. */
+function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheetEntry; added: boolean; changed: boolean; todo?: SheetFeature["todo"]; onOpenStep?: (id: StepId, what?: string) => void }) {
+  const opener = useOpener();
   const at = useOpen(entry.key, entry.label);
   const glow = useContext(SheetViewContext).glow.get(entry.key);
   const dim = useDim(stepsOf(entry));
   return (
-    <li className={["feat", added ? "is-added" : "", glow ? `glow-${glow}` : "", dim ? "dim" : ""].filter(Boolean).join(" ")} data-key={entry.key} data-opened={at.open || undefined}>
+    <li className={["feat", added ? "is-added" : "", changed ? "is-preview" : "", glow ? `glow-${glow}` : "", dim ? "dim" : ""].filter(Boolean).join(" ")} data-key={entry.key} data-opened={at.open || undefined}>
       <button
         {...at.buttonProps}
         className="feat-btn"
@@ -81,8 +83,17 @@ function Line({ entry, added }: { entry: FeatureSheetEntry; added: boolean }) {
         }}
       >
         {added && <span className="sr-only">new: </span>}
-        <b>{entry.label}</b> <span>{entry.text}</span>
+        <b>
+          {entry.label}
+          {entry.feature.pick && `: ${entry.feature.pick}`}
+        </b>{" "}
+        <span>{entry.text}</span>
       </button>
+      {todo && (
+        <button type="button" className="todo" aria-label={`Still to choose: ${entry.label}`} onClick={() => onOpenStep?.(todo.step, todo.what)} {...opener(`about:${todo.what}`)}>
+          Still to choose
+        </button>
+      )}
       <SourceNames tags={entry.tags} />
       <Fold at={at}>
         <From feature={entry.feature} />
@@ -175,7 +186,14 @@ export function Features({ display, cls, subclass, race, subrace, background, on
               <ul>
                 {panel && <StylePanel entry={panel} feature={styleFeature} onOpenStep={onOpenStep} />}
                 {now.map((e) => (
-                  <Line key={e.key} entry={e} added={comparing && !committed[e.key]} />
+                  <Line
+                    key={e.key}
+                    entry={e}
+                    added={comparing && !committed[e.key]}
+                    changed={comparing && !!committed[e.key] && committed[e.key]!.feature?.pick !== e.feature.pick}
+                    todo={settled[e.key]?.feature?.todo}
+                    onOpenStep={onOpenStep}
+                  />
                 ))}
                 {gone.map((e) => (
                   <li key={e.key} className="feat is-removed" data-key={e.key}>

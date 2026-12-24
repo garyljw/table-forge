@@ -44,3 +44,4 @@ export * from "./attacks.js";
 export * from "./hands.js";
 export * from "./martialArts.js";
 export * from "./features.js";
+export * from "./featureChoices.js";

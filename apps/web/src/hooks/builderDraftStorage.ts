@@ -4,7 +4,7 @@ import type { ParamPatch } from "./useQueryParams.js";
 export const BUILDER_DRAFT_KEY = "table-forge.builder.draft.v1";
 const VERSION = 1;
 /** No legitimate builder value is anywhere near this long; longer ones are dropped. */
-const MAX_VALUE_LENGTH = 2000;
+const MAX_VALUE_LENGTH = 4000;
 
 export type DraftValues = Record<string, string>;
 

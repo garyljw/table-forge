@@ -9,6 +9,9 @@ import {
   builderChoices,
   backgroundToolPicks,
   checkPicks,
+  checkFeaturePick,
+  featureChoices,
+  NO_LANGUAGE,
   choiceBonuses,
   equipmentGroups,
   goldEquipment,
@@ -56,6 +59,8 @@ import {
   weaponTraining,
   type BuilderChoice,
   type CheckedChoice,
+  type CheckedFeatureChoice,
+  type FeatureChoice,
   type ChoicePicks,
   type ChoicePicksMap,
   type ChoiceSources,
@@ -106,6 +111,9 @@ export interface Selection {
   increases: SpeciesIncreases | null;
   /** Every pick the chosen records ask for (tools now; skills and languages next). */
   choices: BuilderChoice[];
+  /** The picks the records' features ask for, and each checked, by choice id. Their picks are in `choicePicks` too. */
+  featureChoices: FeatureChoice[];
+  featureChecked: Record<string, CheckedFeatureChoice>;
   /** The player's picks per choice id. Picks of choices that no longer exist are gone; invalid picks of existing choices are kept. */
   choicePicks: ChoicePicksMap;
   /** `choicePicks` checked against the choices, by choice id. */
@@ -149,7 +157,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const sources = choiceSources({ cls, subclass, race, subrace, background });
   const choices = builderChoices(sources, BUILDER_LEVEL);
   // Only picks of choices that no longer exist are removed. A bad pick of a choice that is still there is kept, so it can be shown as a problem.
-  const choicePicks = pruneOrphans(choices, parsePicks(get("pk")));
+  const features = featureChoices(sources, BUILDER_LEVEL);
+  const choicePicks = pruneOrphans([...choices, ...features], parsePicks(get("pk")));
   const equipmentPicks = pruneEquipmentOrphans(equipmentGroups({ cls: sources.cls, background: sources.background }, BUILDER_LEVEL), parseEquipmentPicks(get("eq")));
   return {
     cls,
@@ -163,6 +172,8 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
     increases: increasesFor(race, subrace),
     choices,
     choicePicks,
+    featureChoices: features,
+    featureChecked: Object.fromEntries(features.map((c) => [c.id, checkFeaturePick(c, choicePicks[c.id])])),
     checked: checkPicks(choices, choicePicks, fixedGrants(sources, BUILDER_LEVEL)),
     equipmentPicks,
     gold: { on: get("gm") === "1", roll: parseGoldRoll(get("gr")), basket: parseBasket(get("gb")) },
@@ -707,7 +718,7 @@ function languagesEntry(s: Selection): SheetEntry {
     e.from.push(`${owner}, ${feature}`);
   };
   for (const l of fixedLanguageGrants(choiceSources(s), BUILDER_LEVEL)) add(l.name, l.ownerName, l.ownerRole, l.sourceName);
-  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) add(name, c.ownerName, c.ownerRole, c.sourceName);
+  for (const c of s.choices) if (c.kind === "language") for (const name of s.checked[c.id]?.valid ?? []) if (name !== NO_LANGUAGE) add(name, c.ownerName, c.ownerRole, c.sourceName);
   const items = [...byName.keys()];
   const itemTags = items.map((n) => byName.get(n)!.tags);
   const tags: SourceTag[] = [];
@@ -871,7 +882,9 @@ export function diffEntry(was: SheetEntry | undefined, e: SheetEntry): Change {
   // Training that changes while the number cannot (no scores yet) is put into words; a number that moved already says it.
   const training = was && from === e.text ? trainingChanges(was, e, added) : [];
   const newTags = training.length > 0 ? [] : added;
-  const parts = was ? [...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
+  // A feature's pick is shown after its name, not in its text.
+  const picked = was?.feature && e.feature && was.feature.pick !== e.feature.pick ? [e.feature.pick ?? "not picked"] : [];
+  const parts = was ? [...picked, ...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
   return { key: e.key, label: e.label, kind: e.kind, from, to: e.text, newTags, parts };
 }
 

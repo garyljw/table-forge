@@ -4,6 +4,7 @@ import {
   fixedLanguageGrants,
   fixedGrants,
   LANGUAGES,
+  NO_LANGUAGE,
   proficiencyBonus,
   skillName,
   skillTotals,
@@ -74,7 +75,8 @@ export function choiceTitle(i: PickInput, c: BuilderChoice): string {
     case "expertise":
       return `${c.ownerName}: choose ${c.count} for expertise`;
     case "language":
-      return `${c.ownerName}: choose ${plural(c.count, "language")}`;
+      // A language that depends on a feature's pick says which feature.
+      return `${c.ownerName}: choose ${plural(c.count, "language")}${c.mayHaveNone ? ` for ${c.sourceName}` : ""}`;
     default:
       return `${c.ownerName}: choose ${plural(c.count, "skill")}${c.expertise ? " (double proficiency)" : ""}`;
   }
@@ -98,7 +100,7 @@ export function pendingTitles(i: PickInput): Map<string, string> {
     if (n === 0 || n === c.count) return choiceTitle(i, c);
     if (c.kind === "expertise") return `${c.ownerName}: choose ${n} more for expertise`;
     const noun = c.kind === "language" ? "language" : "skill";
-    return `${c.ownerName}: choose ${n} more ${noun}${n === 1 ? "" : "s"}${c.expertise ? " (double proficiency)" : ""}`;
+    return `${c.ownerName}: choose ${n} more ${noun}${n === 1 ? "" : "s"}${c.mayHaveNone ? ` for ${c.sourceName}` : ""}${c.expertise ? " (double proficiency)" : ""}`;
   };
   return distinctTitles(skillStepChoices(i.choices), (c) => c.id, text, (c) => `${text(c)} (${c.sourceName})`);
 }
@@ -154,7 +156,8 @@ export function pickOptions(i: PickInput, c: BuilderChoice): PickOption[] {
   const taken = takenOwners(i, c);
   const bonus = proficiencyBonus(i.level);
   const known = c.kind === "expertise" ? knownProficiencies(i) : null;
-  const values = [...c.options, ...picks.filter((p) => !c.options.includes(p))];
+  // "No language" has its own button.
+  const values = [...c.options, ...picks.filter((p) => !c.options.includes(p) && !(c.mayHaveNone && p === NO_LANGUAGE))];
   const out: PickOption[] = [];
   /** What each skill option would give, as a number, for ordering. */
   const worth = new Map<string, number>();
@@ -222,7 +225,8 @@ export function problemText(i: PickInput, c: BuilderChoice, p: PickProblem): str
 export function skillsProgress(choices: readonly BuilderChoice[], checked: Readonly<Record<string, CheckedChoice>>): { picked: number; total: number; complete: boolean } {
   const list = skillStepChoices(choices);
   return {
-    picked: list.reduce((n, c) => n + Math.min(checked[c.id]?.valid.length ?? 0, c.count), 0),
+    // A complete choice counts in full: "no language" answers all of it with one value.
+    picked: list.reduce((n, c) => n + (checked[c.id]?.complete ? c.count : Math.min(checked[c.id]?.valid.length ?? 0, c.count)), 0),
     total: list.reduce((n, c) => n + c.count, 0),
     complete: list.every((c) => checked[c.id]?.complete === true),
   };
@@ -236,6 +240,8 @@ export function afterPress(c: BuilderChoice, checked: Pick<CheckedChoice, "picks
   const picks = checked?.picks ?? [];
   if (picks.includes(value)) return picks.filter((x) => x !== value);
   if (taken) return null;
+  // "No language" and a language replace each other.
+  if (c.mayHaveNone && (value === NO_LANGUAGE || picks.includes(NO_LANGUAGE))) return [value];
   if (picks.length < c.count) return [...picks, value];
   const bad = checked!.problems[0];
   if (bad && checked!.valid.length < c.count) {

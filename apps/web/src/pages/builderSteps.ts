@@ -1,4 +1,5 @@
-import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
+import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type CheckedFeatureChoice, type FeatureChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
+import type { FeatureChoiceKind } from "@table-forge/shared";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
 import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
 
@@ -39,6 +40,8 @@ export interface StepInputs {
   equipment: { picked: number; total: number; complete: boolean };
   /** The unfinished tool, skill and equipment choices by name. A step its flag calls unfinished still lists something without them. */
   left?: Partial<Record<"class" | "race" | "background" | "skills" | "equipment", readonly Todo[]>>;
+  /** What the picked records' features still ask for (see `featuresLeft`). */
+  features?: Partial<Record<"class" | "race", readonly Todo[]>>;
 }
 
 /** One thing still to choose in a step. */
@@ -121,11 +124,12 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
       return [
         ...(i.subclassPending ? [{ target: "subclass", label: "a subclass", say: "Choose a subclass" }] : []),
         ...(i.stylePending ? [{ target: "style", label: "a Fighting Style" }] : []),
+        ...(i.features?.class ?? []),
         ...tools("class"),
       ];
     case "race":
       if (i.raceName === null) return [{ target: "cards", label: "a race", say: "Choose a race" }];
-      return [...(i.subracePending ? [{ target: "subrace", label: "a subrace", say: "Choose a subrace" }] : []), ...tools("race")];
+      return [...(i.subracePending ? [{ target: "subrace", label: "a subrace", say: "Choose a subrace" }] : []), ...(i.features?.race ?? []), ...tools("race")];
     case "abilities": {
       const out: Todo[] = [];
       if (!methodComplete(i.abilities)) {
@@ -252,6 +256,26 @@ function choiceLeft(c: BuilderChoice, checked: CheckedChoice | undefined, names:
     ...(n > 0 ? [{ target, ...names(n), count: n }] : []),
     ...(n === 0 || (tool && (checked?.problems.length ?? 0) > 0) ? [{ target, label: fix, fix: true }] : []),
   ];
+}
+
+const FEATURE_THING: Record<FeatureChoiceKind, string> = { dragonAncestor: "a dragon ancestor", favoredEnemy: "a favoured enemy", favoredTerrain: "a favoured terrain" };
+
+/** The unfinished feature choices of one step: the pick, or the names it still wants, or a name typed twice. */
+export function featuresLeft(choices: readonly FeatureChoice[], checked: Readonly<Record<string, CheckedFeatureChoice>>, step: FeatureChoice["step"]): Todo[] {
+  return choices
+    .filter((c) => c.step === step && checked[c.id]?.complete !== true)
+    .flatMap((c): Todo[] => {
+      const target = `feature:${c.id}`;
+      const now = checked[c.id];
+      if (!now?.option) return [{ target, label: FEATURE_THING[c.choice] }];
+      // An enemy's names are kinds of creature.
+      const word = c.choice === "favoredEnemy" ? "kind" : "name";
+      const n = now.namesLeft;
+      return [
+        ...(n > 0 ? [{ target, label: word === "name" && n === 1 ? "a name" : `${n} ${word}${n === 1 ? "" : "s"}`, count: n }] : []),
+        ...(now.duplicate ? [{ target, label: `a repeated ${word}`, fix: true }] : []),
+      ];
+    });
 }
 
 /** The unfinished tool choices of one step. */

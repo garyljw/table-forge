@@ -5,7 +5,7 @@ import "@fontsource-variable/hanken-grotesk/index.css";
 import "./builder/builder.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, type EquipmentPick, type GoldRoll, type WearingChoice } from "@table-forge/core";
+import { encodeFightingStylePick, encodeBasket, encodeEquipmentPicks, encodeWearing, fightingStyleChoice, encodeGoldRoll, encodePicks, equipmentGroups, packContentsById, packShopItems, parseBasket, parseEquipmentPicks, parsePicks, parseWearing, wealthOf, withQuantity, rollFits, featurePickValues, type EquipmentPick, type FeatureChoice, type GoldRoll, type WearingChoice } from "@table-forge/core";
 import type { DraftValues } from "../hooks/builderDraftStorage.js";
 import type { BuilderOptionsResponse } from "@table-forge/shared";
 import { getBuilderOptions } from "../api/builder.js";
@@ -14,12 +14,12 @@ import { useApi } from "../hooks/useApi.js";
 import { useBuilderDraft } from "../hooks/useBuilderDraft.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, featureCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { ABILITY_PARAMS, baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
-import { backgroundQuestion, classQuestion, equipmentQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
+import { backgroundQuestion, classQuestion, equipmentQuestion, featureQuestion, raceQuestion, skillsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { keepInPlace, reveal } from "./builder/reveal.js";
 import { makeFigures } from "./builder/figures.js";
@@ -39,12 +39,13 @@ import { ArmourChoices, HandChoices, WearingLine, wornLine, type Gear } from "./
 import { itemSetGroupIds, rollTableIds, type EquipmentEnv } from "./builderEquipment.js";
 import { groupTitles } from "./builderEquipment.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, buildSheetModel, choiceSources, deriveSelection, describeChange, diffSheets, equipmentDataOf, equipmentOf, finalModifiers, pickInput, wearingOf, withPatch } from "./builderSheet.js";
-import { STEPS, afterPick, equipmentLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
+import { STEPS, afterPick, equipmentLeft, featuresLeft, firstUnfinished, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, toolChoicesDone, toolsLeft, type StepId } from "./builderSteps.js";
 import { activeAfterPick, activeChoice, choiceTitles, distinctTitles, isWasted, rowPicks, sheetChoices, skillStepChoices, skillsProgress } from "./builderPicks.js";
 import { useCrumbsBeside } from "./builder/useCrumbsBeside.js";
 import { SheetBody } from "./builder/Sheet.js";
 import { ToolPicks, toolPrompt } from "./builder/ToolPicks.js";
 import { SkillPicks } from "./builder/SkillPicks.js";
+import { FeatureNames } from "./builder/FeatureNames.js";
 import { SheetTools } from "./builder/SheetTools.js";
 import type { SkillRowPicks } from "./builder/Abilities.js";
 
@@ -182,6 +183,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     subracePending,
     subclassPending,
     stylePending,
+    features: {
+      class: featuresLeft(sel.featureChoices, sel.featureChecked, "class"),
+      race: featuresLeft(sel.featureChoices, sel.featureChecked, "race"),
+    },
     backgroundName: background?.summary.name ?? null,
     abilities,
     increases,
@@ -447,6 +452,13 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const racePatch = (c: Card): ParamPatch => (c.primary === race?.summary.id ? { race: c.primary } : { race: c.primary, subrace: undefined, abc: undefined });
   const subracePatch = (c: Card): ParamPatch => ((c.secondary === null ? subraceNone : c.secondary === subrace?.summary.id) ? { subrace: c.secondary ?? "none" } : { subrace: c.secondary ?? "none", abc: undefined });
   const backgroundPatch = (c: Card): ParamPatch => ({ background: c.primary });
+  // Picking the same option again keeps the names typed for it.
+  const featurePatch = (choice: FeatureChoice) => (c: Card): ParamPatch =>
+    c.secondary === sel.featureChecked[choice.id]?.option?.name ? {} : { pk: encodePicks({ ...choicePicks, [choice.id]: featurePickValues(c.secondary!) }) };
+  /** The names typed for an option. They are dropped if another option has been picked since they were typed. */
+  const setFeatureNames = (choiceId: string, option: string, names: string[]) =>
+    commit((cur) => (parsePicks(cur.pk)[choiceId]?.[0] === option ? withPicks(cur, choiceId, featurePickValues(option, names)) : {}));
+  const featuresOf = (step: FeatureChoice["step"]) => sel.featureChoices.filter((c) => c.step === step);
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
   /** A commit that takes choices away: not something to report. */
@@ -621,6 +633,29 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     onPreview: (c: Card | null) => setPreview(c ? patchOf(c) : null),
     repick: false,
   });
+  /** A step's feature choices, in the coach or (compact) in the sheet's picker. */
+  const featureSections = (step: FeatureChoice["step"], compact: boolean) => {
+    const Cards = compact ? CardList : CardGroup;
+    const cards = compact ? pickerCardProps : cardProps;
+    const list = featuresOf(step);
+    return list.map((c, n) => {
+      const now = sel.featureChecked[c.id]!;
+      const option = now.option;
+      // Folded when something follows, or so that the names to type sit right under the picked row.
+      const folds = n < list.length - 1 || toolPicks(step) !== null || !!option?.asksNames;
+      return (
+        <Choice key={c.id} compact={compact} todo={`feature:${c.id}`} term={c.sourceName} question={featureQuestion(c)}>
+          <Cards label={c.sourceName} name={`feature-${c.id}`} heading="h4" fold={folds ? c.sourceName : undefined} cards={featureCards(c)} isSelected={(card) => option?.name === card.secondary} {...cards(featurePatch(c))} />
+          {now.stale !== null && (
+            <p className="tool-problems" role="alert">
+              {now.stale} is not one of the options — pick another.
+            </p>
+          )}
+          {option?.asksNames && <FeatureNames key={option.name} choice={c.choice} option={option.name} names={now.names} duplicate={now.duplicate} onNames={(names) => setFeatureNames(c.id, option.name, names)} />}
+        </Choice>
+      );
+    });
+  };
   /** The Class step's choices, in the coach or (compact) in the sheet's picker. */
   const classChoices = (compact: boolean) => {
     const Cards = compact ? CardList : CardGroup;
@@ -628,11 +663,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return (
       <>
         <div role="group" aria-label="Classes" data-todo="cards" tabIndex={-1}>
-          <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
+          <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
         </div>
         {cls && clsSubs.length > 0 && (
           <Choice compact={compact} todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
-            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
+            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
           </Choice>
         )}
         {cls && styleChoice && (
@@ -641,13 +676,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               label="Fighting Style"
               name="fightingStyle"
               heading="h4"
-              fold={toolPicks("class") !== null ? "Fighting Style" : undefined}
+              fold={featuresOf("class").length > 0 || toolPicks("class") !== null ? "Fighting Style" : undefined}
               cards={fightingStyleCards(cls.summary.id, styleChoice)}
               isSelected={(c) => sel.fightingStyle === c.secondary}
               {...cards(stylePatch)}
             />
           </Choice>
         )}
+        {featureSections("class", compact)}
         {toolPicks("class")}
         <div className="b-foot">
           {cls && (
@@ -666,7 +702,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
     return (
       <>
         <div role="group" aria-label="Races" data-todo="cards" tabIndex={-1}>
-          <Cards label="Race" name="race" fold={raceSubs.length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cards(racePatch)} />
+          <Cards label="Race" name="race" fold={raceSubs.length > 0 || featuresOf("race").length > 0 || toolPicks("race") !== null ? "race" : undefined} cards={races.base} isSelected={(c) => race?.summary.id === c.primary} {...cards(racePatch)} />
         </div>
         {race && raceSubs.length > 0 && (
           <Choice compact={compact} todo="subrace" term="Subrace" question={subraceQuestion(race.summary.name)}>
@@ -674,13 +710,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               label="Subrace"
               name="subrace"
               heading="h4"
-              fold={toolPicks("race") !== null ? "subrace" : undefined}
+              fold={featuresOf("race").length > 0 || toolPicks("race") !== null ? "subrace" : undefined}
               cards={withAlone(races.subs, aloneCard(options, ranking, race))}
               isSelected={(c) => (c.secondary === null ? subraceNone : subrace?.summary.id === c.secondary)}
               {...cards(subracePatch)}
             />
           </Choice>
         )}
+        {featureSections("race", compact)}
         {toolPicks("race")}
         <div className="b-foot">
           {race && (

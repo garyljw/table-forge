@@ -148,6 +148,37 @@ export type ClassEquipmentOption = z.infer<typeof ClassEquipmentOption>;
 export const BackgroundEquipmentOption = z.object({ entries: z.array(BackgroundEquipmentEntry).min(1).max(12) });
 export type BackgroundEquipmentOption = z.infer<typeof BackgroundEquipmentOption>;
 
+/** The 13 damage types, in lower case. Generic game terms. */
+export const DamageType = z.enum(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"]);
+export type DamageType = z.infer<typeof DamageType>;
+
+/** What a `featureChoice` fact asks the player to pick. */
+export const FeatureChoiceKind = z.enum(["dragonAncestor", "favoredEnemy", "favoredTerrain"]);
+export type FeatureChoiceKind = z.infer<typeof FeatureChoiceKind>;
+
+/** The area and save of a breath weapon. `widthFeet` is for a line only. */
+export const BreathWeapon = z.object({ shape: z.enum(["line", "cone"]), lengthFeet: feetMultipleOf5(300), widthFeet: feetMultipleOf5(60).optional(), save: AbilityKey });
+export type BreathWeapon = z.infer<typeof BreathWeapon>;
+
+/**
+ * One option of a `featureChoice` fact. `name` is the option as printed. `asksNames`: the player also types that many names
+ * (an option such as "two kinds of humanoid" has `asksNames: 2`).
+ */
+export const FeatureChoiceOption = z.object({
+  name: z.string().trim().min(1).max(60),
+  damageType: DamageType.optional(),
+  breath: BreathWeapon.optional(),
+  asksNames: z.number().int().min(1).max(4).optional(),
+});
+export type FeatureChoiceOption = z.infer<typeof FeatureChoiceOption>;
+
+/**
+ * A feature the player makes one pick for. Option names are unique, a line is the only shape with a width, and a record has
+ * at most one `featureChoice` of each `choice`. `source` is the same as that of the record's `feature` fact for the feature,
+ * so the sheet can show the pick on that line.
+ */
+const featureChoiceShape = { kind: z.literal("featureChoice"), choice: FeatureChoiceKind, options: z.array(FeatureChoiceOption).min(2).max(30) };
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -355,8 +386,10 @@ export const ClassFact = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("language"), name: LanguageName, ...classFactBase }),
   /**
    * Languages of the player's choice: "one language of your choice" is `{ kind: "languageChoice", count: 1, level: 1, source: ... }`.
+   * `mayHaveNone`: the player may answer that there is no language to learn (a feature that teaches a language only if the chosen
+   * creature speaks one): `{ kind: "languageChoice", count: 1, mayHaveNone: true, level: 1, source: { featureId: "zz_tracker_quarry", name: "Zorp Quarry" } }`.
    */
-  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), ...classFactBase }),
+  z.object({ kind: z.literal("languageChoice"), count: z.number().int().min(1).max(4), mayHaveNone: z.literal(true).optional(), ...classFactBase }),
   /**
    * The class (or subclass) raises the hit point maximum by `amount` for each level in the class, from `level` on (a feature that says
    * "your hit point maximum increases by 1 and increases by 1 again whenever you gain a level in this class").
@@ -386,6 +419,11 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * `{ kind: "feature", use: "turn", summary: "Push yourself to do one more thing.", level: 1, source: { featureId: "zz_brawler_zorp-surge", name: "Zorp Surge" } }`.
    */
   z.object({ ...featureFactShape, ...classFactBase }),
+  /**
+   * A choice made for a feature (see `featureChoiceShape`).
+   * Example: `{ kind: "featureChoice", choice: "favoredEnemy", options: [{ name: "Zorps" }, { name: "Two Kinds of Folk", asksNames: 2 }], level: 1, source: { featureId: "zz_tracker_quarry", name: "Zorp Quarry" } }`.
+   */
+  z.object({ ...featureChoiceShape, ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -494,6 +532,11 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "feature", use: "always", summary: "You can tell which way is north.", source: { featureId: null, name: "Zorp Compass" } }`.
    */
   z.object({ ...featureFactShape, source: FactSource }),
+  /**
+   * A choice made for a trait (see `featureChoiceShape`).
+   * Example: `{ kind: "featureChoice", choice: "dragonAncestor", options: [{ name: "Zz Ember", damageType: "fire", breath: { shape: "cone", lengthFeet: 15, save: "dexterity" } }, { name: "Zz Brine", damageType: "acid", breath: { shape: "line", lengthFeet: 30, widthFeet: 5, save: "dexterity" } }], source: { featureId: null, name: "Zorp Ancestry" } }`.
+   */
+  z.object({ ...featureChoiceShape, source: FactSource }),
   taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
@@ -610,6 +653,17 @@ export const RecordFacts = z.discriminatedUnion("table", [
       if (new Set(f.options.map((o) => o.effect)).size !== f.options.length) {
         ctx.addIssue({ code: "custom", path: ["facts", fi, "options"], message: "Fighting style option effects must be unique" });
       }
+    });
+  }
+  if (rf.table === "classes" || rf.table === "species") {
+    const choices = new Set<string>();
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "featureChoice") return;
+      const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["facts", fi], message });
+      if (choices.has(f.choice)) issue(`At most one "${f.choice}" choice per record`);
+      choices.add(f.choice);
+      if (new Set(f.options.map((o) => o.name.toLowerCase())).size !== f.options.length) issue("Feature choice option names must be unique");
+      if (f.options.some((o) => o.breath?.shape === "cone" && o.breath.widthFeet !== undefined)) issue("Only a line breath has a width");
     });
   }
   if (rf.table === "item_sets") atMostOne("packContents");

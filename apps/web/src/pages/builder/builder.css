@@ -380,6 +380,13 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .coach select, .coach input[type="number"], .coach input[type="text"], .coach input[type="search"], .coach input:not([type]) { background: var(--coach2); color: var(--cink); border: 1px solid #8d5560; border-radius: 8px; }
 .coach .b-reset-confirm { background: var(--coach2); }
 .coach .tool-problems, .coach .tool-btn.is-bad, .coach .ac-warn { color: #ffd9a0; border-color: #ffd9a0; }
+/* The names a feature choice asks for. */
+.feature-names { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
+.feature-names legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.feature-names label { display: flex; flex: 1 1 140px; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; }
+.feature-names input { width: 100%; min-height: 36px; box-sizing: border-box; padding: 4px 8px; font: inherit; }
+@media (max-width: 699px) { .feature-names input { min-height: 44px; font-size: 16px; } }
+.feature-names .tool-problems { flex-basis: 100%; }
 /* A pressed button is pale, so a problem on it is marked in dark red instead. */
 .coach .tool-btn[aria-pressed="true"].is-bad { color: #7a1408; border-color: #a82a17; }
 /* Pressed and also unavailable: it keeps the pale fill, or its dark text would sit on the red. */
@@ -552,7 +559,7 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb .step-count { display: block; }
   .vit-cell .big { font-size: 30px; }
   .cb-sheet .prof-btn { min-height: 38px; }
-  .cb-sheet .feat-btn { min-height: 44px; }
+  .cb-sheet .feat-btn, .cb-sheet .feat .todo { min-height: 44px; }
   .cb-sheet .atk-btn { grid-template-columns: minmax(0, 1fr) auto; }
   .cb .atk-damage { grid-column: 1 / -1; }
   .vit-cell.open { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -612,6 +619,7 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 .picker-body [data-todo] { border-radius: 10px; }
 .picker-body .b-step-title { margin: 8px 0 4px; }
 .b-names { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.b-name-note { font-weight: 400; opacity: 0.75; white-space: pre; }
 .cb .picker .b-name { min-height: 32px; margin: 0; padding: 3px 12px; }
 .cb .picker .b-name[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
 /* The mark keeps its room in every name, so that picking rewraps nothing. */
@@ -620,6 +628,9 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
 .picker.is-equipment .pick-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
 /* Languages are names to choose from: small, wrapped. What a taken one says is kept for screen readers. */
 .picker.is-languages .pick-options { display: flex; flex-wrap: wrap; gap: 4px; }
+/* "They don't have a language" is as far from the languages as they are from each other. */
+.pick-options.pick-none { margin-top: 8px; }
+.picker.is-languages .pick-options.pick-none { margin-top: 4px; }
 .cb .picker.is-languages .pick-btn { min-height: 32px; margin: 0; padding: 3px 10px; }
 .picker.is-languages .pick-sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Clear's room is there before there is anything to clear, so that a pick does not lengthen the picker just before it closes. */

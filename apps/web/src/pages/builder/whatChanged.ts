@@ -69,6 +69,7 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
   // A feature that only fills the Fighting Style panel has no line of its own, so it is not counted.
   const features = Object.values(after).filter((e) => e.key.startsWith(FEATURE_KEY_PREFIX) && !before[e.key] && !e.feature?.inStylePanel);
   if (features.length > 0) say("features", "Features", namesOf(features.map((e) => e.label)));
+  for (const e of Object.values(after)) if (e.feature?.pick && before[e.key] && before[e.key]!.feature?.pick !== e.feature.pick) say(e.key, `${e.label}: ${e.feature.pick}`);
   for (const e of [...skills, ...saves]) {
     const note = gained(e);
     if (note) say(e.key, withValue(e), note);

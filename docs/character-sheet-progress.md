@@ -169,7 +169,13 @@ Background to the gaps:
     - Not yet tried: Safari, a real phone.
     - How to try it: laptop: `/builder`, pick a class, race and background, and scroll to Features and traits under Training; press a line for its rules; point at another class to preview. Phone: the Sheet view.
   - [x] **Fix: a pick another choice now gives (owner, 2026-12-24).** Built on the same branch. Counts and "Still to choose" say what is really left ("choose 1 more skill"); pressing another option replaces the wasted pick in one press (`afterPress`), and nothing is dropped without a press. Skills, expertise and languages; tools and equipment are unchanged. "Still to choose" entries carry `itemIds` (the full titles) for their links.
-  - [ ] **7b. The missing choices:** Dragonborn ancestry, Ranger favoured enemy (with its language) and terrain, Draconic Bloodline ancestor. They go in the Race and Class steps, not a step of their own; the language in Skills and languages.
+  - [x] **7b. The missing choices.** Built 2026-12-24 on the same branch (not pushed); waiting for the owner to try it.
+    - New fact kind `featureChoice` (`choice`: `dragonAncestor`, `favoredEnemy` or `favoredTerrain`; options may carry `damageType`, `breath` and `asksNames`), and `mayHaveNone` on a class's `languageChoice`. Core `featureChoices.ts`. In `NON_RULE_KINDS`.
+    - Asked in the Class and Race steps; the favoured enemy's language in Skills and languages, with "They don't have a language". The pick shows after the feature's name on the sheet, which has a "Still to choose" button until then.
+    - Picks share the `pk` draft key, as `[option, "=name", ...]`. **Choice ids are fact positions, so new facts are always added at the end of a record.**
+    - A running `wrangler dev` may not pick up a new fact kind: restart it. Until then those records read as having no facts (the same thing the order of release avoids).
+    - Not offered: background variants (Spy, Gladiator, Guild Merchant, Knight, Pirate). Specialty tables belong with step 10.
+    - How to try it: laptop: `/builder`, Dragonborn (Race step), Ranger (Class step, then the language in Skills), Sorcerer with Draconic Bloodline. Then hide the coach and use the links on the feature lines. Phone: Choose view.
   - [ ] **7c. The character's own numbers in the lines** (such as a save DC or healing), each explained when opened.
 - [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md).
 - [ ] 9. Feats.
