@@ -210,7 +210,7 @@ describe("a class that knows its spells", () => {
     await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_spark;zz_singer%23known=zz_bolt", ...SCORES });
     // Another step: the section is only for reading.
     press(stepBtn("Race")!);
-    expect(await inSection().findByRole("heading", { name: "Spells you know" })).toBeTruthy();
+    expect(await inSection().findByRole("heading", { name: /^Spells you know/ })).toBeTruthy();
     expect(inSection().queryByRole("tab")).toBeNull();
     expect(section().textContent).toContain("Zz Bolt");
     expect(section().textContent).not.toContain("Zz Calm");
@@ -427,7 +427,7 @@ describe("what is being chosen, in words", () => {
     noOldWords();
     press(stepBtn("Race")!);
     expect(section().textContent).toContain("The spells you can cast today.");
-    expect(section().textContent).toContain("Only the ones you prepare can be cast.");
+    expect(section().textContent).toContain("All of it is prepared.");
     noOldWords();
   });
 
@@ -441,5 +441,93 @@ describe("what is being chosen, in words", () => {
     press(plus("Zz Mend"));
     expect(inSection().getByText("Chosen. To swap it, remove it first.")).toBeTruthy();
     noOldWords();
+  });
+});
+
+describe("the section as it is read", () => {
+  /** Opens with the coach on another step, so the section is only for reading. */
+  async function read(values: Record<string, string>) {
+    await open({ ...SCORES, ...values });
+    press(stepBtn("Race")!);
+  }
+  const lists = () =>
+    [...section().querySelectorAll(".spell-list")].map((l) => ({
+      head: l.querySelector("h3")!.textContent,
+      note: l.querySelector(".spell-list-note")?.textContent ?? null,
+      spells: [...l.querySelectorAll(".spell-name b")].map((b) => b.textContent),
+    }));
+  const heads = () => lists().map((l) => l.head);
+  const picks = (p: Record<string, string>) => ({ sp: Object.entries(p).map(([k, v]) => `${k.replace("#", "%23")}=${v}`).join(";") });
+
+  it("shows a wizard's prepared spells first, with none prepared yet", async () => {
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#cantrips": "zz_chill,zz_spark", "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig" }) });
+    await inSection().findByRole("button", { name: /Zz Chill in a line/ });
+    expect(lists()).toEqual([
+      { head: "Prepared spells 0 of 2", note: "The spells you can cast today.", spells: [] },
+      { head: "Cantrips 2 of 2", note: "Always prepared: cast them as often as you like.", spells: ["Zz Chill", "Zz Spark"] },
+      { head: "Spellbook 3 of 3", note: "The rest of your book. Prepare a spell to cast it.", spells: ["Zz Bolt", "Zz Calm", "Zz Dig"] },
+    ]);
+    expect(inSection().queryByRole("group", { name: "Hurt enemies" })).toBeNull();
+  });
+
+  it("lists a prepared spell once, and says when the whole book is prepared", async () => {
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig", "zz_scholar#ready": "zz_calm" }) });
+    await inSection().findByRole("button", { name: /Zz Calm in a line/ });
+    expect(lists()[0]!.spells).toEqual(["Zz Calm"]);
+    expect(lists()[2]).toMatchObject({ head: "Spellbook 3 of 3", spells: ["Zz Bolt", "Zz Dig"] });
+    cleanup();
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt,zz_calm", "zz_scholar#ready": "zz_bolt,zz_calm" }) });
+    await inSection().findByRole("button", { name: /Zz Calm in a line/ });
+    expect(lists()[2]).toEqual({ head: "Spellbook 2 of 3", note: "All of it is prepared.", spells: [] });
+  });
+
+  it("does not count a domain's free spell", async () => {
+    await read({ class: "zz_priest", subclass: "zz_order" });
+    await inSection().findByRole("button", { name: /Zz Ward in a line/ });
+    expect(heads()).toEqual(["Prepared spells 0 of 1", "Cantrips 0 of 2"]);
+    expect(lists()[0]!.spells).toEqual(["Zz Ward"]);
+  });
+
+  it("puts the spells a bard knows first, with no note", async () => {
+    await read({ class: "zz_singer", ...picks({ "zz_singer#known": "zz_bolt" }) });
+    await inSection().findByRole("button", { name: /Zz Bolt in a line/ });
+    expect(heads()).toEqual(["Spells you know 1 of 2", "Cantrips 0 of 2"]);
+    expect(lists()[0]!.note).toBeNull();
+  });
+
+  it("has cantrips only for a race's cantrip", async () => {
+    await open({ class: "zz_brawler", race: "zz_elf", ...SCORES });
+    expect(await inSection().findByRole("button", { name: "Zz Elf: choose a cantrip" })).toBeTruthy();
+    expect(heads()).toEqual(["Cantrips 0 of 1"]);
+  });
+
+  it("links every choice still open to its own tab, beside its list", async () => {
+    await open({ class: "zz_scholar", race: "zz_elf", ...SCORES });
+    const links: [string, RegExp, string][] = [
+      ["Choose 2 spells to prepare", /^Prepared spells/, "Prepared spells"],
+      ["Choose 2 cantrips", /^Cantrips/, "Cantrips"],
+      ["Zz Elf: choose a cantrip", /^Zz Elf cantrip/, "Cantrips"],
+      ["Choose 3 spells for your spellbook", /^Spellbook/, "Spellbook"],
+    ];
+    for (const [name, onTab, list] of links) {
+      press(stepBtn("Race")!);
+      if (stepBtn("Race")!.getAttribute("aria-expanded") !== "true") press(stepBtn("Race")!);
+      const link = await inSection().findByRole("button", { name });
+      expect(link.closest(".spell-list")!.querySelector("h3")!.textContent).toContain(list);
+      press(link);
+      expect(tab(onTab).getAttribute("aria-selected")).toBe("true");
+    }
+  });
+
+  it("keeps focus on the button after Done", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    press(screen.getByRole("button", { name: "Hide coach" }));
+    const change = inSection().getByRole("button", { name: "Change spells" });
+    change.focus();
+    press(change);
+    const done = inSection().getByRole("button", { name: "Done" });
+    expect(document.activeElement).toBe(done);
+    press(done);
+    expect(document.activeElement).toBe(inSection().getByRole("button", { name: "Change spells" }));
   });
 });

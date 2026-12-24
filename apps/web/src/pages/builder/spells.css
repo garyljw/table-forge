@@ -19,7 +19,15 @@
 .spell-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
 .cb .spell-cols ul { list-style: none; margin: 0; padding: 0; }
 .cb .spell-group :is(h3, h4) { margin: 0; padding: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); }
-.cb-sheet .spell-list > h3 { padding-top: 8px; font: 600 19px/1.2 var(--head); }
+/* The sheet as read: each list is one row of words, then its spells left to right. A real grid, so opening a text moves nothing sideways. */
+.spell-list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding-top: 6px; border-bottom: 1px solid var(--border); }
+.cb-sheet .spell-list-head h3 { font: 600 19px/1.2 var(--head); color: var(--ink); }
+.spell-list-head .spell-count { font: 500 13px/1.2 "Hanken Grotesk Variable", system-ui, sans-serif; margin-left: 4px; }
+.cb .spell-list-note { margin: 0; font-size: 13px; color: var(--muted); }
+.cb .spell-list-head .spell-todo { margin-left: auto; }
+.cb-sheet .spell-todo .todo { min-height: 32px; }
+.cb .spell-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; align-items: start; margin: 0; padding: 0; list-style: none; }
+.spell-grid .spell-name { padding-block: 5px; }
 .spell { border-bottom: 1px solid var(--border); border-radius: 6px; }
 .spell.is-on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .spell.is-off .spell-name { opacity: 0.7; }
@@ -58,7 +66,11 @@
 @container (max-width: 860px) {
   .spell-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@container (max-width: 720px) {
+  .cb .spell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container (max-width: 520px) {
+  .cb .spell-grid { grid-template-columns: minmax(0, 1fr); }
   .spell-cols { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1180px) {
@@ -66,13 +78,13 @@
 }
 @media (max-width: 699px) {
   .spell-cols { grid-template-columns: minmax(0, 1fr); }
+  .cb .spell-grid { grid-template-columns: minmax(0, 1fr); }
   .spell-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .cb .spell-tab { flex: none; }
   .cb-sheet .spell-todo .todo, .sheet-spells .head-pick { min-height: 44px; }
 }
 
 .spell-about { max-width: 72ch; margin: 8px 0 0; font-size: 14px; }
-.cb .spell-list-note { margin: 0; font-size: 13px; color: var(--muted); }
 
 /* While the coach is on the Spells step, its section is framed and named. The frame lies behind, over the sheet's gutter, so no column moves. */
 .cb .sheet-spells { --spot: light-dark(var(--coach), color-mix(in srgb, var(--pink) 55%, var(--coach2))); scroll-margin-top: 12px; }

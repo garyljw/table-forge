@@ -145,6 +145,46 @@ export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spel
   return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists };
 }
 
+export interface ReadingList {
+  kind: SpellListKind;
+  title: string;
+  spells: OwnSpell[];
+  /** "1 of 4": the picks that count, of the choices feeding this list; null when nothing is chosen for it. */
+  count: string | null;
+  note: string | null;
+  /** The choices that feed this list and still need something. */
+  todo: SpellChoice[];
+}
+
+/**
+ * The character's spells as the sheet is read: what can be cast (prepared or known), then cantrips, then the rest of the
+ * spellbook. A list with something to choose shows even while empty, and no spell is listed both as prepared and in the book.
+ */
+export function readingLists(m: SpellModel): ReadingList[] {
+  const has = (kind: SpellChoice["kind"]) => m.choices.some((c) => c.kind === kind);
+  const main: SpellListKind = has("ready") ? "ready" : has("known") ? "known" : "spells";
+  const spellsIn = (kind: SpellListKind) => m.lists.find((l) => l.kind === kind)?.spells ?? [];
+  const feeds: [SpellListKind, (c: SpellChoice) => boolean][] = [
+    [main, (c) => c.kind === "ready" || c.kind === "known" || (c.kind === "extra" && c.spellLevel > 0)],
+    ["cantrips", (c) => c.kind === "cantrips" || (c.kind === "extra" && c.spellLevel === 0)],
+    ["spellbook", (c) => c.kind === "spellbook"],
+  ];
+  const prepared = new Set(spellsIn(main).map((s) => s.id));
+  return feeds.flatMap(([kind, feedsIt]): ReadingList[] => {
+    const choices = m.choices.filter(feedsIt);
+    const all = spellsIn(kind);
+    if (choices.length === 0 && all.length === 0) return [];
+    const spells = kind === "spellbook" ? all.filter((s) => !prepared.has(s.id)) : all;
+    const picked = choices.reduce((n, c) => n + Math.min(m.checked[c.id]?.valid.length ?? 0, c.count ?? Infinity), 0);
+    const total = choices.some((c) => c.count === null) ? "?" : choices.reduce((n, c) => n + c.count!, 0);
+    let note: string | null = null;
+    if (kind === "ready") note = "The spells you can cast today.";
+    else if (kind === "cantrips") note = "Always prepared: cast them as often as you like.";
+    else if (kind === "spellbook" && all.length > 0) note = spells.length > 0 ? "The rest of your book. Prepare a spell to cast it." : "All of it is prepared.";
+    return [{ kind, title: LIST_TITLES[kind], spells, count: choices.length > 0 ? `${picked} of ${total}` : null, note, todo: choices.filter((c) => !choiceDone(m, c)) }];
+  });
+}
+
 /** The name of a choice, as on its tab. */
 export function choiceName(c: SpellChoice): string {
   switch (c.kind) {

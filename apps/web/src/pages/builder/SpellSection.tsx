@@ -1,8 +1,8 @@
 import { createContext, useContext } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { choiceDone, otherNumbersFor, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type SpellListKind, type SpellModel } from "../builderSpells.js";
+import { otherNumbersFor, readingLists, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingList, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
-import { SpellColumns, SpellRow } from "./SpellRows.js";
+import { SpellRow } from "./SpellRows.js";
 import { SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useDim, useOpen, useValue } from "./sheetUi.js";
 
@@ -25,9 +25,6 @@ function Stat({ entry, words }: { entry: SheetEntry; words: string }) {
     </div>
   );
 }
-
-/** What a list is, where its name alone does not say. */
-const LIST_NOTES: Partial<Record<SpellListKind, string>> = { ready: "The spells you can cast today.", spellbook: "Only the ones you prepare can be cast." };
 
 /** The sheet as shown, so that an own spell can find its entry. */
 const SheetEntries = createContext<SheetModel>({});
@@ -60,6 +57,39 @@ function Own({ model, own, list }: { model: SpellModel; own: OwnSpell; list: str
   );
 }
 
+/** One of the character's lists: a row naming it, with what is still to choose for it, then its spells in a grid. */
+function List({ model, list, onChoose }: { model: SpellModel; list: ReadingList; onChoose: (choiceId: string) => void }) {
+  return (
+    <div className="spell-list">
+      <div className="spell-list-head">
+        <h3>
+          {list.title}
+          {list.count && <span className="spell-count"> {list.count}</span>}
+        </h3>
+        {list.note && <p className="spell-list-note">{list.note}</p>}
+        {list.todo.length > 0 && (
+          <ul className="spell-todo" aria-label={`Still to choose: ${list.title}`}>
+            {list.todo.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="todo" onClick={() => onChoose(c.id)}>
+                  {stillToChoose(model, c)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {model.state.spells && list.spells.length > 0 && (
+        <ul className="spell-grid">
+          {list.spells.map((own) => (
+            <Own key={own.id} model={model} own={own} list={list.kind} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "level"> {
   /** The committed character's magic: what is chosen from. */
   model: SpellModel;
@@ -84,7 +114,6 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
   const dc = display["spells.dc"];
   const attack = display["spells.attack"];
   const slots = shown.casting.slots;
-  const open = model.choices.filter((c) => !choiceDone(model, c));
   return (
     <section className={`sheet-spells${lit !== null ? " is-lit" : ""}${glow ? ` glow-${glow}` : ""}`} aria-labelledby="sheet-spells-title" data-key="spells">
       {lit !== null && (
@@ -100,14 +129,10 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
         {attack && <Stat entry={attack} words="to hit with a spell" />}
         {slots && <p className="spell-slots">{slotsWords(slots)}</p>}
         <span className="cb-space" />
-        {!choosing && model.choices.length > 0 && (
-          <button type="button" className="quiet-btn head-pick" aria-label="Change spells" onClick={() => onChoose()}>
-            Change
-          </button>
-        )}
-        {choosing && onDone && (
-          <button type="button" className="quiet-btn head-pick" onClick={onDone}>
-            Done
+        {/* One button for both, so that focus stays on it after "Done". */}
+        {(choosing ? onDone : model.choices.length > 0) && (
+          <button type="button" className="quiet-btn head-pick" aria-label={choosing ? undefined : "Change spells"} onClick={() => (choosing ? onDone!() : onChoose())}>
+            {choosing ? "Done" : "Change"}
           </button>
         )}
       </div>
@@ -125,26 +150,9 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
       ) : (
         <SheetEntries.Provider value={display}>
           <div className="spell-body">
-          <SpellsLoad model={shown} />
-          {open.length > 0 && (
-            <ul className="spell-todo" aria-label="Spells still to choose">
-              {open.map((c) => (
-                <li key={c.id}>
-                  <button type="button" className="todo" onClick={() => onChoose(c.id)}>
-                    {stillToChoose(model, c)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {shown.state.spells && shown.lists.length === 0 && <p className="b-quiet">Your spells show here as you choose them.</p>}
-          {shown.state.spells &&
-            shown.lists.map((l) => (
-              <div key={l.kind} className="spell-list">
-                <h3>{l.title}</h3>
-                {LIST_NOTES[l.kind] && <p className="spell-list-note">{LIST_NOTES[l.kind]}</p>}
-                <SpellColumns items={l.spells} level="h4" row={(own) => <Own key={own.id} model={shown} own={own} list={l.kind} />} />
-              </div>
+            <SpellsLoad model={shown} />
+            {readingLists(shown).map((l) => (
+              <List key={l.kind} model={shown} list={l} onChoose={onChoose} />
             ))}
           </div>
         </SheetEntries.Provider>
