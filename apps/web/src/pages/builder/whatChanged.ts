@@ -8,6 +8,7 @@ import { FIGHTING_STYLE_KEY } from "../builderArmor.js";
 import { ATTACK_KEY_PREFIX, UNARMED_KEY } from "../builderAttacks.js";
 import { changedNumbers } from "../builderFeatureNumbers.js";
 import { FEATURE_KEY_PREFIX } from "../builderFeatures.js";
+import { SPELL_KEY_PREFIX } from "../builderSpells.js";
 import { NONE, abilityKey, diffEntry, diffItems, type SheetEntry, type SheetModel } from "../builderSheet.js";
 
 export interface ChangeLine {
@@ -85,6 +86,13 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
   for (const e of [...skills, ...saves]) {
     const note = gained(e);
     if (note) say(e.key, withValue(e), note);
+  }
+  // One line for magic, however much of it changed: the spells gained, else what there now is to choose.
+  const spells = entries.filter((e) => e.key.startsWith(SPELL_KEY_PREFIX) && moved(e.key));
+  if (spells.length > 0) say("spells", "Spells", namesOf(spells.map((e) => e.label)));
+  else {
+    const magic = moved("spells");
+    if (magic) say("spells", "Spells", magic.text);
   }
   value("passivePerception", "to notice things");
   for (const a of ABILITY_ORDER) {

@@ -1533,7 +1533,7 @@ describe("the coach's step row on a wide screen", () => {
 
   it("opens nothing on load when every step is done", async () => {
     // Hermit's language is picked in the saved draft.
-    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
     await screen.findByLabelText("Character name");
     for (const l of ["Class", "Race", "Ability scores", "Background", "Skills and languages", "Equipment"]) {
       expect(isOpen(l)).toBe(false);
@@ -1544,7 +1544,7 @@ describe("the coach's step row on a wide screen", () => {
   });
 
   it("has no Next button on the last step once everything else is done", async () => {
-    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+    renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
     await screen.findByLabelText("Character name");
     fireEvent.click(stepBtn("Equipment"));
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
@@ -1795,6 +1795,10 @@ describe("phone layout", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Elvish/ }));
     expect(onChoose()).toBe(true);
     fireEvent.click(main());
+    // A class with spells has its own step, on the choices too.
+    expect(screen.getByRole("region", { name: "Choose spells" })).toBeTruthy();
+    expect(onChoose()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Skip to Equipment/ }));
     expect(screen.getByRole("region", { name: "Choose equipment" })).toBeTruthy();
     expect(onChoose()).toBe(true);
   });
@@ -4208,7 +4212,7 @@ describe("equipment step", () => {
     });
 
     it("keeps its offer beside Finish once every step is done", async () => {
-      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`);
+      renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`);
       await screen.findByLabelText("Character name");
       await openEquipment();
       await section();
@@ -5985,7 +5989,7 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
 
     it("offers Done once equipment is chosen", async () => {
       renderAt(`/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit`);
-      await screen.findByText(/Step \d of 6/);
+      await screen.findByText(/Step \d of 7/);
       fireEvent.click(stepBtn("Equipment"));
       fireEvent.click(screen.getByRole("button", { name: "Done \u2014 back to the sheet" }));
       expect(screen.queryByRole("region", { name: "Choose equipment" })).toBeNull();
@@ -6019,7 +6023,7 @@ describe("what the coach says a choice changed", () => {
     expect(lines()).toEqual(BRAWLER);
     fireEvent.mouseLeave(radio("Zealot").closest(".b-card")!);
     await pickClass("Mystic");
-    expect(lines()).toEqual(["Hit points 7 before you fall", "Wisdom save +2 now trained", "Hit dice 1d6"]);
+    expect(lines()).toEqual(["Hit points 7 before you fall", "Wisdom save +2 now trained", "Spells 3 cantrips to choose", "Hit dice 1d6"]);
   });
 
   it("forgets it when the step changes, and keeps it forgotten on the way back", async () => {
@@ -6095,7 +6099,7 @@ describe("previews leave the prompts alone", () => {
 });
 
 describe("Finish, once everything is chosen", () => {
-  const DONE = `/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}`;
+  const DONE = `/builder?class=zz_mystic&race=zz_skyfolk&background=zz_hermit&abp=15,14,13,12,10,8&pk=${encodeURIComponent("zz_hermit#0=Elvish")}&sp=${encodeURIComponent("zz_mystic%23cantrips=zz_one,zz_two,zz_three")}`;
   const KEY = "table-forge.builder.coach";
   const main = () => document.querySelector(".nextbar-main") as HTMLButtonElement;
   const finishes = () => screen.queryAllByRole("button", { name: "Finish" });

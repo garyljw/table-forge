@@ -260,7 +260,7 @@ describe("builder spells", () => {
         .bind(id, documentKey, name, foldName(name), x.level, x.school, `,${x.classes.join(",")},`, x.concentration ? 1 : 0, x.ritual ? 1 : 0, x.castingTime, x.range, j(x));
     };
     await env.DB.batch([
-      add("phb_zz-flash", "PHB Zz Flash", "phb-2014", { level: 0, classes: ["wizard", "cleric"], attackRoll: true, damageRoll: "1d8", damageTypes: ["fire"], concentration: true }),
+      add("phb_zz-flash", "PHB Zz Flash", "phb-2014", { level: 0, classes: ["wizard", "cleric"], attackRoll: true, damageRoll: "1d8", damageTypes: ["fire"], concentration: true, components: { verbal: true, somatic: false, material: true, materialDescription: "a zz bead worth 50 gp", materialCostGp: 50, materialConsumed: true } }),
       add("phb_zz-bare", "PHB Zz Bare", "phb-2014", { savingThrow: "wisdom", ritual: true, dmOnly: true }),
       add("srd_zz-old", "SRD Zz Old", "srd-2014"),
       add("secret_zz", "Hidden Zz", "secret-book"),
@@ -290,11 +290,12 @@ describe("builder spells", () => {
     expect(spells[1]).toEqual({
       id: "phb_zz-flash", documentKey: "phb-2014", name: "PHB Zz Flash", level: 0, school: "evocation", classes: ["wizard", "cleric"],
       concentration: true, ritual: false, castingTime: "action", range: "60 feet",
-      attackRoll: true, savingThrow: null, damageRoll: "1d8", damageTypes: ["fire"], facts: lineFacts(SECRET_LINE),
+      attackRoll: true, savingThrow: null, damageRoll: "1d8", damageTypes: ["fire"], materialCostGp: 50, materialConsumed: true, facts: lineFacts(SECRET_LINE),
     });
     // dmOnly is not enforced, as for the options route.
-    expect(spells[0]).toMatchObject({ savingThrow: "wisdom", ritual: true, attackRoll: false, damageRoll: null, damageTypes: [], facts: null });
+    expect(spells[0]).toMatchObject({ savingThrow: "wisdom", ritual: true, attackRoll: false, damageRoll: null, damageTypes: [], materialCostGp: null, materialConsumed: false, facts: null });
     expect(text).not.toContain("description");
+    expect(text).not.toContain("zz bead");
   });
 
   it("gives malformed or mismatched facts as null", async () => {

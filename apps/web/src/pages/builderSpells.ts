@@ -1,0 +1,348 @@
+/** The builder's spells: what the character has and has to choose, its words, its sheet entries and what is left. Pure. */
+import {
+  abilityName,
+  checkSpellPicks,
+  hasMagic,
+  offeredSpells,
+  spellTakenBy,
+  type CheckedSpellChoice,
+  type SpellChoice,
+  type Spellcasting,
+  type SpellNumbers,
+  type SpellSum,
+} from "@table-forge/core";
+import type { AbilityKey, BuilderSpellsResponse, SpellGroup } from "@table-forge/shared";
+import { castingTimeLabel, costLabel } from "../format.js";
+import { formatModifier } from "./builderLogic.js";
+import { NONE, STEP_OF_ROLE, type Selection, type SheetEntry, type SumPart } from "./builderSheet.js";
+import type { Todo } from "./builderSteps.js";
+
+export type BuilderSpell = BuilderSpellsResponse["spells"][number];
+
+export interface SpellsState {
+  /** Null until they arrive. */
+  spells: readonly BuilderSpell[] | null;
+  failed: boolean;
+}
+
+export const NO_SPELLS: SpellsState = { spells: null, failed: false };
+
+export const SPELL_KEY_PREFIX = "spell.";
+
+type Group = SpellGroup | "other";
+const GROUP_NAMES: Record<Group, string> = { hurt: "Hurt enemies", protect: "Heal and protect", hinder: "Trick and hinder", find: "Find things out", handy: "Handy magic", other: "Other spells" };
+/** The columns the groups stand in. Fixed, so that nothing changes column as picks are made. */
+const COLUMNS: readonly (readonly Group[])[] = [
+  ["hurt", "find"],
+  ["protect", "handy"],
+  ["hinder", "other"],
+];
+
+const lineOf = (s: BuilderSpell | null) => s?.facts?.find((f) => f.kind === "spellLine") ?? null;
+
+export interface SpellColumnGroup<T> {
+  group: Group;
+  title: string;
+  items: T[];
+}
+
+/** `items` by what their spells are for, in the columns they are shown in. Empty groups and columns are left out. */
+export function byGroup<T extends { spell: BuilderSpell | null }>(items: readonly T[]): SpellColumnGroup<T>[][] {
+  return COLUMNS.map((column) =>
+    column
+      .map((group) => ({ group, title: GROUP_NAMES[group], items: items.filter((i) => (lineOf(i.spell)?.group ?? "other") === group) }))
+      .filter((g) => g.items.length > 0),
+  ).filter((c) => c.length > 0);
+}
+
+export const spellSummary = (s: BuilderSpell | null): string | null => lineOf(s)?.summary ?? null;
+
+/** The short marks beside a spell, from its record. */
+export function spellTags(s: BuilderSpell | null): string[] {
+  if (!s) return [];
+  const out: string[] = [];
+  if (s.concentration) out.push("Concentration");
+  if (s.castingTime === "bonus-action") out.push("Bonus action");
+  else if (s.castingTime === "reaction") out.push("Reaction");
+  else if (s.castingTime !== "action") out.push(`Takes ${castingTimeLabel(s.castingTime)}`);
+  if (s.ritual) out.push("Ritual");
+  if (s.materialCostGp !== null) out.push(`${s.materialConsumed ? "Uses up" : "Needs"} a ${costLabel(s.materialCostGp)} item`);
+  return out;
+}
+
+/** A spell the character has: given free, or a pick that counts. */
+export interface OwnSpell {
+  id: string;
+  spell: BuilderSpell | null;
+  free: boolean;
+  ownerName: string;
+  ownerRole: SpellChoice["ownerRole"];
+  /** The ability it is cast with, where the record or class says. */
+  ability: AbilityKey | null;
+}
+
+export type SpellListKind = "cantrips" | "spellbook" | "ready" | "known" | "spells";
+const LIST_TITLES: Record<SpellListKind, string> = { cantrips: "Cantrips", spellbook: "Spellbook", ready: "Ready today", known: "Spells you know", spells: "Spells" };
+export interface OwnList {
+  kind: SpellListKind;
+  title: string;
+  spells: OwnSpell[];
+}
+
+export interface SpellModel {
+  casting: Spellcasting;
+  choices: readonly SpellChoice[];
+  checked: Readonly<Record<string, CheckedSpellChoice>>;
+  state: SpellsState;
+  /** True when there is a Spells section at all. */
+  magic: boolean;
+  byId: ReadonlyMap<string, BuilderSpell>;
+  lists: OwnList[];
+}
+
+const byName = (a: OwnSpell, b: OwnSpell) => (a.spell?.name ?? a.id).localeCompare(b.spell?.name ?? b.id);
+
+export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spellPicks">, state: SpellsState): SpellModel {
+  const { casting, spellChoices: choices } = s;
+  const byId = new Map((state.spells ?? []).map((x) => [x.id, x]));
+  const checked = checkSpellPicks(choices, s.spellPicks, casting, state.spells);
+  const picked = (kinds: (c: SpellChoice) => boolean): OwnSpell[] =>
+    choices.filter(kinds).flatMap((c) =>
+      (checked[c.id]?.valid ?? []).map((id) => ({
+        id,
+        spell: byId.get(id) ?? null,
+        free: false,
+        ownerName: c.ownerName,
+        ownerRole: c.ownerRole,
+        ability: casting.choices.find((x) => x.id === c.id)?.ability ?? casting.ability,
+      })),
+    );
+  const has = (kind: SpellChoice["kind"]) => choices.some((c) => c.kind === kind);
+  const free = casting.free.map((f) => ({ id: f.spellId, spell: byId.get(f.spellId) ?? null, free: true, ownerName: f.ownerName, ownerRole: f.ownerRole, ability: f.ability }));
+  const isCantrip = (f: (typeof free)[number], i: number) => (f.spell ? f.spell.level === 0 : casting.free[i]!.prepared === "cantrip");
+  const freeCantrips = free.filter(isCantrip);
+  const freeSpells = free.filter((f, i) => !isCantrip(f, i));
+  /** Where free spells of 1st level and higher are listed. */
+  const home: SpellListKind = has("ready") ? "ready" : has("known") ? "known" : "spells";
+  const unique = (list: OwnSpell[]) => [...new Map(list.map((x) => [x.id, x])).values()].sort(byName);
+  const of = (kind: SpellListKind): OwnSpell[] => {
+    const extra = home === kind ? freeSpells : [];
+    switch (kind) {
+      case "cantrips":
+        return unique([...freeCantrips, ...picked((c) => c.spellLevel === 0)]);
+      case "spellbook":
+        return unique(picked((c) => c.kind === "spellbook"));
+      case "spells":
+        return unique([...extra, ...picked((c) => c.kind === "extra" && c.spellLevel > 0)]);
+      default:
+        return unique([...extra, ...picked((c) => c.kind === kind || (home === kind && c.kind === "extra" && c.spellLevel > 0))]);
+    }
+  };
+  const lists = (["cantrips", "spellbook", "ready", "known", "spells"] as const)
+    .filter((k) => k !== "spells" || home === "spells")
+    .map((kind) => ({ kind, title: LIST_TITLES[kind], spells: of(kind) }))
+    .filter((l) => l.spells.length > 0);
+  return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists };
+}
+
+/** The name of a choice, as on its tab. */
+export function choiceName(c: SpellChoice): string {
+  switch (c.kind) {
+    case "cantrips":
+      return "Cantrips";
+    case "spellbook":
+      return "Spellbook";
+    case "known":
+      return "Spells you know";
+    case "ready":
+      return "Ready today";
+    case "extra":
+      return `${c.ownerName} ${c.spellLevel === 0 ? "cantrip" : "spell"}`;
+  }
+}
+
+/** One or two sentences on what is being chosen. */
+export function choiceMeaning(c: SpellChoice, casting: Spellcasting): string {
+  switch (c.kind) {
+    case "cantrips":
+      return "Small spells you can cast as often as you like.";
+    case "spellbook":
+      return "The spells written in your book. Each day you get some of them ready.";
+    case "known":
+      return "The spells you know. You cast them using your spell slots.";
+    case "ready":
+      return casting.spellbook !== null
+        ? "The spells from your book you can cast today. You can change them after a long rest."
+        : "The spells you can cast today, from your whole class list. You can change them after a long rest.";
+    case "extra":
+      return `A ${c.spellLevel === 0 ? "cantrip" : "spell"} that comes with your ${c.ownerRole}, ${c.ownerName}.`;
+  }
+}
+
+export const countOf = (m: SpellModel, c: SpellChoice) => `${m.checked[c.id]?.valid.length ?? 0} of ${c.count ?? "?"}`;
+
+export const choiceDone = (m: SpellModel, c: SpellChoice) => m.checked[c.id]?.complete === true;
+
+const nameOf = (m: SpellModel, id: string) => m.byId.get(id)?.name ?? "A spell that is not offered";
+
+/** One spell as a choice shows it. */
+export interface SpellOption {
+  id: string;
+  spell: BuilderSpell | null;
+  name: string;
+  /** Given free: shown as already chosen, and uses up no pick. */
+  free: boolean;
+  /** This choice's own stored pick. */
+  picked: boolean;
+  /** Why it cannot be picked here, or why a pick of it does not count. */
+  note: string | null;
+  /** A stored pick that does not count. */
+  wasted: boolean;
+}
+
+/** The spells of one choice, by name: those it offers, the free ones of its level, and whatever is stored in it. */
+export function spellOptions(m: SpellModel, c: SpellChoice): SpellOption[] {
+  if (!m.state.spells) return [];
+  const spellbook = m.choices.filter((x) => x.kind === "spellbook").flatMap((x) => m.checked[x.id]?.valid ?? []);
+  const offered = new Set(offeredSpells(c, m.casting, m.state.spells, spellbook));
+  const checked = m.checked[c.id];
+  const picks = checked?.picks ?? [];
+  // What is given free is listed with the choices of its own level, but not in the spellbook: it is not written there.
+  if (c.kind !== "spellbook") for (const f of m.casting.free) if (m.byId.get(f.spellId)?.level === c.spellLevel) offered.add(f.spellId);
+  const ids = [...new Set([...offered, ...picks])];
+  return ids
+    .map((id): SpellOption => {
+      const taken = spellTakenBy(m.choices, m.checked, m.casting, c.id, id);
+      const picked = picks.includes(id);
+      const wasted = picked && !checked!.valid.includes(id);
+      const free = taken?.by === "free";
+      let note: string | null = null;
+      if (taken?.by === "free") note = `Already yours from ${taken.free.ownerName}${picked ? ", so this pick does not count: choose another" : ""}.`;
+      else if (taken?.by === "choice") note = `${picked ? "Already picked" : "Picked"} under ${choiceName(taken.choice)}${picked ? ", so this pick does not count: choose another" : ""}.`;
+      else if (wasted) note = checked!.problems.some((p) => p.spellId === id && p.reason === "tooMany") ? "One too many, so this pick does not count: remove one." : "Not one of the spells on offer, so this pick does not count: remove it.";
+      return { id, spell: m.byId.get(id) ?? null, name: nameOf(m, id), free, picked, note, wasted };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The line above a choice's spells: how far on it is, and why the + buttons are off when they are. */
+export function choiceHint(m: SpellModel, c: SpellChoice): string {
+  const valid = m.checked[c.id]?.valid.length ?? 0;
+  if (c.count === null) return "Set your ability scores first: they decide how many spells you can ready.";
+  if (c.kind === "ready" && m.casting.spellbook !== null && !m.choices.some((x) => x.kind === "spellbook" && (m.checked[x.id]?.valid.length ?? 0) > 0))
+    return "Write spells in your spellbook first: what you ready comes from there.";
+  if (valid >= c.count) return `All ${c.count} chosen. To swap one, remove it first.`;
+  return `Choose ${c.count}. ${c.count - valid} still to choose.`;
+}
+
+/** The words for a choice still to finish, on the sheet. */
+export function stillToChoose(m: SpellModel, c: SpellChoice): string {
+  const left = c.count === null ? null : c.count - (m.checked[c.id]?.valid.length ?? 0);
+  if (left === null) return "Set your ability scores to ready spells";
+  if (left <= 0) return `Fix a pick: ${choiceName(c)}`;
+  // A race's own pick is named, so that it does not read like the class's.
+  return c.kind === "extra" ? `${c.ownerName}: choose ${thing(c, left)}` : `Choose ${thing(c, left)}`;
+}
+
+function thing(c: SpellChoice, n: number): string {
+  const s = n === 1 ? "" : "s";
+  const a = (word: string) => (n === 1 ? `a ${word}` : `${n} ${word}${s}`);
+  if (c.kind === "cantrips" || (c.kind === "extra" && c.spellLevel === 0)) return a("cantrip");
+  if (c.kind === "spellbook") return `${a("spell")} for your spellbook`;
+  if (c.kind === "ready") return `${a("spell")} to ready`;
+  return a("spell");
+}
+
+/** What the Spells step still needs, in the order of its tabs. */
+export function spellsLeft(m: SpellModel): Todo[] {
+  const open = m.choices.filter((c) => !choiceDone(m, c));
+  if (open.length === 0) return [];
+  if (m.state.failed) {
+    const say = "Reload: the spells did not load";
+    return [{ target: `spells:${open[0]!.id}`, label: say, say, reload: true }];
+  }
+  const out = open.flatMap((c): Todo[] => {
+    if (c.count === null) return [];
+    const target = `spells:${c.id}`;
+    const n = c.count - (m.checked[c.id]?.valid.length ?? 0);
+    return [n > 0 ? { target, label: thing(c, n), count: n } : { target, label: "a spell pick", fix: true }];
+  });
+  // Waiting on the scores, and nothing else to do here first.
+  return out.length > 0 ? out : [{ target: `spells:${open[0]!.id}`, label: "ability scores", say: "Set your ability scores first", blockedBy: "abilities" }];
+}
+
+export function spellsProgress(m: SpellModel): { picked: number; total: number } {
+  return {
+    picked: m.choices.reduce((n, c) => n + Math.min(m.checked[c.id]?.valid.length ?? 0, c.count ?? Infinity), 0),
+    total: m.choices.reduce((n, c) => n + (c.count ?? 0), 0),
+  };
+}
+
+const PART_LABEL = { base: "to start", proficiency: "proficiency", level: "level", ability: "" } as const;
+
+/** A sum's parts as chips, or none while any of it is unknown. */
+function sumParts(sum: SpellSum, ability: AbilityKey, signedFirst: boolean): SumPart[] | undefined {
+  if (sum.total === null) return undefined;
+  return sum.parts.map((p, i) => ({
+    value: i === 0 && !signedFirst ? String(p.value) : formatModifier(p.value!),
+    label: p.kind === "ability" ? abilityName(ability) : PART_LABEL[p.kind],
+    step: p.kind === "ability" ? "abilities" : "class",
+  }));
+}
+
+/** The numbers a spell needs that are not the class's own (a race's magic with another ability), as a line of words. */
+export function otherNumbersFor(m: SpellModel, own: { spell: BuilderSpell | null; ability: AbilityKey | null }): string | null {
+  const { spell, ability } = own;
+  if (!spell || ability === null || ability === m.casting.ability || !(spell.attackRoll || spell.savingThrow !== null)) return null;
+  const n: SpellNumbers | undefined = m.casting.otherNumbers.find((x) => x.ability === ability);
+  if (!n) return null;
+  if (n.saveDC.total === null) return `Uses ${abilityName(ability)}: set your ability scores to see the numbers.`;
+  return spell.attackRoll ? `Uses ${abilityName(ability)}: ${formatModifier(n.attack.total!)} to hit.` : `Uses ${abilityName(ability)}: enemies need ${n.saveDC.total} to resist it.`;
+}
+
+export const slotsWords = (slots: NonNullable<Spellcasting["slots"]>) =>
+  `${slots.count} spell ${slots.count === 1 ? "slot" : "slots"}, back after a ${slots.recovery === "shortRest" ? "short or long rest" : "long rest"}`;
+
+const LIST_WORDS: Record<SpellListKind, string> = { cantrips: "cantrip", spellbook: "in your spellbook", ready: "ready today", known: "known", spells: "yours" };
+
+/** The sheet entries for magic: its numbers, what there is to choose, and each spell the character has. */
+export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
+  const m = spellModel(s, state);
+  if (!m.magic) return [];
+  const { casting } = m;
+  const out: SheetEntry[] = [];
+  const clsTags = s.cls && casting.casts ? [{ text: s.cls.summary.name, step: "class" as const }] : [];
+  const sources = [...new Map([...casting.free, ...casting.choices].map((x) => [x.ownerName, { text: x.ownerName, step: STEP_OF_ROLE[x.ownerRole] }])).values()];
+  const tags = [...clsTags, ...sources.filter((t) => !clsTags.some((c) => c.text === t.text))];
+  const asked = m.choices.map((c) => (c.count === null ? "spells to ready" : thing(c, c.count).replace(/^a /, "1 ")));
+  out.push({ key: "spells", label: "Spells", kind: "text", text: asked.length > 0 ? `${asked.join(", ")} to choose` : "Given to you", tags, explain: "Magic from your class or race." });
+  if (casting.numbers) {
+    const { ability, saveDC, attack } = casting.numbers;
+    const gap = saveDC.total === null ? { gap: "scores" as const, caveat: "Set your ability scores to work this out." } : {};
+    out.push({ key: "spells.dc", label: "Spell save DC", kind: "number", text: saveDC.total === null ? NONE : String(saveDC.total), tags: clsTags, parts: sumParts(saveDC, ability, false), explain: "When a spell lets an enemy resist it, they roll a saving throw and need this number or more.", ...gap });
+    out.push({ key: "spells.attack", label: "Spell attack bonus", kind: "number", text: attack.total === null ? NONE : formatModifier(attack.total), tags: clsTags, parts: sumParts(attack, ability, true), explain: "When a spell has to hit, roll a d20 and add this.", ...gap });
+  }
+  if (casting.slots) {
+    out.push({ key: "spells.slots", label: "Spell slots", kind: "number", text: String(casting.slots.count), tags: clsTags, explain: "A 1st-level spell uses up one slot. Cantrips never run out." });
+  }
+  // Without the list there are no names to show.
+  if (!state.spells) return out;
+  const own = new Map<string, { own: OwnSpell; where: string[] }>();
+  for (const list of m.lists)
+    for (const x of list.spells) {
+      const at = own.get(x.id) ?? { own: x, where: [] };
+      at.where.push(LIST_WORDS[list.kind]);
+      own.set(x.id, at);
+    }
+  for (const [id, { own: x, where }] of own) {
+    out.push({
+      key: `${SPELL_KEY_PREFIX}${id}`,
+      label: nameOf(m, id),
+      kind: "text",
+      text: where.join(", "),
+      tags: [{ text: x.ownerName, step: STEP_OF_ROLE[x.ownerRole] }],
+      explain: `From ${x.ownerName}.`,
+    });
+  }
+  return out;
+}

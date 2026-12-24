@@ -47,6 +47,10 @@ import {
   passivePerception,
   parseChoicePicks,
   parsePicks,
+  spellcastingOf,
+  spellChoicesOf,
+  type Spellcasting,
+  type SpellChoice,
   pickedSkills,
   pruneOrphans,
   proficiencyBonus,
@@ -96,6 +100,7 @@ import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
+import { NO_SPELLS, SPELL_KEY_PREFIX, spellEntries, type SpellsState } from "./builderSpells.js";
 import { changedNumbers } from "./builderFeatureNumbers.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
@@ -132,6 +137,10 @@ export interface Selection {
   fightingStyle: string | null;
   /** What the player picked to wear and hold (draft keys `wa`, `ws`, `hm`, `ho`). Not checked against what is owned here: `wearingOf` does that. */
   wearing: WearingChoice;
+  /** The character's magic, what there is to choose spells for, and the stored picks (draft key `sp`) of those choices. */
+  casting: Spellcasting;
+  spellChoices: SpellChoice[];
+  spellPicks: ChoicePicksMap;
 }
 
 /** The character's level. The builder has no level picker yet, so every sheet is level 1. */
@@ -161,16 +170,27 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   const features = featureChoices(sources, BUILDER_LEVEL);
   const choicePicks = pruneOrphans([...choices, ...features], parsePicks(get("pk")));
   const equipmentPicks = pruneEquipmentOrphans(equipmentGroups({ cls: sources.cls, background: sources.background }, BUILDER_LEVEL), parseEquipmentPicks(get("eq")));
+  const abilities = parseAbilityState(get);
+  const picks = parseChoicePicks(get("abc"));
+  const increases = increasesFor(race, subrace);
+  // Spell counts and sums depend on the final modifiers, the same ones the sheet shows.
+  const totals = abilityTotals(baseScores(abilities), increases, picks);
+  const mods = totals.every((t) => t.modifier !== null) ? (Object.fromEntries(totals.map((t) => [t.ability, t.modifier])) as Record<AbilityKey, number>) : null;
+  const casting = spellcastingOf(sources, BUILDER_LEVEL, mods);
+  const spellChoices = spellChoicesOf(casting, sources.cls ?? null);
   return {
+    casting,
+    spellChoices,
+    spellPicks: pruneOrphans(spellChoices, parsePicks(get("sp"))),
     cls,
     subclass,
     race,
     subrace,
     subraceNone,
     background,
-    abilities: parseAbilityState(get),
-    picks: parseChoicePicks(get("abc")),
-    increases: increasesFor(race, subrace),
+    abilities,
+    picks,
+    increases,
     choices,
     choicePicks,
     featureChoices: features,
@@ -347,7 +367,7 @@ export function fightsText(f: NonNullable<ReturnType<typeof classFighting>>): st
 export type WeaponCategories = ReadonlyMap<string, WeaponCategory>;
 
 /** Everything the sheet shows that can change with a choice, each with its tags and its explanation. Built only from recorded facts and the rules maths. */
-export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV): SheetModel {
+export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategories, equipmentEnv: EquipmentEnv = NO_EQUIPMENT_ENV, spells: SpellsState = NO_SPELLS): SheetModel {
   const m: SheetModel = {};
   const add = (e: SheetEntry) => void (m[e.key] = e);
   for (const e of abilityEntries(s)) add(e);
@@ -419,6 +439,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing, equipment.items));
   for (const e of featureEntries(s, finalModifiers(m), proficiencyBonus(BUILDER_LEVEL))) add(e);
+  for (const e of spellEntries(s, spells)) add(e);
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -931,6 +952,7 @@ export function describeChange(c: Change): string {
   const parts = c.parts.map((p) => p.replace(/\.$/, ""));
   // A new feature is named; its summary is too long for a line of changes.
   if (c.key.startsWith(FEATURE_KEY_PREFIX) && c.from === NONE) return `New feature: ${c.label}`;
+  if (c.key.startsWith(SPELL_KEY_PREFIX) && c.from === NONE) return `New spell: ${c.label}`;
   if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
   const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
   return `${c.label}: ${[...parts, ...also].join("; ")}`;

@@ -48,6 +48,14 @@ export function skillsQuestion(state: keyof typeof SKILLS_LINES): Question {
   return { title: "What have you learned to do?", lines: [SKILLS_LINES[state]] };
 }
 
+/** The spells are chosen on the sheet, so the coach on a wide screen only says what there is; a phone lists them here. */
+export function spellsQuestion(phone: boolean): Question {
+  return {
+    title: "What magic do you know?",
+    lines: [phone ? "Your class or race gives you spells. Tap + to pick one, or its name to read it." : "Your class or race gives you spells. Choose them on your sheet, below your abilities."],
+  };
+}
+
 /** `waiting`: no class or background yet. `gold`: buying instead. `empty`: nothing recorded. `fixed`: lists with nothing to choose between. */
 export function equipmentQuestion(state: "waiting" | "gold" | "empty" | "fixed" | "choose", phone: boolean): Question {
   const lists = "Your class and your background each give a list. Where it offers a choice, pick one option.";

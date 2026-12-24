@@ -91,6 +91,8 @@ interface BuilderSpellRow {
   saving_throw: string | null;
   damage_roll: string | null;
   damage_types: string | null;
+  material_cost_gp: unknown;
+  material_consumed: number | null;
 }
 
 builderRoutes.get("/spells", async (c) => {
@@ -100,7 +102,7 @@ builderRoutes.get("/spells", async (c) => {
     scope,
     "spells",
     "t.id, t.document_key, t.name, t.level, t.school, t.classes, t.concentration, t.ritual, t.casting_time, t.range_text",
-    "json_extract(t.data, '$.attackRoll') AS attack_roll, json_extract(t.data, '$.savingThrow') AS saving_throw, json_extract(t.data, '$.damageRoll') AS damage_roll, json_extract(t.data, '$.damageTypes') AS damage_types,",
+    "json_extract(t.data, '$.attackRoll') AS attack_roll, json_extract(t.data, '$.savingThrow') AS saving_throw, json_extract(t.data, '$.damageRoll') AS damage_roll, json_extract(t.data, '$.damageTypes') AS damage_types, json_extract(t.data, '$.components.materialCostGp') AS material_cost_gp, json_extract(t.data, '$.components.materialConsumed') AS material_consumed,",
     BUILDER_DOCUMENTS,
   );
   const spells = rows.map((r) => ({
@@ -118,6 +120,8 @@ builderRoutes.get("/spells", async (c) => {
     savingThrow: AbilityKey.safeParse(r.saving_throw).data ?? null,
     damageRoll: r.damage_roll,
     damageTypes: parseStringArray(r.damage_types),
+    materialCostGp: typeof r.material_cost_gp === "number" ? r.material_cost_gp : null,
+    materialConsumed: r.material_consumed === 1,
     facts: parseFacts<SpellFact>(r.facts_data, "spells", r.id),
   }));
   return c.json(BuilderSpellsResponse.parse({ spells }));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { startingEquipment, type EquipmentData, type EquipmentPicks, type SpeciesIncreases } from "@table-forge/core";
 import { parseAbilityState } from "./abilityScoreState.js";
-import { MESSAGE_FITS, STEPS, afterPick, equipmentLeft, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
+import { MESSAGE_FITS, STEPS, afterPick, equipmentLeft, toolChoicesDone, choicesComplete, firstUnfinished, methodComplete, nextStep, outstanding, skillsLeft, stepAfter, stepList, stepSummary, stepsDone, todoMessage, toolsLeft, type StepInputs } from "./builderSteps.js";
 
 const state = (qs: string) => {
   const p = new URLSearchParams(qs);
@@ -202,7 +202,7 @@ describe("what is left in a step", () => {
       for (const a of variants) {
         for (const b of variants) {
           const i = { ...base, ...a, ...b };
-          for (const s of STEPS) expect(outstanding(s.id, i).length === 0).toBe(stepsDone(i)[s.id]);
+          for (const s of stepList(i.spells !== undefined)) expect(outstanding(s.id, i).length === 0).toBe(stepsDone(i)[s.id]);
         }
       }
     }

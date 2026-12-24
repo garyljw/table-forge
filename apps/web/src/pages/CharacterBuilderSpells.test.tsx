@@ -1,0 +1,371 @@
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, within } from "@testing-library/react";
+import { Router } from "wouter";
+import { memoryLocation } from "wouter/memory-location";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
+import { closeAllPopups } from "./builder/Popup.js";
+
+// All classes, races and spells are invented.
+const source = { featureId: null, name: "Zz Magic" };
+const cls = (id: string, name: string, facts: unknown[], parent: string | null = null) => ({
+  summary: { id, documentKey: "phb-2014", name, parentClass: parent ? { id: parent, name: parent } : null, hitDice: parent ? null : "D8", casterType: null },
+  savingThrows: [],
+  primaryAbilities: [],
+  primaryAbilitiesJoin: null,
+  facts,
+});
+const ability = (a: string) => ({ kind: "spellcastingAbility", ability: a, level: 1, source });
+const cantrips = { kind: "cantripsKnown", count: 2, level: 1, source };
+const slots = { kind: "spellSlots", slots: 2, recovery: "longRest", level: 1, source };
+const race = (id: string, name: string, facts: unknown[]) => ({ summary: { id, documentKey: "phb-2014", name, parentSpecies: null }, facts });
+
+const OPTIONS = {
+  classes: [
+    cls("zz_brawler", "Zz Brawler", []),
+    cls("zz_priest", "Zz Priest", [ability("wisdom"), cantrips, slots, { kind: "spellsPrepared", ability: "wisdom", levels: "full", level: 1, source }, { kind: "subclassChoice", level: 1, source }]),
+    cls("zz_order", "Zz Order", [{ kind: "spellGrant", spellIds: ["zz_ward"], prepared: "always", level: 1, source }], "zz_priest"),
+    cls("zz_scholar", "Zz Scholar", [ability("intelligence"), cantrips, slots, { kind: "spellbook", count: 3, level: 1, source }, { kind: "spellsPrepared", ability: "intelligence", levels: "full", level: 1, source }]),
+    cls("zz_singer", "Zz Singer", [ability("charisma"), cantrips, slots, { kind: "spellsKnown", count: 2, level: 1, source }]),
+  ],
+  packs: [],
+  species: [
+    race("zz_elf", "Zz Elf", [{ kind: "spellChoice", list: "zz-scholar", spellLevel: 0, count: 1, ability: "intelligence", source }]),
+    race("zz_imp", "Zz Imp", [{ kind: "spellGrant", spellIds: ["zz_glow"], prepared: "cantrip", ability: "charisma", source }]),
+    race("zz_plain", "Zz Plain", []),
+  ],
+  backgrounds: [],
+};
+
+const ALL = ["zz-scholar", "zz-singer", "zz-priest"];
+const spell = (id: string, name: string, level: number, group: string, classes = ALL, over: object = {}) => ({
+  id, documentKey: "phb-2014", name, level, school: "evocation", classes, concentration: false, ritual: false, castingTime: "action", range: "60 feet",
+  attackRoll: false, savingThrow: null, damageRoll: null, damageTypes: [], materialCostGp: null, materialConsumed: false,
+  facts: [{ kind: "spellLine", group, summary: `${name} in a line.` }],
+  ...over,
+});
+const SPELLS = [
+  spell("zz_chill", "Zz Chill", 0, "hurt"),
+  spell("zz_glow", "Zz Glow", 0, "handy", ALL, { attackRoll: true }),
+  spell("zz_spark", "Zz Spark", 0, "hurt", ALL, { concentration: true, castingTime: "bonus-action" }),
+  spell("zz_bolt", "Zz Bolt", 1, "hurt"),
+  spell("zz_calm", "Zz Calm", 1, "hinder"),
+  spell("zz_dig", "Zz Dig", 1, "handy", ALL, { ritual: true, castingTime: "1hour", materialCostGp: 50 }),
+  spell("zz_mend", "Zz Mend", 1, "protect"),
+  spell("zz_ward", "Zz Ward", 1, "protect", ["zz-priest"]),
+];
+
+const DETAIL = {
+  document: { key: "phb-2014", name: "Zz Book", displayName: "Zz Book", publisher: "Zz", author: null, gameSystem: "5e-2014", licenses: [], attribution: "Zz", copyrightNotice: null, url: "https://example.com/zz", publicationDate: null, origin: "private", visibility: "private" },
+  data: {
+    ...SPELLS[0],
+    facts: undefined,
+    dmOnly: false,
+    description: "The zz full words.",
+    higherLevel: null,
+    duration: "instantaneous",
+    reactionCondition: null,
+    components: { verbal: true, somatic: false, material: false, materialDescription: null, materialCostGp: null, materialConsumed: false },
+    area: null,
+    targetType: null,
+    targetCount: null,
+  },
+};
+
+let spellsStatus = 200;
+const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+  const url = String(input);
+  if (url.includes("/api/builder/options")) return new Response(JSON.stringify(OPTIONS));
+  if (url.includes("/api/builder/spells")) return new Response(JSON.stringify({ spells: SPELLS }), { status: spellsStatus });
+  if (url.includes("/api/rules/spells/")) return new Response(JSON.stringify(DETAIL));
+  return new Response("{}", { status: 404 });
+});
+
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+
+// Every findBy also lets React finish its effects (see CharacterBuilderPage.test.tsx).
+const wrapper = getConfig().asyncWrapper;
+configure({
+  asyncWrapper: async (cb) => {
+    const result = await wrapper(cb);
+    await act(async () => {});
+    return result;
+  },
+});
+
+beforeEach(() => {
+  spellsStatus = 200;
+  fetchStub.mockClear();
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("fetch", fetchStub);
+});
+afterEach(() => {
+  cleanup();
+  closeAllPopups();
+  vi.unstubAllGlobals();
+});
+
+const KEY = "table-forge.builder.draft.v1";
+const draft = () => (JSON.parse(localStorage.getItem(KEY) ?? '{"values":{}}') as { values: Record<string, string> }).values;
+/** The stored spell picks, as `choice=a,b;choice2=c`. */
+const sp = () => decodeURIComponent(draft().sp ?? "");
+const SCORES = { abp: "15,14,13,12,10,8" };
+
+async function open(values: Record<string, string>) {
+  localStorage.setItem(KEY, JSON.stringify({ v: 1, values }));
+  const loc = memoryLocation({ path: "/builder", record: true });
+  render(
+    <Router hook={loc.hook} searchHook={loc.searchHook}>
+      <CharacterBuilderPage />
+    </Router>,
+  );
+  await screen.findByRole("navigation", { name: "Character steps" });
+}
+const stepBtn = (label: string) => within(screen.getByRole("navigation", { name: "Character steps" })).queryByRole("button", { name: new RegExp(`^${label}`) });
+const section = () => document.querySelector(".sheet-spells") as HTMLElement;
+const inSection = () => within(section());
+const tabs = () => screen.getAllByRole("tab").map((t) => t.textContent!.replace(/,.*| ✓/g, "").trim());
+const tab = (name: RegExp) => screen.getByRole("tab", { name });
+const plus = (name: string) => screen.getByRole("button", { name: `Choose ${name}` });
+const minus = (name: string) => screen.getByRole("button", { name: `Remove ${name}` });
+const press = (el: HTMLElement) => fireEvent.click(el);
+/** Opens the Spells step and waits for the list. */
+async function openSpells() {
+  press(stepBtn("Spells")!);
+  await screen.findByRole("button", { name: /Zz Chill in a line/ });
+}
+
+describe("no magic", () => {
+  it("has no section, no step and fetches no spells", async () => {
+    await open({ class: "zz_brawler", race: "zz_plain" });
+    expect(section()).toBeNull();
+    expect(stepBtn("Spells")).toBeNull();
+    expect(fetchStub.mock.calls.some(([u]) => String(u).includes("/api/builder/spells"))).toBe(false);
+  });
+});
+
+describe("a class that knows its spells", () => {
+  it("is chosen on the sheet, with counts, groups, marks and a limit", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    expect(stepBtn("Spells")).toBeTruthy();
+    await openSpells();
+    expect(tabs()).toEqual(["Cantrips 0 of 2", "Spells you know 0 of 2"]);
+    // The coach says what, and never holds the list.
+    const coach = within(screen.getByRole("region", { name: "Choose spells" }));
+    expect(coach.queryByRole("button", { name: "Choose Zz Chill" })).toBeNull();
+    expect(coach.getByRole("button", { name: /Spells you know 0 of 2/ })).toBeTruthy();
+    expect(inSection().getByRole("group", { name: "Hurt enemies" })).toBeTruthy();
+    expect(inSection().getByText("Concentration")).toBeTruthy();
+    expect(inSection().getByText("Bonus action")).toBeTruthy();
+
+    press(plus("Zz Chill"));
+    press(plus("Zz Spark"));
+    expect(sp()).toBe("zz_singer#cantrips=zz_chill,zz_spark");
+    expect(minus("Zz Chill").getAttribute("aria-pressed")).toBe("true");
+    expect(plus("Zz Glow").getAttribute("aria-disabled")).toBe("true");
+    expect(inSection().getByText("All 2 chosen. To swap one, remove it first.")).toBeTruthy();
+    press(plus("Zz Glow"));
+    expect(sp()).toBe("zz_singer#cantrips=zz_chill,zz_spark");
+    // The list stays on the finished choice until another tab is asked for.
+    expect(tab(/^Cantrips/).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tab(/^Cantrips/), { key: "ArrowRight" });
+    expect(tab(/^Spells you know/).getAttribute("aria-selected")).toBe("true");
+    expect(inSection().getByText("Needs a 50 gp item")).toBeTruthy();
+    expect(inSection().getByText("Takes 1 hour")).toBeTruthy();
+    expect(inSection().getByText("Ritual")).toBeTruthy();
+    press(plus("Zz Bolt"));
+    press(plus("Zz Mend"));
+    expect(stepBtn("Spells")!.textContent).toContain("(done)");
+    press(minus("Zz Mend"));
+    expect(stepBtn("Spells")!.textContent).not.toContain("(done)");
+  });
+
+  it("shows the sums, the slots and the full text when asked", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    expect(section().textContent).toContain("2 spell slots, back after a long rest");
+    press(inSection().getByRole("button", { name: /Spell save DC/ }));
+    // 8, +2 proficiency and Charisma 8 (-1).
+    expect([...section().querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["8 to start", "+2 proficiency", "−1 Charisma"]);
+    await openSpells();
+    expect(fetchStub.mock.calls.some(([u]) => String(u).includes("/api/rules/spells/"))).toBe(false);
+    press(screen.getByRole("button", { name: /Zz Chill in a line/ }));
+    const about = within(await screen.findByRole("region", { name: "About Zz Chill" }));
+    expect(await about.findByText("The zz full words.")).toBeTruthy();
+    expect(about.getByText("Casting time")).toBeTruthy();
+    expect(about.getByText("60 feet")).toBeTruthy();
+  });
+
+  it("reads as the character's own spells once the step is left", async () => {
+    await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_spark;zz_singer%23known=zz_bolt", ...SCORES });
+    // Another step: the section is only for reading.
+    press(stepBtn("Race")!);
+    expect(await inSection().findByRole("heading", { name: "Spells you know" })).toBeTruthy();
+    expect(inSection().queryByRole("tab")).toBeNull();
+    expect(section().textContent).toContain("Zz Bolt");
+    expect(section().textContent).not.toContain("Zz Calm");
+    press(inSection().getByRole("button", { name: "Choose a cantrip" }));
+    expect(stepBtn("Spells")!.getAttribute("aria-expanded")).toBe("true");
+    expect(tab(/^Cantrips/).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the picks when the spells cannot be loaded, and says so", async () => {
+    spellsStatus = 500;
+    await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_spark", ...SCORES });
+    expect(await inSection().findByRole("alert")).toBeTruthy();
+    expect(section().textContent).toContain("Your picks are kept.");
+    expect(sp()).toBe("zz_singer#cantrips=zz_spark");
+  });
+});
+
+describe("a class that prepares", () => {
+  it("readies from the class list, with the domain's spell already chosen", async () => {
+    await open({ class: "zz_priest", subclass: "zz_order", ...SCORES });
+    await openSpells();
+    press(tab(/^Ready today/));
+    // Wisdom 10 (+0) and level 1.
+    expect(tabs()).toEqual(["Cantrips 0 of 2", "Ready today 0 of 1"]);
+    const free = screen.getByRole("button", { name: "Zz Ward, already yours" });
+    expect(free.getAttribute("aria-pressed")).toBe("true");
+    expect(free.getAttribute("aria-disabled")).toBe("true");
+    expect(section().textContent).toContain("Already yours from Zz Order.");
+    press(plus("Zz Mend"));
+    expect(sp()).toBe("zz_priest#ready=zz_mend");
+  });
+
+  it("cannot say how many without the ability scores", async () => {
+    await open({ class: "zz_priest", subclass: "zz_order", abm: "array" });
+    await openSpells();
+    press(tab(/^Ready today/));
+    expect(tab(/^Ready today/).textContent).toContain("0 of ?");
+    expect(section().textContent).toContain("Set your ability scores first");
+    expect(plus("Zz Mend").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("wastes a pick that is given free, and one press on another replaces it", async () => {
+    await open({ class: "zz_priest", subclass: "zz_order", sp: "zz_priest%23ready=zz_ward", ...SCORES });
+    await openSpells();
+    press(tab(/^Ready today/));
+    expect(tab(/^Ready today/).textContent).toContain("0 of 1");
+    expect(section().textContent).toContain("so this pick does not count");
+    press(plus("Zz Calm"));
+    expect(sp()).toBe("zz_priest#ready=zz_calm");
+  });
+});
+
+describe("a class with a spellbook", () => {
+  it("readies only what is in the book, and a spell taken out is no longer ready", async () => {
+    await open({ class: "zz_scholar", ...SCORES });
+    await openSpells();
+    expect(tabs()).toEqual(["Cantrips 0 of 2", "Spellbook 0 of 3", "Ready today 0 of 2"]);
+    press(tab(/^Ready today/));
+    expect(section().textContent).toContain("Write spells in your spellbook first");
+    expect(screen.queryByRole("button", { name: "Choose Zz Bolt" })).toBeNull();
+    press(tab(/^Spellbook/));
+    press(plus("Zz Bolt"));
+    press(plus("Zz Calm"));
+    press(tab(/^Ready today/));
+    expect(screen.queryByRole("button", { name: "Choose Zz Mend" })).toBeNull();
+    press(plus("Zz Bolt"));
+    expect(sp()).toContain("zz_scholar#ready=zz_bolt");
+    press(tab(/^Spellbook/));
+    press(minus("Zz Bolt"));
+    expect(sp()).toBe("zz_scholar#spellbook=zz_calm");
+  });
+});
+
+describe("a race's magic", () => {
+  it("gives a class without spells the race's one cantrip to choose", async () => {
+    await open({ class: "zz_brawler", race: "zz_elf", ...SCORES });
+    expect(inSection().queryByRole("button", { name: /Spell save DC/ })).toBeNull();
+    press(stepBtn("Race")!);
+    expect(await inSection().findByRole("button", { name: "Zz Elf: choose a cantrip" })).toBeTruthy();
+    await openSpells();
+    expect(tabs()).toEqual(["Zz Elf cantrip 0 of 1"]);
+    press(plus("Zz Chill"));
+    expect(sp()).toBe("zz_elf#0=zz_chill");
+  });
+
+  it("shows a free cantrip with its own numbers, and no step", async () => {
+    await open({ class: "zz_brawler", race: "zz_imp", ...SCORES });
+    expect(stepBtn("Spells")).toBeNull();
+    expect(await inSection().findByText("Free from Zz Imp.")).toBeTruthy();
+    expect(section().textContent).toContain("Uses Charisma: +1 to hit.");
+    expect(inSection().queryByRole("button", { name: "Change spells" })).toBeNull();
+  });
+
+  it("does not let a free cantrip use up a pick", async () => {
+    await open({ class: "zz_singer", race: "zz_imp", sp: "zz_singer%23cantrips=zz_glow,zz_spark", ...SCORES });
+    await openSpells();
+    expect(tab(/^Cantrips/).textContent).toContain("1 of 2");
+    press(plus("Zz Chill"));
+    expect(sp()).toBe("zz_singer#cantrips=zz_chill,zz_spark");
+  });
+});
+
+describe("changing class", () => {
+  it("drops only that class's picks", async () => {
+    await open({ class: "zz_singer", race: "zz_elf", sp: "zz_singer%23cantrips=zz_spark;zz_elf%230=zz_chill", ...SCORES });
+    press(stepBtn("Class")!);
+    press(screen.getByRole("radio", { name: "Zz Brawler" }));
+    expect(sp()).toBe("zz_elf#0=zz_chill");
+    expect(section()).toBeTruthy();
+  });
+
+  it("says Spells once in what changed", async () => {
+    await open(SCORES);
+    press(screen.getByRole("radio", { name: "Zz Singer" }));
+    const lines = [...document.querySelectorAll(".nextbar li")].map((l) => l.textContent!.trim());
+    expect(lines.filter((l) => l.startsWith("Spells"))).toEqual(["Spells 2 cantrips, 2 spells to choose"]);
+  });
+});
+
+describe("with the coach hidden", () => {
+  beforeEach(() => localStorage.setItem("table-forge.builder.coach", "hidden"));
+
+  it("chooses on the sheet, opened by its own button", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    expect(inSection().queryByRole("tab")).toBeNull();
+    press(inSection().getByRole("button", { name: "Change spells" }));
+    await screen.findByRole("button", { name: "Choose Zz Chill" });
+    press(plus("Zz Chill"));
+    expect(sp()).toBe("zz_singer#cantrips=zz_chill");
+    press(inSection().getByRole("button", { name: "Clear spells" }));
+    expect(sp()).toBe("");
+    press(inSection().getByRole("button", { name: "Done" }));
+    expect(inSection().queryByRole("tab")).toBeNull();
+    press(inSection().getByRole("button", { name: "Choose 2 spells" }));
+    expect(tab(/^Spells you know/).getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(".coach")!.hasAttribute("inert")).toBe(true);
+  });
+});
+
+describe("on a phone", () => {
+  beforeEach(() => void vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }))));
+
+  it("chooses in the Spells step, and the sheet shows what was chosen", async () => {
+    await open({ class: "zz_singer", ...SCORES });
+    press(stepBtn("Spells")!);
+    const panel = within(screen.getByRole("region", { name: "Choose spells" }));
+    press(await panel.findByRole("button", { name: "Choose Zz Spark" }));
+    expect(sp()).toBe("zz_singer#cantrips=zz_spark");
+    // It never changes view by itself.
+    expect(screen.getByRole("region", { name: "Choose spells" })).toBeTruthy();
+    press(screen.getByRole("button", { name: "Sheet" }));
+    expect(inSection().queryByRole("tab")).toBeNull();
+    expect(section().textContent).toContain("Zz Spark");
+    press(inSection().getByRole("button", { name: "Choose 2 spells" }));
+    expect(screen.getByRole("region", { name: "Choose spells" })).toBeTruthy();
+    expect(tab(/^Spells you know/).getAttribute("aria-selected")).toBe("true");
+  });
+});

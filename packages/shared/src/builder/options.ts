@@ -38,6 +38,9 @@ export const BuilderSpellsResponse = z.object({
       savingThrow: AbilityKey.nullable(),
       damageRoll: z.string().nullable(),
       damageTypes: z.array(z.string()),
+      /** The price of the material component in gp, when it has one; and whether casting uses it up. */
+      materialCostGp: z.number().nullable(),
+      materialConsumed: z.boolean(),
       facts: z.array(SpellFact).nullable(),
     }),
   ),
