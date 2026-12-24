@@ -15,12 +15,12 @@ import { Async } from "../components/States.js";
 import { useApi } from "../hooks/useApi.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useDebouncedParam } from "../hooks/useQueryParams.js";
-import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, featureCards, subclassAtLevel1, subclassesOf, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
+import { BUILDER_DOCUMENTS, allowedBackgrounds, aloneCard, backgroundCards, backgroundMatchState, baseClasses, baseSpecies, classCards, classRanking, raceCards, fightingStyleCards, featureCards, subclassAtLevel1, subclassesOf, subclassSpells, subclassWord, subspeciesOf, withAlone, type Card } from "./builderLogic.js";
 import { baseScores, freeChoices, leanAbilities } from "./abilityScoreState.js";
 import type { ParamPatch } from "../hooks/useQueryParams.js";
 import { Ask, CardGroup, CardList, Choice } from "./builder/Cards.js";
 import { PickerContext, PickerSection, PickerSite, type PickerSiteName } from "./builder/Picker.js";
-import { backgroundQuestion, classQuestion, equipmentQuestion, featureQuestion, raceQuestion, skillsQuestion, spellsQuestion, styleQuestion, subclassQuestion, subraceQuestion } from "./builder/questions.js";
+import { backgroundQuestion, classQuestion, equipmentQuestion, featureQuestion, raceQuestion, skillsQuestion, spellsQuestion, styleQuestion, subclassQuestion, subraceQuestion, article } from "./builder/questions.js";
 import { NextBar } from "./builder/NextBar.js";
 import { keepInPlace, reveal } from "./builder/reveal.js";
 import { makeFigures } from "./builder/figures.js";
@@ -52,7 +52,7 @@ import type { SkillRowPicks } from "./builder/Abilities.js";
 import { fillRest, spellModel, spellsLeft, spellsProgress } from "./builderSpells.js";
 import { FillRest, type Fill } from "./builder/FillRest.js";
 import { SpellChooser } from "./builder/SpellChooser.js";
-import { SpellSection } from "./builder/SpellSection.js";
+import { MissingLine, SpellSection } from "./builder/SpellSection.js";
 import { SpellStep } from "./builder/SpellStep.js";
 import { BUILDER_PARAMS, spellPickPatch, useCharacter } from "./builder/useCharacter.js";
 
@@ -196,7 +196,11 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const trinketOpen = !!cls && !!background && trinket.status === "loaded" && !trinketValid;
   const equipmentData = equipmentDataOf(sel, equipmentEnv);
   const hasSpells = sel.spellChoices.length > 0;
+  /** What the class calls its subclass, everywhere the player reads of it. */
+  const subWord = subclassWord(cls);
+  const SubWord = subWord.charAt(0).toUpperCase() + subWord.slice(1);
   const stepInputs = {
+    subclassWord: subWord,
     className: cls?.summary.name ?? null,
     subclassName: subclass?.summary.name ?? null,
     raceName: race?.summary.name ?? null,
@@ -614,6 +618,15 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   };
   /** A sheet button: with the coach hidden, to the control on the sheet or a picker (never the coach); otherwise to the step in the coach. */
   const chooseFromSheet = (id: StepId, what?: string) => {
+    if (!onSheet && (what === "subclass" || what === "subrace")) {
+      // To the choice itself, not only to its step.
+      flushSync(() => {
+        setSource(null);
+        setOpenId(id);
+        if (narrow) setPhoneView("choose");
+      });
+      return focusTodo(what);
+    }
     if (id === "spells") {
       if (what) setSpellTab(what);
       return onSheet ? setSpellsOpen(true) : openStep(id);
@@ -742,8 +755,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
           <Cards label="Class" name="class" fold={clsSubs.length > 0 || styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "class" : undefined} cards={classes.base} isSelected={(c) => cls?.summary.id === c.primary} {...cards(classPatch)} />
         </div>
         {cls && clsSubs.length > 0 && (
-          <Choice compact={compact} todo="subclass" term="Subclass" question={subclassQuestion(cls.summary.name)}>
-            <Cards label="Subclass" name="subclass" heading="h4" fold={styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? "subclass" : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
+          <Choice compact={compact} todo="subclass" term={SubWord} question={subclassQuestion(cls.summary.name, subWord)}>
+            <Cards label={SubWord} name="subclass" heading="h4" fold={styleChoice !== null || featuresOf("class").length > 0 || toolPicks("class") !== null ? subWord : undefined} cards={classes.subs} isSelected={(c) => subclass?.summary.id === c.secondary} {...cards(subclassPatch)} />
           </Choice>
         )}
         {cls && styleChoice && (
@@ -936,7 +949,8 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const panelOnScreen = showChoose && (narrow || !coachHidden) && openId !== null ? (openId === "abilities" ? abilitiesId : panelId) : undefined;
   const steps = <StepBar spells={hasSpells} open={openId} done={done} summaries={summaries} next={nextUnfinished} controls={panelOnScreen} onSelect={toggle} buttonRef={btnFor} />;
   // The sentence outlines the slot whose step is on screen; with no step on screen, the next one.
-  const slot = (id: "class" | "race" | "background") => ({ value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: onSheet ? picker?.step === id : openId === id && showChoose, next: panelOnScreen === undefined && nextUnfinished === id });
+  const missingPick = (step: "class" | "race", what: "subclass" | "subrace", word: string) => ({ label: `choose ${article(word)} ${word}`, key: `who:${what}`, onPress: () => chooseFromSheet(step, what) });
+  const slot = (id: "class" | "race" | "background") => ({ missing: id === "class" && subclassPending ? missingPick("class", "subclass", subWord) : id === "race" && subracePending ? missingPick("race", "subrace", "subrace") : null, value: picked[id], preview: previewed[id] === picked[id] ? undefined : previewed[id], open: onSheet ? picker?.step === id : openId === id && showChoose, next: panelOnScreen === undefined && nextUnfinished === id });
   // Equipment is the last step: the bar leads back from it to anything still unfinished.
   const onFrom = openId === null ? null : (stepAfter(openId, hasSpells) ?? nextStep(done, "equipment"));
   const display = previewModel ?? committedModel;
@@ -944,6 +958,14 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const choosingSpells = !narrow && hasSpells && (coachHidden ? spellsOpen : openId === "spells");
   /** "Clear spells", its room kept while there is nothing to clear. */
   const clearSpells = () => clear({ sp: undefined });
+
+  // While a subclass that would bring spells is still to pick, the Spells section says so.
+  const brings = subclassPending ? subclassSpells(clsSubs, BUILDER_LEVEL) : null;
+  const spellsMissing = brings && {
+    lead: brings === "gives" ? `Your ${subWord} also gives you spells.` : `Your ${subWord} adds spells to choose from.`,
+    action: `Choose ${article(subWord)} ${subWord}`,
+    onChoose: () => chooseFromSheet("class", "subclass"),
+  };
 
   // "Choose the rest for me" can be undone until a spell changes, or the player moves on or changes class or race.
   const fill = hasSpells ? fillRest(magic, sel.spellPicks) : null;
@@ -1054,6 +1076,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                         onDone={onSheet ? () => setSpellsOpen(false) : undefined}
                         onClear={onSheet && storedSp !== "" ? clearSpells : undefined}
                         fill={onSheet ? spellFill : undefined}
+                        missing={spellsMissing}
                         hold={`${hold}:${folds}`}
                       />
                     )
@@ -1112,6 +1135,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
               <Ask question={spellsQuestion(narrow)} />
               {narrow ? (
                 <>
+                  <MissingLine missing={spellsMissing} />
                   <FillRest fill={spellFill} />
                   <SpellChooser model={magic} tab={spellTab} onTab={setSpellTab} onPick={pickSpell} level="h3" />
                 </>

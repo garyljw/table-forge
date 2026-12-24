@@ -30,7 +30,7 @@ export function SpellStep({ model, tab, onShow, onPick, fill }: { model: SpellMo
               <b>
                 {choiceName(c)} <span className="spell-count">{countOf(model, c)}</span>
               </b>
-              {!compact && <span>{choiceShort(c)}</span>}
+              {!compact && <span>{choiceShort(c, model.subclassWord)}</span>}
             </button>
           </li>
         ))}

@@ -69,8 +69,9 @@ export function equipmentQuestion(state: "waiting" | "gold" | "empty" | "fixed" 
   return { title: "What are you carrying?", lines };
 }
 
-export function subclassQuestion(cls: string): Question {
-  return { title: `What kind of ${cls} are you?`, lines: [`This is called a subclass. ${A(cls)} ${cls} chooses it at level 1, so pick one to finish this step.`] };
+/** `word` is what the class calls its subclass (see `subclassWord`). */
+export function subclassQuestion(cls: string, word: string): Question {
+  return { title: `What kind of ${cls} are you?`, lines: [`This is called ${article(word)} ${word}. ${A(cls)} ${cls} chooses it at level 1, so pick one to finish this step.`] };
 }
 
 export function styleQuestion(cls: string): Question {

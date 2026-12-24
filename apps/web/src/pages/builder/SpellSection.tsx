@@ -4,6 +4,7 @@ import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { otherNumbersFor, reading, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingBook, type ReadingGroup, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
 import { FillRest, type Fill } from "./FillRest.js";
+import { useOpener } from "./Picker.js";
 import { SpellRow } from "./SpellRows.js";
 import { entryView, SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useDim, useOpen, useValue } from "./sheetUi.js";
@@ -117,6 +118,26 @@ function BookLine({ model, book, onChoose }: { model: SpellModel; book: ReadingB
   );
 }
 
+/** A subclass not yet picked that would bring spells, and the way to pick it. */
+export interface SpellsMissing {
+  lead: string;
+  action: string;
+  onChoose: () => void;
+}
+
+export function MissingLine({ missing }: { missing: SpellsMissing | null }) {
+  const opener = useOpener();
+  if (!missing) return null;
+  return (
+    <p className="spell-missing">
+      {missing.lead}{" "}
+      <button type="button" className="todo" onClick={missing.onChoose} {...opener("spells:subclass")}>
+        {missing.action}
+      </button>
+    </p>
+  );
+}
+
 export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "level"> {
   /** The committed character's magic: what is chosen from. */
   model: SpellModel;
@@ -133,12 +154,13 @@ export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "le
   onClear?: () => void;
   /** "Choose the rest for me", given while the coach is hidden (otherwise the coach has it). */
   fill?: Fill;
+  missing?: SpellsMissing | null;
   /** Changes with the step (and a reset): the section may get shorter again. */
   hold: string;
 }
 
 /** The Spells section of the sheet: the numbers, then either the choosing or the character's own spells. */
-export function SpellSection({ model, shown, display, choosing, lit = null, tab, onTab, onPick, onChoose, onDone, onClear, fill, hold }: SpellSectionProps) {
+export function SpellSection({ model, shown, display, choosing, lit = null, tab, onTab, onPick, onChoose, onDone, onClear, fill, missing = null, hold }: SpellSectionProps) {
   const glow = useContext(SheetViewContext).glow.get("spells");
   const dc = display["spells.dc"];
   const attack = display["spells.attack"];
@@ -165,6 +187,7 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
           </button>
         )}
       </div>
+      <MissingLine missing={missing} />
       {!shown.magic && !choosing ? (
         <p className="b-quiet">This choice has no spells.</p>
       ) : choosing ? (

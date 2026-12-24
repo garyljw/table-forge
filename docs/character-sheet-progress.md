@@ -184,7 +184,7 @@ Background to the gaps:
     - To sort out before levels above 3: an unlimited number of uses cannot be recorded, and a use that comes back sooner from a later level (a second feature) does not change the first one's "per".
     - How to try it: laptop: `/builder`, set ability scores, then try Fighter, Paladin, Barbarian and Dragonborn (pick an ancestor) and read the lines under Features and traits; press a line for the sums; point at another race or ancestor to preview. Phone: the Sheet view.
   - [x] **Fixes to the phone's Choose tray (PR #52, 2026-12-24).** Start again and every Clear button close a waiting tray, so an old card cannot be applied afterwards. The tray no longer lists "New feature: Fighting Style", which the sheet shows as its own panel. How to try it: phone, Choose view: tap a class card, then Start again; the tray closes.
-- [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md). Branch `builder-spells`, started 2026-12-24. Level 1 only for now, in four pieces, each shown to the owner before the next (8a has nothing to see). `/code-review` and `/security-review` once all are built.
+- [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md). Branch `builder-spells`, started 2026-12-24. Level 1 only for now, in pieces, each shown to the owner before the next (8a has nothing to see). `/code-review` and `/security-review` once all that can be built now is (after 8d1; 8d2 waits).
   - [x] **8a. What can be chosen (data).** Built 2026-12-24.
     - Facts for how many cantrips and spells each class knows, prepares or writes in its spellbook, its slots, spells from a subclass or race, and a `spellLine` (group and one-line summary in our own words) for every cantrip and 1st-level spell. Core `spellcasting.ts`; route `GET /api/builder/spells` (no rules text).
     - Facts for `spells` records need migration 0012. **Order of release: migration, then app, then import of the facts.**
@@ -207,7 +207,16 @@ Background to the gaps:
     - Limits: "Skills fold away" from the design is deliberately not built (opening the step already brings the section to the top, and folding would make the page jump). Search shows only on a tab with 8 or more spells. Suggestions are recorded for the six classes that have them in the private data; a list with none shows no help. At 1180 wide the coach scrolls a little with four things to choose.
     - **Order of release: the app, then the import of the facts** (an older Worker rejects a class's whole facts row because of the new kind).
     - How to try it: import the private facts locally and restart `wrangler dev`. Laptop: `/builder`, a High Elf Wizard, Spells step: add from the coach, "Choose the rest for me", "Undo", search, "Only my picks"; then "Hide coach" and "Change". Phone: the Spells step in Choose.
-  - [ ] **8d. Using spells.** Only what is ready, slots at the top, attack cantrips under Attacks. Casting and resting need a saved character, so what can be done before saving is to be agreed with the owner.
+  - [x] **A missing subclass is obvious, in the class's own word** (owner, with the coach hidden, could not find a Cleric's domain). Built 2026-12-24. Not yet tried by the owner.
+    - What: "domain", "patron" or "origin" (the last word of the feature that asks, from the `subclassChoice` fact) wherever a player reads of it; "choose a domain" in the sentence after the class, and "choose a subrace" after the race; a line in the Spells section when the subclass brings spells.
+    - Where: `subclassWord` and `subclassSpells` in `builderLogic.ts`, `builder/Who.tsx`, `MissingLine` in `builder/SpellSection.tsx`.
+    - How to try it: `/builder`, pick Cleric: the link in the sentence, with the coach shown, hidden and on a phone.
+  - [x] **8d1. Attack cantrips under Attacks.** Built 2026-12-24. Not yet tried by the owner, Safari or a real phone.
+    - What: each cantrip that does damage, by name under "Cantrips": the attack bonus or the saving throw's number, the damage, the range. Pressing it shows the sum. It uses the ability the cantrip is cast with.
+    - Where: `cantripAttackEntries` in `builderSpells.ts` (keys `attack.cantrip.<spell id>`), `builder/Attacks.tsx`. All from the spell records.
+    - Limits: "or no damage" is assumed for every saving throw cantrip. Damage growing at higher levels is not said: the data does not hold it.
+    - How to try it: a Wizard or Sorcerer with Fire Bolt; a Cleric with Sacred Flame; a High Elf with a cantrip (it uses Intelligence).
+  - [ ] **8d2. Casting, slots and resting:** waits for saved characters.
 - [ ] 9. Feats.
 - [ ] 10. Personality and description.
 - [ ] Levelling up, levels 1–20, including multiclassing.

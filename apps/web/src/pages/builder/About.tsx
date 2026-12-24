@@ -2,7 +2,7 @@ import { useOpener } from "./Picker.js";
 import { abilityName, backgroundSheetLines, classRuleFacts, describeClassFact, goodForOf, taglineOf, type CheckedChoice } from "@table-forge/core";
 import { Link } from "wouter";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { classFighting, classRanking, subclassAtLevel1, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
+import { classFighting, classRanking, subclassAtLevel1, subclassWord, type BackgroundOption, type ClassOption, type SpeciesOption } from "../builderLogic.js";
 import type { StepId } from "../builderSteps.js";
 import { joinList } from "../../format.js";
 import { Panel } from "./Panel.js";
@@ -59,6 +59,7 @@ function RulesLinks({ cls, subclass, race, subrace, background }: Pick<AboutProp
 export function About({ display, cls, subclass, race, subrace, background, checked, onOpenStep }: AboutProps) {
   const opener = useOpener();
   const ranking = cls ? classRanking(cls, subclass) : null;
+  const word = subclassWord(cls);
   const fighting = cls ? classFighting(cls, subclass) : null;
   const subclassRules = classRuleFacts(subclass?.facts);
   const from = cls ? `recorded facts about ${cls.summary.name}${subclass ? ` and ${subclass.summary.name}` : ""}, levels 1 to 3` : undefined;
@@ -132,7 +133,7 @@ export function About({ display, cls, subclass, race, subrace, background, check
 
         {cls && subclassAtLevel1(cls) && (
           <Panel
-            title="Subclass"
+            title={word.charAt(0).toUpperCase() + word.slice(1)}
             entry={display.subclass}
             detail={
               subclass && subclassRules.length > 0 ? (
@@ -154,10 +155,10 @@ export function About({ display, cls, subclass, race, subrace, background, check
           >
             {value("subclass") ?? (
               <button type="button" className="todo" onClick={() => onOpenStep?.("class", "subclass")} {...opener("about:subclass")}>
-                Not picked yet. {cls.summary.name} chooses one at level 1.
+                No {word} picked yet: choose one
               </button>
             )}
-            {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
+            {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this {word}.</p>}
           </Panel>
         )}
         <Background background={background} display={display} checked={checked} />

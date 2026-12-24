@@ -13,6 +13,8 @@ export interface SlotPick {
   preview?: string | null;
   open: boolean;
   next: boolean;
+  /** A choice that goes with this one and is still to make: said after it, as a link. */
+  missing?: { label: string; key: string; onPress: () => void } | null;
 }
 
 /** One choice inside the sentence: a button that opens its step. Pointing at a filled one keeps what came from it bright. */
@@ -43,6 +45,21 @@ function Slot({ step, label, pick, empty, controls, onOpen, onSource }: { step: 
         {pick.next && pick.value === null ? ", next step" : ""})
       </span>
     </button>
+  );
+}
+
+function Missing({ pick }: { pick: SlotPick }) {
+  const opener = useOpener();
+  const m = pick.missing;
+  if (!m) return null;
+  return (
+    // Its room is kept while a preview renames the slot.
+    <span className="who-missing" style={pick.preview !== undefined ? { visibility: "hidden" } : undefined}>
+      <span aria-hidden="true"> · </span>
+      <button type="button" className="todo" onClick={m.onPress} {...opener(m.key)}>
+        {m.label}
+      </button>
+    </span>
   );
 }
 
@@ -81,9 +98,15 @@ export function Who({
         Level 1{" "}
         {/* Held together, so the comma never starts a line. */}
         <span className="with-comma">
-          <Slot step="class" label="class" pick={cls} empty="class" {...slot} />,
+          <Slot step="class" label="class" pick={cls} empty="class" {...slot} />
+          <Missing pick={cls} />,
         </span>{" "}
-        {articleFor(race)} <Slot step="race" label="race" pick={race} empty="race" {...slot} /> who used to be {articleFor(background)}{" "}
+        {articleFor(race)}{" "}
+        <span className="with-comma">
+          <Slot step="race" label="race" pick={race} empty="race" {...slot} />
+          <Missing pick={race} />
+        </span>{" "}
+        who used to be {articleFor(background)}{" "}
         <Slot step="background" label="background" pick={background} empty="…something else" {...slot} />
       </p>
     </header>

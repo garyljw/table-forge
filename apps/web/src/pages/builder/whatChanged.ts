@@ -8,7 +8,7 @@ import { FIGHTING_STYLE_KEY } from "../builderArmor.js";
 import { ATTACK_KEY_PREFIX, UNARMED_KEY } from "../builderAttacks.js";
 import { changedNumbers } from "../builderFeatureNumbers.js";
 import { FEATURE_KEY_PREFIX } from "../builderFeatures.js";
-import { SPELL_KEY_PREFIX } from "../builderSpells.js";
+import { isRepeatedCantrip, SPELL_KEY_PREFIX } from "../builderSpells.js";
 import { NONE, abilityKey, diffEntry, diffItems, type SheetEntry, type SheetModel } from "../builderSheet.js";
 
 export interface ChangeLine {
@@ -47,7 +47,9 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
   const attack = (e: SheetEntry) => {
     const a = e.attack;
     if (!a || a.state !== "ok" || !moved(e.key)) return;
-    say(e.key, `${e.label}${a.hand === "off" ? " (off hand)" : ""} ${a.bonus}`, a.damage === null ? "to hit" : `to hit, ${a.damage}`);
+    // A saving throw cantrip has a number to beat, not one to hit with.
+    const toHit = a.bonus?.startsWith("DC ") ? [] : ["to hit"];
+    say(e.key, `${e.label}${a.hand === "off" ? " (off hand)" : ""} ${a.bonus}`, [...toHit, ...(a.damage === null ? [] : [a.damage])].join(", "));
   };
   const entries = Object.values(after);
   const skills = entries.filter((e) => e.key.startsWith("skill."));
@@ -66,7 +68,7 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
   value("speed", "a turn");
   value("initiative", "to act first");
   if (after.darkvision?.text !== "None") value("darkvision", "in the dark");
-  for (const e of entries) if (e.key.startsWith(ATTACK_KEY_PREFIX) && e.key !== UNARMED_KEY) attack(e);
+  for (const e of entries) if (e.key.startsWith(ATTACK_KEY_PREFIX) && e.key !== UNARMED_KEY && !isRepeatedCantrip(before, after, e.key)) attack(e);
   value(FIGHTING_STYLE_KEY);
   // A feature that only fills the Fighting Style panel has no line of its own, so it is not counted.
   const features = Object.values(after).filter((e) => e.key.startsWith(FEATURE_KEY_PREFIX) && !before[e.key] && !e.feature?.inStylePanel);

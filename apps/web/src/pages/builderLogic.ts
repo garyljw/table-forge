@@ -172,6 +172,18 @@ export function backgroundChips(bg: BackgroundOption): string[] {
 /** The six final ability modifiers, or null when no ranking is possible. */
 export type FinalModifiers = Record<AbilityKey, number>;
 
+/** What a class calls its subclass ("domain", "patron"): the last word of the feature that asks for one, else "subclass". */
+export function subclassWord(cls: ClassOption | null): string {
+  const fact = cls?.facts?.find((f) => f.kind === "subclassChoice");
+  return fact?.source.name.trim().split(/\s+/).pop()?.toLowerCase() || "subclass";
+}
+
+/** What these subclasses do for spells at `level`: `gives` some (free or to pick), only `adds` to the list to choose from, or neither. */
+export function subclassSpells(subs: readonly ClassOption[], level: number): "gives" | "adds" | null {
+  const kinds = new Set(subs.flatMap((s) => (s.facts ?? []).flatMap((f) => ("level" in f && f.level > level ? [] : [f.kind]))));
+  return kinds.has("spellGrant") || kinds.has("spellChoice") ? "gives" : kinds.has("spellListAdditions") ? "adds" : null;
+}
+
 /**
  * Whether to rank backgrounds, and the hint to show when not. Ranking needs a class and final modifiers that are not all the same
  * (all equal says nothing about which skills suit). `untouched` is true while the scores are still the starting ones.

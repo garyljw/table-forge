@@ -88,6 +88,7 @@ import {
   increasesFor,
   subclassAtLevel1,
   subclassesOf,
+  subclassWord,
   subspeciesOf,
   type BackgroundOption,
   type ClassOption,
@@ -100,7 +101,7 @@ import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
-import { NO_SPELLS, SPELL_KEY_PREFIX, spellEntries, type SpellsState } from "./builderSpells.js";
+import { cantripAttackEntries, isRepeatedCantrip, NO_SPELLS, SPELL_KEY_PREFIX, spellEntries, type SpellsState } from "./builderSpells.js";
 import { changedNumbers } from "./builderFeatureNumbers.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
@@ -406,7 +407,9 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   );
 
   const subName = s.subclass?.summary.name ?? null;
-  add(entry("subclass", "Subclass", subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `Subclass: ${subName}, a specialisation inside ${clsName}.` : c ? `No subclass picked yet. ${clsName} chooses one at level 1.` : `Pick a class first.`));
+  const word = subclassWord(c);
+  const Word = word.charAt(0).toUpperCase() + word.slice(1);
+  add(entry("subclass", Word, subName, subName ? [{ text: subName, step: "class" }] : [], subName ? `${Word}: ${subName}, a specialisation inside ${clsName}.` : c ? `No ${word} picked yet. ${clsName} chooses one at level 1.` : `Pick a class first.`));
 
   const bg = s.background;
   const bgName = bg?.summary.name ?? null;
@@ -459,6 +462,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
     held: hands.resolved ? { main: hands.main?.id ?? null, off: hands.off?.id ?? null } : null,
   }))
     add(e);
+  for (const e of cantripAttackEntries(s, spells)) add(e);
   return m;
 }
 
@@ -942,7 +946,7 @@ export function diffItems(was: readonly string[], now: readonly string[]): { add
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
   for (const e of Object.values(after)) {
-    if (e.feature?.inStylePanel) continue;
+    if (e.feature?.inStylePanel || isRepeatedCantrip(before, after, e.key)) continue;
     const change = diffEntry(before[e.key], e);
     if (change.from !== change.to || change.newTags.length > 0 || change.parts.length > 0) out.push(change);
   }

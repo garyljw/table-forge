@@ -16,8 +16,9 @@ import {
 } from "@table-forge/core";
 import type { AbilityKey, BuilderSpellsResponse, SpellGroup } from "@table-forge/shared";
 import { castingTimeLabel, costLabel } from "../format.js";
-import { formatModifier } from "./builderLogic.js";
-import { NONE, STEP_OF_ROLE, type Selection, type SheetEntry, type SumPart } from "./builderSheet.js";
+import { ATTACK_KEY_PREFIX } from "./builderAttacks.js";
+import { formatModifier, subclassWord } from "./builderLogic.js";
+import { NONE, STEP_OF_ROLE, type Selection, type SheetEntry, type SheetModel, type SumPart } from "./builderSheet.js";
 import type { Todo } from "./builderSteps.js";
 
 export type BuilderSpell = BuilderSpellsResponse["spells"][number];
@@ -62,14 +63,16 @@ export function byGroup<T extends { spell: BuilderSpell | null }>(items: readonl
 
 export const spellSummary = (s: BuilderSpell | null): string | null => lineOf(s)?.summary ?? null;
 
+/** How long it takes to cast, said only when it is not an action. */
+const timeWords = (s: BuilderSpell): string[] =>
+  s.castingTime === "action" ? [] : [s.castingTime === "bonus-action" ? "Bonus action" : s.castingTime === "reaction" ? "Reaction" : `Takes ${castingTimeLabel(s.castingTime)}`];
+
 /** The short marks beside a spell, from its record. */
 export function spellTags(s: BuilderSpell | null): string[] {
   if (!s) return [];
   const out: string[] = [];
   if (s.concentration) out.push("Concentration");
-  if (s.castingTime === "bonus-action") out.push("Bonus action");
-  else if (s.castingTime === "reaction") out.push("Reaction");
-  else if (s.castingTime !== "action") out.push(`Takes ${castingTimeLabel(s.castingTime)}`);
+  out.push(...timeWords(s));
   if (s.ritual) out.push("Ritual");
   if (s.materialCostGp !== null) out.push(`${s.materialConsumed ? "Uses up" : "Needs"} a ${costLabel(s.materialCostGp)} item`);
   return out;
@@ -103,11 +106,13 @@ export interface SpellModel {
   lists: OwnList[];
   /** The classes whose good picks are offered. */
   classes: Selection["spellClasses"];
+  /** What the character's class calls its subclass. */
+  subclassWord: string;
 }
 
 const byName = (a: OwnSpell, b: OwnSpell) => (a.spell?.name ?? a.id).localeCompare(b.spell?.name ?? b.id);
 
-export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spellPicks" | "spellClasses">, state: SpellsState): SpellModel {
+export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spellPicks" | "spellClasses" | "cls">, state: SpellsState): SpellModel {
   const { casting, spellChoices: choices } = s;
   const byId = new Map((state.spells ?? []).map((x) => [x.id, x]));
   const checked = checkSpellPicks(choices, s.spellPicks, casting, state.spells);
@@ -147,7 +152,7 @@ export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spel
     .filter((k) => k !== "spells" || home === "spells")
     .map((kind) => ({ kind, spells: of(kind) }))
     .filter((l) => l.spells.length > 0);
-  return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists, classes: s.spellClasses };
+  return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists, classes: s.spellClasses, subclassWord: subclassWord(s.cls) };
 }
 
 export interface ReadingGroup {
@@ -214,8 +219,11 @@ export function choiceName(c: SpellChoice): string {
   }
 }
 
+/** A subclass goes by its class's word for it. */
+const roleWord = (c: SpellChoice, word: string) => (c.ownerRole === "subclass" ? word : c.ownerRole);
+
 /** A few words on a choice, for the coach's buttons beside the sheet (the chooser there says it in full). */
-export function choiceShort(c: SpellChoice): string {
+export function choiceShort(c: SpellChoice, word: string): string {
   switch (c.kind) {
     case "cantrips":
       return "Cast as often as you like";
@@ -226,12 +234,12 @@ export function choiceShort(c: SpellChoice): string {
     case "ready":
       return "What you can cast today";
     case "extra":
-      return `From your ${c.ownerRole}`;
+      return `From your ${roleWord(c, word)}`;
   }
 }
 
 /** What is being chosen, for someone new to the game: shown with the choice's spells. */
-export function choiceMeaning(c: SpellChoice, casting: Spellcasting): string {
+export function choiceMeaning(c: SpellChoice, casting: Spellcasting, word: string): string {
   switch (c.kind) {
     case "cantrips":
       return "Small spells you can cast as often as you like, for free.";
@@ -242,7 +250,7 @@ export function choiceMeaning(c: SpellChoice, casting: Spellcasting): string {
     case "ready":
       return preparedMeaning(c, casting);
     case "extra":
-      return `A ${c.spellLevel === 0 ? "cantrip" : "spell"} that comes with your ${c.ownerRole}, ${c.ownerName}.`;
+      return `A ${c.spellLevel === 0 ? "cantrip" : "spell"} that comes with your ${roleWord(c, word)}, ${c.ownerName}.`;
   }
 }
 
@@ -466,4 +474,59 @@ export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
     });
   }
   return out;
+}
+
+export const CANTRIP_ATTACK_PREFIX = `${ATTACK_KEY_PREFIX}cantrip.`;
+
+/** A damaging cantrip's line under Attacks that only repeats that the spell is new: a list of changes keeps the spell. */
+export function isRepeatedCantrip(before: SheetModel, after: SheetModel, key: string): boolean {
+  if (!key.startsWith(CANTRIP_ATTACK_PREFIX)) return false;
+  const spell = `${SPELL_KEY_PREFIX}${key.slice(CANTRIP_ATTACK_PREFIX.length)}`;
+  return !before[spell] && after[spell] !== undefined;
+}
+
+/**
+ * The Attacks box's lines for the cantrips that do damage, by name: an attack bonus or a saving throw's number, then the damage, to which
+ * no ability modifier is added. All from the spell's record, with the ability the cantrip is cast with.
+ */
+export function cantripAttackEntries(s: Selection, state: SpellsState): SheetEntry[] {
+  const m = spellModel(s, state);
+  const own = m.lists.find((l) => l.kind === "cantrips")?.spells ?? [];
+  return own.flatMap((x): SheetEntry[] => {
+    const spell = x.spell;
+    if (!spell || spell.level !== 0 || spell.damageRoll === null || !(spell.attackRoll || spell.savingThrow !== null)) return [];
+    const save = spell.attackRoll ? null : spell.savingThrow!;
+    const numbers = x.ability === null ? undefined : x.ability === m.casting.ability ? m.casting.numbers : m.casting.otherNumbers.find((n) => n.ability === x.ability);
+    const sum = numbers ? (save ? numbers.saveDC : numbers.attack) : null;
+    const state = !sum ? ("unrecorded" as const) : sum.total === null ? ("scores" as const) : ("ok" as const);
+    const bonus = sum?.total == null ? null : save ? `DC ${sum.total}` : formatModifier(sum.total);
+    const damage = [spell.damageRoll, spell.damageTypes.join(" and ")].filter(Boolean).join(" ");
+    const notes = [...(save ? [`${abilityName(save)} save, or no damage`] : []), spell.range, ...timeWords(spell)].filter(Boolean);
+    const parts = sum && x.ability !== null ? sumParts(sum, x.ability, !save) : undefined;
+    let working = "";
+    if (state === "ok") {
+      const part = (kind: "proficiency" | "ability") => formatModifier(sum!.parts.find((p) => p.kind === kind)!.value!);
+      const ability = abilityName(x.ability!);
+      working = save
+        ? `8 + proficiency ${part("proficiency").replace("+", "")} + ${ability} ${part("ability").replace("+", "")} = ${sum!.total}`
+        : `${ability} ${part("ability")} + proficiency ${part("proficiency")} = ${bonus}`;
+    }
+    return [
+      {
+        key: `${CANTRIP_ATTACK_PREFIX}${x.id}`,
+        label: spell.name,
+        kind: "text",
+        text: state === "ok" ? `${bonus} · ${damage}` : NONE,
+        tags: [{ text: x.ownerName, step: STEP_OF_ROLE[x.ownerRole] }],
+        explain:
+          state === "scores"
+            ? `${spell.name}: needs your ability scores, which are not all set yet. Choose how to set your base scores in the Ability scores step.`
+            : state === "unrecorded"
+              ? `${spell.name}: the ability it is cast with is not recorded.`
+              : `${spell.name}: ${working}. Damage ${damage}.`,
+        parts,
+        attack: { bonus, damage, notes, hand: null, state },
+      },
+    ];
+  });
 }

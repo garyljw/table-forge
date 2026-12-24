@@ -1,6 +1,7 @@
 import { checkGoldRoll, pointBuyLeft, toolChoicePhrase, validateChoicePicks, type BuilderChoice, type CheckedChoice, type CheckedFeatureChoice, type FeatureChoice, type ChoicePicks, type EquipmentData, type GoldRoll, type SpeciesIncreases, type StartingEquipment } from "@table-forge/core";
 import type { FeatureChoiceKind } from "@table-forge/shared";
 import { baseScores, type AbilityState } from "./abilityScoreState.js";
+import { article } from "./builder/questions.js";
 import { groupTitles, optionText, slotsLeft } from "./builderEquipment.js";
 
 /** The guided steps, in the order suggested to a beginner. The character's name is not a step. "spells" is there only when there are spells to choose. */
@@ -25,6 +26,8 @@ export interface StepInputs {
   /** Names of what is picked (null when nothing is). */
   className: string | null;
   subclassName: string | null;
+  /** What the picked class calls its subclass ("domain"); "subclass" when not given. */
+  subclassWord?: string;
   raceName: string | null;
   subraceName: string | null;
   /** True when the picked race has subraces, and none (or "just the race") has been chosen yet. */
@@ -126,11 +129,13 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
     return list && list.length > 0 ? [...list] : [fallback];
   };
   const tools = (step: "class" | "race" | "background") => listed(step, i.toolsDone[step], { target: "cards", label: "a tool" });
+  const word = i.subclassWord ?? "subclass";
+  const aSubclass = `${article(word)} ${word}`;
   switch (id) {
     case "class":
       if (i.className === null) return [{ target: "cards", label: "a class", say: "Choose a class" }];
       return [
-        ...(i.subclassPending ? [{ target: "subclass", label: "a subclass", say: "Choose a subclass" }] : []),
+        ...(i.subclassPending ? [{ target: "subclass", label: aSubclass, say: `Choose ${aSubclass}` }] : []),
         ...(i.stylePending ? [{ target: "style", label: "a Fighting Style" }] : []),
         ...(i.features?.class ?? []),
         ...tools("class"),
@@ -161,7 +166,7 @@ export function outstanding(id: StepId, i: StepInputs): Todo[] {
       return tools("background");
     case "skills":
       if (i.className === null) return blocked("class", "class");
-      if (i.subclassPending) return blocked("class", "subclass");
+      if (i.subclassPending) return blocked("class", word);
       if (i.raceName === null) return blocked("race", "race");
       if (i.subracePending) return blocked("race", "subrace");
       if (i.backgroundName === null) return blocked("background", "background");

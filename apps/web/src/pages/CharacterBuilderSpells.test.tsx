@@ -26,13 +26,19 @@ const suggest = (spellLevel: number, ...spellIds: string[]) => ({ kind: "suggest
 const OPTIONS = {
   classes: [
     cls("zz_brawler", "Zz Brawler", []),
-    cls("zz_priest", "Zz Priest", [ability("wisdom"), cantrips, slots, { kind: "spellsPrepared", ability: "wisdom", levels: "full", level: 1, source }, { kind: "subclassChoice", level: 1, source }]),
+    cls("zz_priest", "Zz Priest", [ability("wisdom"), cantrips, slots, { kind: "spellsPrepared", ability: "wisdom", levels: "full", level: 1, source }, { kind: "subclassChoice", level: 1, source: { featureId: null, name: "Zz Holy Order" } }]),
     cls("zz_order", "Zz Order", [{ kind: "spellGrant", spellIds: ["zz_ward"], prepared: "always", level: 1, source }], "zz_priest"),
     cls("zz_scholar", "Zz Scholar", [ability("intelligence"), cantrips, slots, { kind: "spellbook", count: 3, level: 1, source }, { kind: "spellsPrepared", ability: "intelligence", levels: "full", level: 1, source }, suggest(0, "zz_glow", "zz_spark", "zz_chill"), suggest(1, "zz_mend", "zz_bolt", "zz_calm", "zz_dig")]),
     cls("zz_singer", "Zz Singer", [ability("charisma"), cantrips, slots, { kind: "spellsKnown", count: 2, level: 1, source }, suggest(0, "zz_spark", "zz_chill", "zz_glow"), suggest(1, "zz_mend", "zz_bolt", "zz_calm", "zz_dig")]),
+    cls("zz_binder", "Zz Binder", [ability("charisma"), cantrips, slots, { kind: "spellsKnown", count: 2, level: 1, source }, { kind: "subclassChoice", level: 1, source: { featureId: null, name: "Zz Patron" } }]),
+    cls("zz_star", "Zz Star", [{ kind: "spellListAdditions", spellIds: ["zz_ward"], level: 1, source }], "zz_binder"),
+    cls("zz_shaper", "Zz Shaper", [ability("charisma"), cantrips, slots, { kind: "spellsKnown", count: 2, level: 1, source }, { kind: "subclassChoice", level: 1, source: { featureId: null, name: "Zz Origin" } }]),
+    cls("zz_scale", "Zz Scale", [], "zz_shaper"),
   ],
   packs: [],
   species: [
+    { ...race("zz_dwarf", "Zz Dwarf", []) },
+    { ...race("zz_hill", "Zz Hill Dwarf", []), summary: { id: "zz_hill", documentKey: "phb-2014", name: "Zz Hill Dwarf", parentSpecies: { id: "zz_dwarf", name: "Zz Dwarf" } } },
     race("zz_elf", "Zz Elf", [{ kind: "spellChoice", list: "zz-scholar", spellLevel: 0, count: 1, ability: "intelligence", source }]),
     race("zz_imp", "Zz Imp", [{ kind: "spellGrant", spellIds: ["zz_glow"], prepared: "cantrip", ability: "charisma", source }]),
     race("zz_plain", "Zz Plain", []),
@@ -43,11 +49,11 @@ const OPTIONS = {
 const ALL = ["zz-scholar", "zz-singer", "zz-priest"];
 const spell = (id: string, name: string, level: number, group: string, classes = ALL, over: object = {}) => ({
   id, documentKey: "phb-2014", name, level, school: "evocation", classes, concentration: false, ritual: false, castingTime: "action", range: "60 feet",
-  attackRoll: false, savingThrow: null, damageRoll: null, damageTypes: [], materialCostGp: null, materialConsumed: false,
+  attackRoll: false, savingThrow: null as string | null, damageRoll: null as string | null, damageTypes: [] as string[], materialCostGp: null, materialConsumed: false,
   facts: [{ kind: "spellLine", group, summary: `${name} in a line.` }],
   ...over,
 });
-const SPELLS = [
+const SPELLS: ReturnType<typeof spell>[] = [
   spell("zz_chill", "Zz Chill", 0, "hurt"),
   spell("zz_glow", "Zz Glow", 0, "handy", ALL, { attackRoll: true }),
   spell("zz_spark", "Zz Spark", 0, "hurt", ALL, { concentration: true, castingTime: "bonus-action" }),
@@ -703,5 +709,118 @@ describe("finding a spell", () => {
     expect(listedNames()).toEqual(["Zz Ash", "Zz Dusk"]);
     type("zz");
     expect(listedNames()).toEqual(["Zz Dusk"]);
+  });
+});
+
+describe("a subclass or subrace still to choose", () => {
+  const sentence = () => document.querySelector(".who .sentence") as HTMLElement;
+  const link = (name: string) => within(sentence()).queryByRole("button", { name });
+  const hinted = () => section().querySelector(".spell-missing")?.textContent ?? null;
+  const focused = () => (document.activeElement as HTMLElement).dataset.todo;
+
+  it("is linked from the sentence in the class's own word, and opens the coach at the choice", async () => {
+    await open({ class: "zz_priest", ...SCORES });
+    press(stepBtn("Race")!);
+    press(link("choose an order")!);
+    expect(screen.getByRole("region", { name: "Choose a class" }).textContent).toContain("This is called an order.");
+    expect(focused()).toBe("subclass");
+    press(screen.getByRole("radio", { name: "Zz Order" }));
+    expect(link("choose an order")).toBeNull();
+  });
+
+  it.each(["hidden", "phone"])("opens at the choice with the coach %s", async (mode) => {
+    if (mode === "hidden") localStorage.setItem("table-forge.builder.coach", "hidden");
+    else vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+    await open({ class: "zz_priest", ...SCORES });
+    if (mode === "phone") press(screen.getByRole("button", { name: "Sheet" }));
+    press(link("choose an order")!);
+    expect(focused()).toBe("subclass");
+    // The sheet's picker lists names; a phone asks first, in its tray.
+    if (mode === "hidden") press(screen.getByRole("button", { name: /^Zz Order/ }));
+    else {
+      press(screen.getByRole("radio", { name: "Zz Order" }));
+      press(screen.getByRole("button", { name: "Choose Zz Order" }));
+      press(screen.getByRole("button", { name: "Sheet" }));
+    }
+    expect(link("choose an order")).toBeNull();
+  });
+
+  it("is not offered for a class that has none, and does the same for a subrace", async () => {
+    await open({ class: "zz_singer", race: "zz_dwarf", ...SCORES });
+    expect(sentence().querySelectorAll(".who-missing").length).toBe(1);
+    press(link("choose a subrace")!);
+    expect(focused()).toBe("subrace");
+    press(screen.getByRole("radio", { name: "Zz Hill Dwarf" }));
+    expect(link("choose a subrace")).toBeNull();
+  });
+
+  it.each([
+    ["gives spells", "zz_priest", "Your order also gives you spells. Choose an order"],
+    ["only adds to the list", "zz_binder", "Your patron adds spells to choose from. Choose a patron"],
+    ["does neither", "zz_shaper", null],
+  ])("says in the Spells section when the subclass %s", async (_name, id, words) => {
+    await open({ class: id, ...SCORES });
+    expect(hinted()).toBe(words);
+    press(stepBtn("Spells")!);
+    expect(hinted()).toBe(words);
+  });
+
+  it("leads from the Spells section, and on a phone from its choosing view", async () => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+    await open({ class: "zz_priest", ...SCORES });
+    press(stepBtn("Spells")!);
+    press(within(screen.getByRole("region", { name: "Choose spells" })).getByRole("button", { name: "Choose an order" }));
+    expect(focused()).toBe("subclass");
+  });
+});
+
+describe("cantrips that do damage, under Attacks", () => {
+  const attacks = () => document.querySelector(".sheet-attacks") as HTMLElement;
+  const rows = () => [...attacks().querySelectorAll('[data-key^="attack.cantrip."] .atk-btn')].map((r) => [".atk-name", ".atk-bonus", ".atk-damage", ".atk-notes"].map((c) => r.querySelector(c)?.textContent ?? ""));
+  beforeEach(() => {
+    more = [
+      spell("zz_fire", "Zz Fire", 0, "hurt", ALL, { attackRoll: true, damageRoll: "1d10", damageTypes: ["fire"], range: "120 feet" }),
+      spell("zz_flame", "Zz Flame", 0, "hurt", ALL, { savingThrow: "dexterity", damageRoll: "1d8", damageTypes: ["radiant"], castingTime: "bonus-action" }),
+      spell("zz_blast", "Zz Blast", 1, "hurt", ALL, { attackRoll: true, damageRoll: "3d6", damageTypes: ["fire"] }),
+    ];
+  });
+
+  it("shows an attack roll and a saving throw, and nothing that does no damage or is not a cantrip", async () => {
+    await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_fire,zz_flame;zz_singer%23known=zz_blast", ...SCORES });
+    await within(attacks()).findByRole("button", { name: /Zz Fire/ });
+    // Charisma 8 (-1) and proficiency +2.
+    expect(rows()).toEqual([
+      ["Zz Fire", "+1", "1d10 fire", "120 feet"],
+      ["Zz Flame", "DC 9", "1d8 radiant", "Dexterity save, or no damage · 60 feet · Bonus action"],
+    ]);
+    expect(within(attacks()).getByText("Cantrips")).toBeTruthy();
+    press(within(attacks()).getByRole("button", { name: /Zz Flame/ }));
+    expect(attacks().textContent).toContain("Zz Flame: 8 + proficiency 2 + Charisma −1 = 9. Damage 1d8 radiant.");
+  });
+
+  it("uses the ability each is cast with, free ones too", async () => {
+    await open({ class: "zz_singer", race: "zz_elf", sp: "zz_elf%230=zz_fire", ...SCORES, abp: "8,8,8,15,8,8" });
+    await within(attacks()).findByRole("button", { name: /Zz Fire/ });
+    // The race's own Intelligence 15, not the class's Charisma.
+    expect(rows().map((r) => r.slice(0, 2))).toEqual([["Zz Fire", "+4"]]);
+    cleanup();
+    more = [spell("zz_glow2", "Zz Glimmer", 0, "hurt", ALL, { attackRoll: true, damageRoll: "1d4" }), ...more];
+    SPELLS[1] = { ...SPELLS[1]!, damageRoll: "1d6" };
+    await open({ class: "zz_brawler", race: "zz_imp", ...SCORES });
+    await within(attacks()).findByRole("button", { name: /Zz Glow/ });
+    expect(rows()).toEqual([["Zz Glow", "+1", "1d6", "60 feet"]]);
+    SPELLS[1] = { ...SPELLS[1]!, damageRoll: null };
+  });
+
+  it("waits for the ability scores, and tells of a new cantrip once", async () => {
+    await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_fire", abm: "array" });
+    await within(attacks()).findByRole("button", { name: /Zz Fire/ });
+    expect(rows()[0]!.slice(0, 3)).toEqual(["Zz Fire", "—", "Needs ability scores"]);
+    cleanup();
+    await open({ class: "zz_singer", ...SCORES });
+    await openSpells();
+    press(plus("Zz Fire"));
+    const lines = [...document.querySelectorAll(".nextbar li")].map((l) => l.textContent!);
+    expect(lines.filter((l) => l.includes("Zz Fire"))).toEqual(["Spells Zz Fire"]);
   });
 });

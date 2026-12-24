@@ -91,6 +91,11 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb-sheet .slot { color: var(--ink); font-weight: 600; padding: 3px 9px; margin: 0 1px; border-radius: 8px; box-shadow: inset 0 -2px var(--line); transition: background 0.2s; }
 /* The comma stays with the class box, which may still wrap inside itself. */
 .sentence .with-comma { white-space: nowrap; }
+/* A subclass or subrace still to choose, said after its class or race. */
+.cb-sheet .who-missing .todo { font-size: 16px; }
+@media (max-width: 699px) {
+  .cb-sheet .who-missing .todo { min-height: 44px; }
+}
 .cb-sheet .with-comma .slot { white-space: normal; margin-right: 0; }
 .cb-sheet .slot:hover, .cb-sheet .slot.on { background: var(--wash); }
 .cb-sheet .slot:not(.empty) { box-shadow: inset 0 -2px var(--soft); }
@@ -265,6 +270,8 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .cb .atk-bonus { font: 600 22px/1 var(--head); }
 .cb .atk-bonus .b-quiet { font: 500 12px/1.3 "Hanken Grotesk Variable", system-ui, sans-serif; }
 .cb .atk-damage { font-size: 14px; }
+.cb .atk-bonus small { font-size: 12px; }
+.cb-sheet .atk-group { margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--soft); }
 .cb .atk-notes { grid-column: 1 / -1; font-size: 12px; color: var(--soft); }
 
 /* About */

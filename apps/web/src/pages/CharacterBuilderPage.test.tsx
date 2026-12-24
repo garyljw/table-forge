@@ -395,16 +395,16 @@ describe("character builder", () => {
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Zealot" }));
     await screen.findByRole("radio", { name: "Flameheart" });
-    expect(screen.getByText(/This is called a subclass\. A Zealot chooses it at level 1, so pick one to finish this step\./)).toBeTruthy();
+    expect(screen.getByText(/This is called a calling\. A Zealot chooses it at level 1, so pick one to finish this step\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Skip subclass/ })).toBeNull();
     expect(stepBtn("Class").classList.contains("is-done")).toBe(false);
-    expect(sheet().getByRole("region", { name: "Subclass" })).toBeTruthy();
+    expect(sheet().getByRole("region", { name: "Calling" })).toBeTruthy();
     fireEvent.click(radio("Flameheart"));
     await waitFor(() => expect(pickBtn("Class").textContent).toContain("Flameheart"));
     expect(pickBtn("Class").textContent).toContain("Zealot \u2014 Flameheart");
     expect(stepBtn("Class").classList.contains("is-done")).toBe(true);
     expect(sheet().getByRole("link", { name: "Flameheart" }).getAttribute("href")).toBe("/classes/zz_flameheart");
-    openDetail("subclass");
+    openDetail("calling");
     expect(screen.getByText(/Armour class uses Dexterity/)).toBeTruthy();
   });
 
@@ -414,9 +414,9 @@ describe("character builder", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
     await waitFor(() => expect(pickBtn("Class").textContent).toContain("Brawler"));
     expect(screen.queryByRole("radio", { name: "Stonefist" })).toBeNull();
-    expect(screen.queryByText(/chooses a subclass/)).toBeNull();
+    expect(screen.queryByText(/chooses a path/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Skip subclass/ })).toBeNull();
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     expect(stepBtn("Class").classList.contains("is-done")).toBe(true);
   });
 
@@ -425,7 +425,7 @@ describe("character builder", () => {
     await screen.findByLabelText("Character name");
     expect(pickBtn("Class").textContent).toContain("Brawler");
     expect(pickBtn("Class").textContent).not.toContain("Stonefist");
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     expect(sheet().queryByRole("link", { name: "Stonefist" })).toBeNull();
     expect(sheet().queryByText("A zz skin of stone.")).toBeNull();
   });
@@ -758,7 +758,7 @@ describe("main nav", () => {
     it("never lists a tagline as a rules fact on the sheet", async () => {
       renderAt("/builder?name=Ada&class=zz_zealot&subclass=zz_flameheart");
       await waitFor(() => expect(sheet().getByText("A zz skin of embers.")).toBeTruthy());
-      openDetail("subclass");
+      openDetail("calling");
       expect(screen.getAllByRole("listitem").length).toBeGreaterThan(0);
       expect(screen.getAllByRole("listitem").some((li) => li.textContent?.includes("A zz skin of stone"))).toBe(false);
     });
@@ -2033,7 +2033,7 @@ describe("seeing where things come from", () => {
     fireEvent.click(mystic);
     await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-a")).toBe(true));
     expect(rowOf("Saves", "Wisdom").classList.contains("glow-a")).toBe(true);
-    expect(sheet().queryByRole("region", { name: "Subclass" })).toBeNull();
+    expect(sheet().queryByRole("region", { name: "Path" })).toBeNull();
     await openPick("Class");
     fireEvent.click(await screen.findByRole("radio", { name: "Brawler" }));
     await waitFor(() => expect(boxOf("Hit dice").classList.contains("glow-b")).toBe(true));
@@ -2124,8 +2124,8 @@ describe("re-choosing what is already picked", () => {
     await screen.findByLabelText("Character name");
     fireEvent.click(stepBtn("Class"));
     fireEvent.mouseEnter(cardOf("Zealot"));
-    expect(boxOf("Subclass").textContent).toContain("Flameheart");
-    expect(boxOf("Subclass").textContent).not.toContain("was");
+    expect(boxOf("Calling").textContent).toContain("Flameheart");
+    expect(boxOf("Calling").textContent).not.toContain("was");
     fireEvent.click(radio("Zealot"));
     expect(draftUrl()).toContain("subclass=zz_flameheart");
   });
@@ -5890,9 +5890,9 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
     renderAt("/builder?class=zz_zealot");
     await screen.findByLabelText("Character name");
     await openPick("Class");
-    expect(main().textContent).toBe("Choose a subclass");
+    expect(main().textContent).toBe("Choose a calling");
     fireEvent.click(main());
-    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Calling" }));
     fireEvent.click(screen.getByRole("radio", { name: "Flameheart" }));
     await waitFor(() => expect(main().textContent).toBe("Next: Race \u2192"));
     fireEvent.click(main());
@@ -5983,8 +5983,8 @@ describe("the bar at the foot of the coach, and the cards that fold", () => {
       expect(main().textContent).toBe("Choose a class");
       fireEvent.click(screen.getByRole("button", { name: "Choose Zealot" }));
       expect(shownRadios(/^Class/)).toEqual([radio("Zealot")]);
-      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Subclass" }));
-      expect(main().textContent).toBe("Choose a subclass");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Calling" }));
+      expect(main().textContent).toBe("Choose a calling");
     });
 
     it("offers Done once equipment is chosen", async () => {
@@ -6459,7 +6459,7 @@ describe("choosing on a wide screen with the coach hidden", () => {
     await hidden();
     press(slot("class"));
     press(option("Zealot"));
-    expect(dialog()!.textContent).toContain("Still to choose: a subclass");
+    expect(dialog()!.textContent).toContain("Still to choose: a calling");
     press(option("Flameheart"));
     await gone();
     // A finished one can be changed.
