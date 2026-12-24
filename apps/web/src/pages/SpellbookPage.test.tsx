@@ -265,6 +265,18 @@ describe("status effects", () => {
     expect(bolt.getByRole("heading", { name: "What prone means" })).toBeTruthy();
     expect(bolt.getByRole("link", { name: "Prone on the conditions page" }).getAttribute("href")).toBe("/conditions?q=Prone");
     expect(bolt.queryByText("What Prone does to a zorp.")).toBeNull();
+    expect((await bolt.findByRole("alert")).textContent).toBe("What it does could not be loaded.");
+  });
+
+  it("asks again for a condition that failed, the next time it is shown", async () => {
+    conditionsDown = true;
+    await open(PRIEST);
+    await within(await entry("Zz Bolt")).findByRole("alert");
+    conditionsDown = false;
+    // Switching the view takes the spell away and shows it again.
+    press(screen.getByRole("button", { name: "Prepared" }));
+    press(screen.getByRole("button", { name: "All you can prepare" }));
+    expect(await within(await entry("Zz Bolt")).findByText("What Prone does to a zorp.")).toBeTruthy();
   });
 });
 

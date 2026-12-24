@@ -8,7 +8,7 @@ import { FIGHTING_STYLE_KEY } from "../builderArmor.js";
 import { ATTACK_KEY_PREFIX, UNARMED_KEY } from "../builderAttacks.js";
 import { changedNumbers } from "../builderFeatureNumbers.js";
 import { FEATURE_KEY_PREFIX } from "../builderFeatures.js";
-import { isRepeatedCantrip, SPELL_KEY_PREFIX } from "../builderSpells.js";
+import { isPrepared, isRepeatedCantrip, SPELL_KEY_PREFIX } from "../builderSpells.js";
 import { NONE, abilityKey, diffEntry, diffItems, type SheetEntry, type SheetModel } from "../builderSheet.js";
 
 export interface ChangeLine {
@@ -89,10 +89,17 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
     const note = gained(e);
     if (note) say(e.key, withValue(e), note);
   }
-  // One line for magic, however much of it changed: the spells gained, else what there now is to choose.
-  const spells = entries.filter((e) => e.key.startsWith(SPELL_KEY_PREFIX) && moved(e.key));
-  if (spells.length > 0) say("spells", "Spells", namesOf(spells.map((e) => e.label)));
-  else {
+  // Magic: the spells gained, then those already there that were prepared or unprepared, else what there now is to choose.
+  const spells = entries.filter((e) => e.key.startsWith(SPELL_KEY_PREFIX));
+  const magicLines = (
+    [
+      ["spells", "Spells", spells.filter((e) => !before[e.key])],
+      ["spells.prepared", "Prepared", spells.filter((e) => before[e.key] && !isPrepared(before[e.key]!) && isPrepared(e))],
+      ["spells.unprepared", "No longer prepared", spells.filter((e) => before[e.key] && isPrepared(before[e.key]!) && !isPrepared(e))],
+    ] as const
+  ).filter(([, , of]) => of.length > 0);
+  for (const [key, label, of] of magicLines) say(key, label, namesOf(of.map((e) => e.label)));
+  if (magicLines.length === 0) {
     const magic = moved("spells");
     if (magic) say("spells", "Spells", magic.text);
   }

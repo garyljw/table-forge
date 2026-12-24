@@ -432,6 +432,9 @@ export const slotsWords = (slots: NonNullable<Spellcasting["slots"]>) =>
 
 const LIST_WORDS: Record<SpellListKind, string> = { cantrips: "cantrip", spellbook: "in your spellbook", ready: "prepared", known: "known", spells: "yours" };
 
+/** Whether a spell's sheet entry says it is prepared. */
+export const isPrepared = (e: SheetEntry) => e.text.split(", ").includes(LIST_WORDS.ready);
+
 /** The sheet entries for magic: its numbers, what there is to choose, and each spell the character has. */
 export function spellEntries(s: Selection, state: SpellsState): SheetEntry[] {
   const m = spellModel(s, state);

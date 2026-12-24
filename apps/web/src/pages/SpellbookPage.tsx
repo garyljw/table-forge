@@ -58,7 +58,11 @@ function conditionLoader(): ConditionLoader {
   };
   return (name) => {
     let p = kept.get(name);
-    if (!p) kept.set(name, (p = load(name)));
+    if (!p) {
+      kept.set(name, (p = load(name)));
+      // A failure is asked for again the next time it is shown.
+      p.catch(() => kept.delete(name));
+    }
     return p;
   };
 }
@@ -75,6 +79,11 @@ function ConditionBox({ fact, load }: { fact: Fact; load: ConditionLoader }) {
       {state.status === "loading" && (
         <p className="b-quiet" role="status">
           Loading what it does…
+        </p>
+      )}
+      {state.status === "error" && (
+        <p className="sheet-caveat" role="alert">
+          What it does could not be loaded.
         </p>
       )}
       {state.status === "ok" && <Markdown headingStart={5}>{state.data.data.description}</Markdown>}
