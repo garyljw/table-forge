@@ -7,6 +7,7 @@ import { MainNav } from "../components/MainNav.js";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { AbilityScores } from "./builder/AbilityScores.js";
 import { abilityEntries } from "./builderSheet.js";
+import { FOLD_MS } from "./builder/sheetUi.js";
 import { DEFAULT_ABILITY_STATE } from "./abilityScoreState.js";
 import { closeAllPopups } from "./builder/Popup.js";
 
@@ -1670,6 +1671,67 @@ describe("opening a value in place", () => {
     fireEvent.keyDown(head("STR"), { key: "Escape" });
     expect(opened()).toHaveLength(0);
     expect(pickBtn("Class").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  describe("folding away", () => {
+    // jsdom has nothing to animate with, so a fold shuts at once: this says otherwise.
+    const root = document.documentElement as unknown as { animate?: unknown };
+    beforeEach(() => void (root.animate = () => {}));
+    afterEach(() => {
+      delete root.animate;
+    });
+
+    const closing = () => [...document.querySelectorAll(".fold[data-closing]")];
+    const open = async () => {
+      renderAt("/builder?race=zz_rockfolk&subrace=zz_hillfolk");
+      await screen.findByLabelText("Character name");
+      fireEvent.click(head("STR"));
+    };
+
+    it("keeps what it showed, out of reach, until it has shut", async () => {
+      await open();
+      const text = opened()[0]!.textContent;
+      const id = head("STR").getAttribute("aria-controls")!;
+      fireEvent.click(head("STR"));
+      expect(head("STR").getAttribute("aria-expanded")).toBe("false");
+      expect(closing()).toHaveLength(1);
+      expect(closing()[0]!.hasAttribute("inert")).toBe(true);
+      expect(opened()[0]!.textContent).toBe(text);
+      expect(screen.queryByRole("region", { name: "Where strength comes from" })).toBeNull();
+      expect(document.getElementById(id)).toBeNull();
+      await waitFor(() => expect(opened()).toHaveLength(0));
+      expect(closing()).toHaveLength(0);
+    });
+
+    it("stays when opened again part way", async () => {
+      await open();
+      const detail = opened()[0]!;
+      fireEvent.click(head("STR"));
+      fireEvent.click(head("STR"));
+      expect(closing()).toHaveLength(0);
+      expect(screen.getByRole("region", { name: "Where strength comes from" })).toBe(detail);
+      await act(() => new Promise((done) => setTimeout(done, FOLD_MS + 50)));
+      expect(opened()).toEqual([detail]);
+    });
+
+    it("shuts one as another opens", async () => {
+      await open();
+      fireEvent.click(head("DEX"));
+      expect(opened()).toHaveLength(2);
+      expect(closing()).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Where dexterity comes from" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Where strength comes from" })).toBeNull();
+      await waitFor(() => expect(opened()).toHaveLength(1));
+      expect(head("DEX").getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("shuts at once with reduced motion", async () => {
+      vi.stubGlobal("matchMedia", vi.fn((query: string) => ({ matches: query.includes("reduced-motion"), media: query, addEventListener: () => {}, removeEventListener: () => {} })));
+      await open();
+      fireEvent.click(head("STR"));
+      expect(opened()).toHaveLength(0);
+      expect(closing()).toHaveLength(0);
+    });
   });
 
   it("shows the previewed sum in an opened value", async () => {

@@ -37,8 +37,8 @@ export function Tallest({ hold, spare = 0, className, children }: { hold: string
       kept.current = { key, height: 0 };
       el.style.minHeight = "";
     }
-    // A picker open inside is not the block's own height.
-    if (el.querySelector(".pick-fold")) return;
+    // A picker open inside is not the block's own height, nor is something on its way shut.
+    if (el.querySelector(".pick-fold, .fold[data-closing]")) return;
     const height = el.offsetHeight + (fresh ? spare : 0);
     if (height <= kept.current.height) return;
     kept.current.height = height;

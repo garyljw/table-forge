@@ -4,7 +4,7 @@ import { getSpell } from "../../api/rules.js";
 import { useApi } from "../../hooks/useApi.js";
 import { byGroup, spellSummary, spellTags, type BuilderSpell } from "../builderSpells.js";
 import { keepInPlace } from "./reveal.js";
-import { useOpen } from "./sheetUi.js";
+import { Fold, useOpen } from "./sheetUi.js";
 import { SpellDetails } from "./SpellText.js";
 
 /** The spell's own text and facts. Only rendered while opened, so nothing is fetched before. */
@@ -81,15 +81,9 @@ export function SpellRow({ id, list, spell, name, note, className = "", action, 
         {action}
       </div>
       {note}
-      <div className={`fold${at.open ? " o" : ""}`}>
-        <div>
-          {at.open && (
-            <div id={at.id} role="region" aria-label={`About ${name}`} className="why spell-text">
-              <SpellText id={id} />
-            </div>
-          )}
-        </div>
-      </div>
+      <Fold at={at} label={`About ${name}`} className="why spell-text">
+        <SpellText id={id} />
+      </Fold>
     </li>
   );
 }

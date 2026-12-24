@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { SheetEntry } from "../builderSheet.js";
 import type { StepId } from "../builderSteps.js";
 import { useEntryView } from "./sheetView.js";
@@ -72,15 +72,44 @@ export function useOpen(key: string, name: string) {
   };
 }
 
-/** The opened detail. It takes its own room (nothing is covered), and unfolds. */
-export function Fold({ at, children }: { at: ReturnType<typeof useOpen>; children: ReactNode }) {
+/** How long a fold takes to shut, with a little to spare: `.fold` in builder.css. A timer, as `transitionend` cannot be relied on. */
+export const FOLD_MS = 430;
+
+/** No animation: reduced motion, or nothing to animate with (tests). */
+const still = () => typeof document.documentElement.animate !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/**
+ * The opened detail. It takes its own room (nothing is covered), unfolds, and folds away again. While folding away it keeps showing
+ * what it showed, at the width it had (so that nothing rewraps taller), out of reach and no longer a region; then it is gone.
+ */
+export function Fold({ at, label = `Where ${at.name} comes from`, className = "why explain-pop", children }: { at: ReturnType<typeof useOpen>; label?: string; className?: string; children: ReactNode }) {
+  const { open } = at;
   const ref = useRef<HTMLDivElement>(null);
+  const kept = useRef(children);
+  if (open) kept.current = children;
+  const [mounted, setMounted] = useState(open);
+  if (mounted !== open && (open || still())) setMounted(open);
+  const closing = mounted && !open;
+  // The width to hold, read before anything moves: by the time the change shows, the box around it may be narrower.
+  const width = useRef(0);
+  if (closing) width.current ||= (ref.current?.firstElementChild?.firstElementChild as HTMLElement | null | undefined)?.offsetWidth ?? 0;
+  else width.current = 0;
+
+  useLayoutEffect(() => {
+    const content = ref.current?.firstElementChild?.firstElementChild as HTMLElement | null | undefined;
+    // Opened again part way: the held width is let go once it is back.
+    if (!content || (open && !content.style.width)) return;
+    if (!open) content.style.width = `${width.current}px`;
+    const timer = setTimeout(() => (open ? (content.style.width = "") : setMounted(false)), FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
+
   return (
-    <div ref={ref} className={`fold${at.open ? " o" : ""}`}>
+    <div ref={ref} className={`fold${open ? " o" : ""}`} data-closing={closing || undefined} inert={closing}>
       <div>
-        {at.open && (
-          <div id={at.id} role="region" aria-label={`Where ${at.name} comes from`} className="why explain-pop">
-            {children}
+        {(open || mounted) && (
+          <div id={open ? at.id : undefined} role={open ? "region" : undefined} aria-label={open ? label : undefined} className={className}>
+            {open ? children : kept.current}
           </div>
         )}
       </div>

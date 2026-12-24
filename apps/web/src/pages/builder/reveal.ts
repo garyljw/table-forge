@@ -33,7 +33,7 @@ export function reveal(first: HTMLElement, last: HTMLElement): void {
 export function keepInPlace(el: HTMLElement, { top = el.getBoundingClientRect().top, limit }: { top?: number; limit?: () => Element | null | undefined } = {}): void {
   const body = el.closest<HTMLElement>(".coach-body");
   const own = body !== null && getComputedStyle(body).overflowY === "auto";
-  const until = performance.now() + 450;
+  const until = performance.now() + 500;
   const follow = () => {
     if (!el.isConnected) return;
     let by = el.getBoundingClientRect().top - top;

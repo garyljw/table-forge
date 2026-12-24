@@ -5,7 +5,7 @@
 /* A stat is as wide as its own words: the folded sum does not count until it is opened, and then has its room. */
 .spell-stat { max-width: 100%; }
 .spell-stat .fold { width: 0; min-width: 100%; }
-.spell-stat[data-opened] { min-width: min(100%, 220px); }
+.spell-stat:is([data-opened], :has(> .fold[data-closing])) { min-width: min(100%, 220px); }
 .cb .spell-stat-btn { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: start; align-items: baseline; gap: 0 8px; min-height: 44px; margin: 0; padding: 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
 .spell-stat-btn .vit-lab, .spell-stat-btn .was { grid-column: 1 / -1; }
 .spell-stat-btn .vit-lab { font-size: 12.5px; color: var(--muted); }
@@ -143,7 +143,7 @@
   .spell-head { column-gap: 16px; }
   .cb-sheet .spell-head:has(.spell-stat) h2 { flex-basis: 100%; }
   .spell-head .spell-stat { flex: 1 1 calc(50% - 8px); }
-  .spell-head .spell-stat[data-opened] { flex-basis: 100%; }
+  .spell-head .spell-stat:is([data-opened], :has(> .fold[data-closing])) { flex-basis: 100%; }
   .cb-sheet .spell-head:has(.spell-stat) .spell-slots { flex: 1; }
 }
 

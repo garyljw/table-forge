@@ -121,7 +121,9 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.38s var(--ease); }
 .fold.o { grid-template-rows: 1fr; }
 .fold > div { overflow: hidden; }
-.why { font-size: 13.5px; line-height: 1.4; padding: 4px 4px 10px; animation: cb-in 0.4s var(--ease); }
+.why { font-size: 13.5px; line-height: 1.4; padding: 4px 4px 10px; animation: cb-in 0.4s var(--ease); transition: opacity 0.38s var(--ease), transform 0.38s var(--ease); }
+/* Folding away, it fades as it came. */
+.fold:not(.o) > div > .why { opacity: 0; transform: translateY(-4px); }
 .cb-sheet .why p + p, .cb-sheet .why p + ul, .cb-sheet .why ul + p { margin-top: 6px; }
 .cb-sheet .why ul, .cb-sheet .why ol { list-style: disc; padding-left: 18px; }
 .cb-sheet .sum { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
@@ -132,7 +134,11 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .vit { display: flex; border-block: 1.5px solid var(--ink); }
 .vit-cell { flex: 1 1 0; padding: 8px 8px 8px 12px; border-left: 1px solid var(--line); transition: flex-grow 0.45s var(--ease), background-color 0.3s, opacity 0.25s; }
 .vit-cell:first-child { border-left: 0; padding-left: 4px; }
-.vit-cell.open { flex-grow: 3.4; background: var(--wash); display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 14px; }
+.vit-cell.open { flex-grow: 3.4; background: var(--wash); }
+/* The cell narrows as its detail shuts. (The more exact selector beats the fade on every [data-key].) */
+.cb .vit-cell:has(> .fold[data-closing]) { transition: flex-grow 0.38s var(--ease), background-color 0.3s, opacity 0.25s; }
+/* Two columns until the detail has folded away. The space between them is inside the fold, so that it shuts too. */
+.vit-cell:is(.open, :has(> .fold[data-closing])) { display: grid; grid-template-columns: minmax(min(96px, 100%), auto) minmax(0, 1fr); }
 /* Room for the value and the line under it from the start, so a number arriving moves nothing. */
 .vit-main { min-height: 94px; }
 .cb-sheet .vit-btn { display: block; width: 100%; }
@@ -146,7 +152,7 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .vit-small { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0 4px; font-size: 12.5px; color: var(--soft); border-radius: 4px; }
 .cb .vit-small .was { flex: 1 1 0; align-self: center; white-space: normal; overflow: visible; font-size: 9px; line-height: 9px; }
 .vit-small b { color: var(--ink); font-weight: 600; }
-.vit-cell .why { padding: 0; }
+.vit-cell .why { padding: 0 0 0 14px; }
 .vit-cell .fold { align-self: center; }
 .cb .ac-messages { font-size: 12px; line-height: 1.35; margin-top: 2px; }
 .cb .ac-warn { color: light-dark(#8a4b00, #ffc27a); }
@@ -511,7 +517,7 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .vit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .vit-cell:nth-child(4) { border-left: 0; padding-left: 4px; }
   .vit-cell:nth-child(n + 4) { border-top: 1px solid var(--line); }
-  .vit-cell.open { grid-column: 1 / -1; border-left: 0; }
+  .vit-cell:is(.open, :has(> .fold[data-closing])) { grid-column: 1 / -1; border-left: 0; }
   /* Room for "set your scores" over three lines above a line such as darkvision: scores set just below must not move. */
   .vit-cell:nth-child(n + 4) .vit-main { min-height: 98px; }
 }
@@ -579,7 +585,8 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb-sheet .feat-btn, .cb-sheet .feat .todo { min-height: 44px; }
   .cb-sheet .atk-btn { grid-template-columns: minmax(0, 1fr) auto; }
   .cb .atk-damage { grid-column: 1 / -1; }
-  .vit-cell.open { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .vit-cell:is(.open, :has(> .fold[data-closing])) { grid-template-columns: minmax(0, 1fr); }
+  .vit-cell .why { padding: 6px 0 0; }
 }
 /* Wide layout, but still under the width where the app's bar is fixed to the foot of the screen. */
 @media (min-width: 700px) and (max-width: 719px) {
