@@ -177,7 +177,7 @@ describe("RecordFacts", () => {
   it.each([
     { table: "classes", recordId: "zz_mystic", documentKey: "zz-book", facts: speciesFacts },
     { table: "species", recordId: "zz_gnorf", documentKey: "zz-book", facts: classFacts },
-    { table: "spells", recordId: "zz_x", documentKey: "zz-book", facts: [] },
+    { table: "monsters", recordId: "zz_x", documentKey: "zz-book", facts: [] },
     { table: "classes", recordId: "", documentKey: "zz-book", facts: [] },
     { table: "classes", recordId: "zz_mystic", facts: [] },
     { table: "classes", recordId: "zz_mystic", documentKey: "zz-book" },

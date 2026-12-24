@@ -183,8 +183,12 @@ Background to the gaps:
     - **Order of release:** deploy the app before importing these facts. A running `wrangler dev` needs a restart, and the local facts need importing again.
     - To sort out before levels above 3: an unlimited number of uses cannot be recorded, and a use that comes back sooner from a later level (a second feature) does not change the first one's "per".
     - How to try it: laptop: `/builder`, set ability scores, then try Fighter, Paladin, Barbarian and Dragonborn (pick an ancestor) and read the lines under Features and traits; press a line for the sums; point at another race or ancestor to preview. Phone: the Sheet view.
-  - [x] **Fixes to the phone's Choose tray (branch `builder-phone-tray`, 2026-12-24).** Start again and every Clear button close a waiting tray, so an old card cannot be applied afterwards. The tray no longer lists "New feature: Fighting Style", which the sheet shows as its own panel. How to try it: phone, Choose view: tap a class card, then Start again; the tray closes.
-- [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md).
+  - [x] **Fixes to the phone's Choose tray (PR #52, 2026-12-24).** Start again and every Clear button close a waiting tray, so an old card cannot be applied afterwards. The tray no longer lists "New feature: Fighting Style", which the sheet shows as its own panel. How to try it: phone, Choose view: tap a class card, then Start again; the tray closes.
+- [ ] 8. Spellcasting. Design agreed: [`spells-design.md`](spells-design.md). Branch `builder-spells`, started 2026-12-24. Level 1 only for now, in four pieces, each shown to the owner before the next (8a has nothing to see). `/code-review` and `/security-review` once all are built.
+  - [ ] **8a. What can be chosen (data).** How many spells each class knows, prepares or has in its spellbook; spells that come from a subclass or race; a group and a one-line summary, in our own words, for every cantrip and 1st-level spell; a builder route that serves them.
+  - [ ] **8b. Choosing on the sheet.** The Spells section between the abilities and the attacks: tabs with counts, the five groups, + to pick, press a name for the full text, free spells shown as already chosen. Spell save DC and spell attack, each explained. The coach's step, and the phone.
+  - [ ] **8c. Help choosing.** Good picks, "Choose the rest for me", search, "Only my picks", skills fold away.
+  - [ ] **8d. Using spells.** Only what is ready, slots at the top, attack cantrips under Attacks. Casting and resting need a saved character, so what can be done before saving is to be agreed with the owner.
 - [ ] 9. Feats.
 - [ ] 10. Personality and description.
 - [ ] Levelling up, levels 1–20, including multiclassing.

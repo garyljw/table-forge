@@ -22,6 +22,9 @@ function skillChoiceText(count: number, from: "any" | readonly SkillKey[], exper
   return expertise ? `${base} (proficiency bonus doubled for them)` : base;
 }
 
+const spellChoiceText = (count: number, spellLevel: number, list: string) =>
+  `Choose ${countOf(count, spellLevel === 0 ? "cantrip" : `level ${spellLevel} spell`)} from the ${list} list`;
+
 const toolChoiceText = (count: number, categories: readonly ToolCategory[]) => `Choose ${toolChoicePhrase(count, categories)}`;
 
 const USE_LABEL: Record<AbilityUseKind, { all: string; either: string }> = {
@@ -105,6 +108,18 @@ export function describeClassFact(fact: ClassFact): string {
       return fact.summary;
     case "featureChoice":
       return `A choice for ${fact.source.name}`;
+    case "spellsKnown":
+      return `${countOf(fact.count, "spell")} known at level ${fact.level}`;
+    case "spellsPrepared":
+      return `Prepares spells: ${abilityName(fact.ability)} modifier + ${fact.levels === "full" ? "class level" : "half the class level"}`;
+    case "spellbook":
+      return `${countOf(fact.count, "spell")} put in the spellbook at level ${fact.level}`;
+    case "spellListAdditions":
+      return "Extra spells to choose from";
+    case "spellGrant":
+      return "Free spells";
+    case "spellChoice":
+      return spellChoiceText(fact.count, fact.spellLevel, fact.list);
   }
 }
 
@@ -156,5 +171,9 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return fact.summary;
     case "featureChoice":
       return `A choice for ${fact.source.name}`;
+    case "spellGrant":
+      return "Free spells";
+    case "spellChoice":
+      return spellChoiceText(fact.count, fact.spellLevel, fact.list);
   }
 }

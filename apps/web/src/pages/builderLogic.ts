@@ -23,6 +23,7 @@ import {
 } from "@table-forge/core";
 import { joinList } from "../format.js";
 import type { FeatureChoiceOption, AbilityKey, BackgroundFact, BuilderOptionsResponse, ClassFact, SpeciesFact } from "@table-forge/shared";
+import { BUILDER_DOCUMENTS } from "@table-forge/shared";
 
 export type ClassOption = BuilderOptionsResponse["classes"][number];
 export type SpeciesOption = BuilderOptionsResponse["species"][number];
@@ -43,7 +44,7 @@ export interface Choice {
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /** TEMPORARY: the character builder only offers records from these documents. Widen this list to offer more books. */
-export const BUILDER_DOCUMENTS: readonly string[] = ["phb-2014"];
+export { BUILDER_DOCUMENTS };
 const allowed = (r: { summary: { documentKey: string } }) => BUILDER_DOCUMENTS.includes(r.summary.documentKey);
 
 /** The backgrounds the builder offers: those from `BUILDER_DOCUMENTS`, in the order the server sent them. */

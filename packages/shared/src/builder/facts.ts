@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AbilityKey, DocumentKey, RecordId } from "../rules/common.js";
+import { SpellLevel } from "../rules/spell.js";
 
 /**
  * Character facts: small structured statements about what a class or species gives, recorded ONCE in the data
@@ -179,6 +180,26 @@ export type FeatureChoiceOption = z.infer<typeof FeatureChoiceOption>;
  */
 const featureChoiceShape = { kind: z.literal("featureChoice"), choice: FeatureChoiceKind, options: z.array(FeatureChoiceOption).min(2).max(30) };
 
+/** Spell record ids, at least one, none twice. */
+const spellIds = z.array(RecordId).min(1).max(40).refine((a) => new Set(a).size === a.length, "Spell ids must be unique");
+
+/** A class's spell list, by its slug as spell records name it (for example "zorpist"). */
+const SpellListSlug = z.string().regex(/^[a-z]+(-[a-z]+)*$/);
+
+/** Spells given for free: they do not use up a pick (see `spellGrant`). */
+const spellGrantShape = {
+  kind: z.literal("spellGrant"),
+  spellIds,
+  prepared: z.enum(["always", "cantrip"]),
+  /** Only where the granting text names an ability for these spells; otherwise the class's spellcasting ability applies. */
+  ability: AbilityKey.optional(),
+  /** True when the class's own cantrip count already includes these (the player picks that many fewer). */
+  includedInCount: z.literal(true).optional(),
+};
+
+/** A pick from another class's spell list (see `spellChoice`). */
+const spellChoiceShape = { kind: z.literal("spellChoice"), list: SpellListSlug, spellLevel: SpellLevel, count: z.number().int().min(1).max(10), ability: AbilityKey.optional() };
+
 /** The common fields of every class fact. */
 const classFactBase = {
   /** The class level the fact applies from (1 to 20). A fact from a level 1 feature has `level: 1`; one from a level 3 subclass feature has `level: 3`. */
@@ -292,6 +313,39 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "cantripsKnown", level: 1, count: 3, source: { featureId: "zz_mystic_spellcasting", name: "Spellcasting" } }`.
    */
   z.object({ kind: z.literal("cantripsKnown"), count: z.number().int().min(0), ...classFactBase }),
+  /**
+   * How many spells of 1st level and higher the class (or subclass) knows AT `level`. Record one fact per class level 1 to 3 where the
+   * class table has such a column. `list` is set only when the picks (cantrips too) come from another class's list.
+   * Example: `{ kind: "spellsKnown", count: 3, level: 1, source: { featureId: "zz_mystic_spellcasting", name: "Spellcasting" } }`.
+   */
+  z.object({ kind: z.literal("spellsKnown"), count: z.number().int().min(0).max(40), list: SpellListSlug.optional(), ...classFactBase }),
+  /**
+   * The class prepares spells: as many as the ability's modifier plus its class level (`full`) or half of it, rounded down (`half`), at least 1.
+   * `level` is the level preparing starts at.
+   * Example: `{ kind: "spellsPrepared", ability: "wisdom", levels: "half", level: 2, source: { featureId: "zz_warden_spellcasting", name: "Spellcasting" } }`.
+   */
+  z.object({ kind: z.literal("spellsPrepared"), ability: AbilityKey, levels: z.enum(["full", "half"]), ...classFactBase }),
+  /**
+   * How many spells of 1st level are put in the spellbook at `level`.
+   * Example: `{ kind: "spellbook", count: 4, level: 1, source: { featureId: "zz_scholar_spellcasting", name: "Spellcasting" } }`.
+   */
+  z.object({ kind: z.literal("spellbook"), count: z.number().int().min(1).max(20), ...classFactBase }),
+  /**
+   * Spells added to the class's list to choose from (they still use up a pick).
+   * Example: `{ kind: "spellListAdditions", spellIds: ["zz_zorp-flash"], level: 1, source: { featureId: "zz_pact_extra-spells", name: "Zorp Spells" } }`.
+   */
+  z.object({ kind: z.literal("spellListAdditions"), spellIds, ...classFactBase }),
+  /**
+   * Spells the class gives for free. `prepared` is `always` for spells always prepared, `cantrip` for cantrips known. A cantrip the
+   * character already knows is not given twice (nothing to record for that).
+   * Example: `{ kind: "spellGrant", spellIds: ["zz_zorp-glow"], prepared: "cantrip", level: 1, source: { featureId: "zz_order_glow", name: "Zorp Glow" } }`.
+   */
+  z.object({ ...spellGrantShape, ...classFactBase }),
+  /**
+   * The player picks `count` spells of `spellLevel` from another class's list.
+   * Example: `{ kind: "spellChoice", list: "zorpist", spellLevel: 0, count: 1, level: 1, source: { featureId: "zz_order_study", name: "Zorp Study" } }`.
+   */
+  z.object({ ...spellChoiceShape, ...classFactBase }),
   /**
    * A feature (at class level `level`) whose rule only works with, or improves, one kind of attack, so it shows what the class is built around:
    * - `meleeWeapon`: triggers on or improves melee weapon attacks (a feature that says "when you hit with a melee weapon attack").
@@ -581,6 +635,16 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    */
   z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), source: FactSource }),
   /**
+   * Spells a trait gives for free (same fields as the class fact, without a level).
+   * Example: `{ kind: "spellGrant", spellIds: ["zz_zorp-glow"], prepared: "cantrip", ability: "charisma", source: { featureId: null, name: "Zorp Magic" } }`.
+   */
+  z.object({ ...spellGrantShape, source: FactSource }),
+  /**
+   * A trait's pick from a class's spell list (same fields as the class fact, without a level).
+   * Example: `{ kind: "spellChoice", list: "zorpist", spellLevel: 0, count: 1, ability: "intelligence", source: { featureId: null, name: "Zorp Cantrip" } }`.
+   */
+  z.object({ ...spellChoiceShape, source: FactSource }),
+  /**
    * One line on the character sheet for one trait, in OUR OWN words (same fields as the class fact, without a level). The rules text is
    * found by `source.name`, with `featureId` null. At most one per source per record.
    * Example: `{ kind: "feature", use: "always", summary: "You can tell which way is north.", source: { featureId: null, name: "Zorp Compass" } }`.
@@ -662,13 +726,27 @@ export const PackFact = z.discriminatedUnion("kind", [
 ]);
 export type PackFact = z.infer<typeof PackFact>;
 
+/** What players mainly use a spell for: Hurt enemies, Heal and protect, Trick and hinder, Find things out, Handy magic. */
+export const SpellGroup = z.enum(["hurt", "protect", "hinder", "find", "handy"]);
+export type SpellGroup = z.infer<typeof SpellGroup>;
+
+/** A fact recorded on a spell record. */
+export const SpellFact = z.discriminatedUnion("kind", [
+  /**
+   * The spell's group and a one-line summary in OUR OWN words, never book text. At most one per record. No `level` or `source`.
+   * Example: `{ kind: "spellLine", group: "hurt", summary: "Throw a zorp at one enemy." }`.
+   */
+  z.object({ kind: z.literal("spellLine"), group: SpellGroup, summary: z.string().trim().min(1).max(90) }),
+]);
+export type SpellFact = z.infer<typeof SpellFact>;
+
 /**
  * The facts recorded for ONE rules record, as separate data pointing at the record by id. This is the shape of one facts file in the
  * private data repo (`data/<book>/facts/<recordId>.json`) and of the JSON in one row of the D1 `facts` table (`data` column).
  * It is never a field on the rules records themselves, and the rules browser does not read it.
  *
  * - `table`: which rules table the record is in (`item_sets` for equipment packs); it decides which kind of fact the list may hold.
- * - `recordId`: the id of the class, subclass, species, subspecies or background record the facts describe.
+ * - `recordId`: the id of the class, subclass, species, subspecies, background, item set or spell record the facts describe.
  * - `documentKey`: the document that record belongs to. Facts are only served alongside a record the caller can see
  *   (the record's document is visible and not masked for them), so this must match the record's own `documentKey`.
  * - `facts`: the facts; a subclass or subrace holds only its own, the parent record holds the parent's.
@@ -678,6 +756,7 @@ export const RecordFacts = z.discriminatedUnion("table", [
   z.object({ table: z.literal("species"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpeciesFact) }),
   z.object({ table: z.literal("backgrounds"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(BackgroundFact) }),
   z.object({ table: z.literal("item_sets"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(PackFact) }),
+  z.object({ table: z.literal("spells"), recordId: RecordId, documentKey: DocumentKey, facts: z.array(SpellFact) }),
 ]).superRefine((rf, ctx) => {
   const atMostOne = (kind: string) => {
     if ((rf.facts as { kind: string }[]).filter((f) => f.kind === kind).length > 1) {
@@ -694,7 +773,19 @@ export const RecordFacts = z.discriminatedUnion("table", [
   });
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty", "replacesParentAbilityIncreases"]) atMostOne(kind);
+  if (rf.table === "spells") atMostOne("spellLine");
   if (rf.table === "classes") {
+    // One count of each kind per class level, and a class either knows its spells or prepares them, never both.
+    const counted = new Set<string>();
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "spellsKnown" && f.kind !== "spellsPrepared" && f.kind !== "spellbook") return;
+      const key = `${f.kind}@${f.level}`;
+      if (counted.has(key)) ctx.addIssue({ code: "custom", path: ["facts", fi], message: `At most one "${f.kind}" fact per class level` });
+      counted.add(key);
+    });
+    if (rf.facts.some((f) => f.kind === "spellsKnown") && rf.facts.some((f) => f.kind === "spellsPrepared")) {
+      ctx.addIssue({ code: "custom", path: ["facts"], message: "A class cannot have both spellsKnown and spellsPrepared" });
+    }
     for (const kind of ["startingWealth", "unarmoredArmorClass", "armorRestriction", "fightingStyle", "martialArts"]) atMostOne(kind);
     rf.facts.forEach((f, fi) => {
       if (f.kind === "martialArts" && f.dice[0]?.level !== f.level) {
