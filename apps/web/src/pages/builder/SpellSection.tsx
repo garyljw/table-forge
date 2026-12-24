@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import { otherNumbersFor, reading, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingBook, type ReadingGroup, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
+import { FillRest, type Fill } from "./FillRest.js";
 import { SpellRow } from "./SpellRows.js";
 import { entryView, SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useDim, useOpen, useValue } from "./sheetUi.js";
@@ -130,12 +131,14 @@ export interface SpellSectionProps extends Omit<SpellChooserProps, "model" | "le
   /** Given while the sheet itself holds the choosing open (the coach hidden). */
   onDone?: () => void;
   onClear?: () => void;
+  /** "Choose the rest for me", given while the coach is hidden (otherwise the coach has it). */
+  fill?: Fill;
   /** Changes with the step (and a reset): the section may get shorter again. */
   hold: string;
 }
 
 /** The Spells section of the sheet: the numbers, then either the choosing or the character's own spells. */
-export function SpellSection({ model, shown, display, choosing, lit = null, tab, onTab, onPick, onChoose, onDone, onClear, hold }: SpellSectionProps) {
+export function SpellSection({ model, shown, display, choosing, lit = null, tab, onTab, onPick, onChoose, onDone, onClear, fill, hold }: SpellSectionProps) {
   const glow = useContext(SheetViewContext).glow.get("spells");
   const dc = display["spells.dc"];
   const attack = display["spells.attack"];
@@ -167,10 +170,15 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
       ) : choosing ? (
         <div className="spell-body">
           <SpellChooser model={model} tab={tab} onTab={onTab} onPick={onPick} level="h3" />
-          {onClear && (
-            <button type="button" className="b-btn b-clear spell-clear" onClick={onClear}>
-              Clear spells
-            </button>
+          {(fill || onClear) && (
+            <div className="spell-foot">
+              {fill && <FillRest fill={fill} />}
+              {onClear && (
+                <button type="button" className="b-btn b-clear spell-clear" onClick={onClear}>
+                  Clear spells
+                </button>
+              )}
+            </div>
           )}
         </div>
       ) : (

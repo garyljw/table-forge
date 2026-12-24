@@ -2,9 +2,12 @@
 import {
   abilityName,
   checkSpellPicks,
+  fillSpellChoices,
   hasMagic,
   offeredSpells,
   spellTakenBy,
+  suggestedFor,
+  type ChoicePicksMap,
   type CheckedSpellChoice,
   type SpellChoice,
   type Spellcasting,
@@ -98,11 +101,13 @@ export interface SpellModel {
   magic: boolean;
   byId: ReadonlyMap<string, BuilderSpell>;
   lists: OwnList[];
+  /** The classes whose good picks are offered. */
+  classes: Selection["spellClasses"];
 }
 
 const byName = (a: OwnSpell, b: OwnSpell) => (a.spell?.name ?? a.id).localeCompare(b.spell?.name ?? b.id);
 
-export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spellPicks">, state: SpellsState): SpellModel {
+export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spellPicks" | "spellClasses">, state: SpellsState): SpellModel {
   const { casting, spellChoices: choices } = s;
   const byId = new Map((state.spells ?? []).map((x) => [x.id, x]));
   const checked = checkSpellPicks(choices, s.spellPicks, casting, state.spells);
@@ -142,7 +147,7 @@ export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spel
     .filter((k) => k !== "spells" || home === "spells")
     .map((kind) => ({ kind, spells: of(kind) }))
     .filter((l) => l.spells.length > 0);
-  return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists };
+  return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists, classes: s.spellClasses };
 }
 
 export interface ReadingGroup {
@@ -242,14 +247,14 @@ export function choiceMeaning(c: SpellChoice, casting: Spellcasting): string {
 }
 
 function preparedMeaning(c: SpellChoice, casting: Spellcasting): string {
-  const whole = casting.spellbook !== null ? "your whole spellbook" : `the whole ${c.ownerName} list`;
-  const one = c.count === 1;
-  const what = one ? "the one spell" : c.count === null ? "the spells" : `the ${c.count} spells`;
-  const are = one ? "that is your prepared spell" : "those are your prepared spells";
-  const unknown = c.count === null ? " Your ability scores decide how many." : "";
+  const book = casting.spellbook !== null;
+  const all = book ? "Your spellbook holds all your spells" : `Every spell on the ${c.ownerName} list is open to you`;
+  const ask = c.count === null ? "Your ability scores decide how many." : `Choose ${c.count} to prepare.`;
+  const cast = c.count === 1 ? "You can cast it while you have a spell slot, and change it" : "You can cast any of them while you have a spell slot, and change them";
+  const ritual = book ? " Spells marked Ritual can also be cast straight from the book, without preparing them or using a slot, if you take 10 extra minutes." : "";
   const owners = [...new Set(casting.free.filter((f) => f.prepared === "always").map((f) => f.ownerName))];
   const free = owners.length === 0 ? "" : owners.length === 1 ? ` ${owners[0]}'s spells are always prepared and don't count.` : ` Spells from ${owners.join(" and ")} are always prepared and don't count.`;
-  return `You can't cast ${whole} at once. Each day, pick ${what} you'll be able to cast: ${are}. You can swap ${one ? "it" : "them"} after a long rest (a night's sleep).${unknown}${free}`;
+  return `${all}, but each day you can only cast the ones you prepare. ${ask} ${cast} after a long rest (a night's sleep).${ritual}${free}`;
 }
 
 export const countOf = (m: SpellModel, c: SpellChoice) => `${m.checked[c.id]?.valid.length ?? 0} of ${c.count ?? "?"}`;
@@ -276,7 +281,7 @@ export interface SpellOption {
 /** The spells of one choice, by name: those it offers, the free ones of its level, and whatever is stored in it. */
 export function spellOptions(m: SpellModel, c: SpellChoice): SpellOption[] {
   if (!m.state.spells) return [];
-  const spellbook = m.choices.filter((x) => x.kind === "spellbook").flatMap((x) => m.checked[x.id]?.valid ?? []);
+  const spellbook = bookOf(m);
   const offered = new Set(offeredSpells(c, m.casting, m.state.spells, spellbook));
   const checked = m.checked[c.id];
   const picks = checked?.picks ?? [];
@@ -298,6 +303,49 @@ export function spellOptions(m: SpellModel, c: SpellChoice): SpellOption[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const bookOf = (m: SpellModel) => m.choices.filter((x) => x.kind === "spellbook").flatMap((x) => m.checked[x.id]?.valid ?? []);
+
+/**
+ * The spells tagged as good picks in a choice, as many as it asks for. Worked out as if nothing had been picked, so that the tags stay
+ * put while picking, and two choices from one list are not tagged alike.
+ */
+export function goodPicks(m: SpellModel, c: SpellChoice): string[] {
+  const spells = m.state.spells;
+  if (!spells || c.count === null) return [];
+  // What is prepared from a spellbook is picked among the player's own book.
+  if (c.kind === "ready" && m.casting.spellbook !== null) return suggestedFor(c, m.casting, spells, bookOf(m), m.classes).slice(0, c.count);
+  return fillSpellChoices(m.choices, {}, m.casting, spells, m.classes)?.[c.id] ?? [];
+}
+
+/** Up to three good picks still to be had in a choice, the tagged ones first. None once it is full. */
+export function nextPicks(m: SpellModel, c: SpellChoice): BuilderSpell[] {
+  const spells = m.state.spells;
+  const checked = m.checked[c.id];
+  if (!spells || c.count === null || (checked?.valid.length ?? 0) >= c.count) return [];
+  const ids = new Set([...goodPicks(m, c), ...suggestedFor(c, m.casting, spells, bookOf(m), m.classes)]);
+  return [...ids]
+    .filter((id) => !checked?.picks.includes(id) && spellTakenBy(m.choices, m.checked, m.casting, c.id, id) === null)
+    .slice(0, 3)
+    .flatMap((id) => m.byId.get(id) ?? []);
+}
+
+/** "Choose the rest for me": every stored pick as it would be, and how many spells that adds. Null when it would add none. */
+export function fillRest(m: SpellModel, picks: ChoicePicksMap): { picks: ChoicePicksMap; added: number } | null {
+  const next = m.state.spells && fillSpellChoices(m.choices, picks, m.casting, m.state.spells, m.classes);
+  if (!next) return null;
+  const added = Object.entries(next).reduce((n, [id, mine]) => n + mine.filter((x) => !picks[id]?.includes(x)).length, 0);
+  return added > 0 ? { picks: next, added } : null;
+}
+
+/** Lower case without accents, for searching. */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Whether every word of `query` is in the spell's name or summary. */
+export function spellMatches(o: SpellOption, query: string): boolean {
+  const text = fold(`${o.name} ${spellSummary(o.spell) ?? ""}`);
+  return fold(query).split(/\s+/).every((word) => text.includes(word));
+}
+
 /** The line above a choice's spells: how far on it is, and why the + buttons are off when they are. */
 export function choiceHint(m: SpellModel, c: SpellChoice): string {
   const valid = m.checked[c.id]?.valid.length ?? 0;
@@ -305,7 +353,7 @@ export function choiceHint(m: SpellModel, c: SpellChoice): string {
   if (c.kind === "ready" && m.casting.spellbook !== null && !m.choices.some((x) => x.kind === "spellbook" && (m.checked[x.id]?.valid.length ?? 0) > 0))
     return "Write spells in your spellbook first: you prepare from those.";
   if (valid >= c.count) return c.count === 1 ? "Chosen. To swap it, remove it first." : `All ${c.count} chosen. To swap one, remove it first.`;
-  return `Choose ${c.count}. ${c.count - valid} still to choose.`;
+  return valid === 0 ? `Choose ${c.count}.` : `${c.count - valid} still to choose.`;
 }
 
 /** The words for a choice still to finish, on the sheet. */

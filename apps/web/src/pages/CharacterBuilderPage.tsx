@@ -49,7 +49,8 @@ import { SkillPicks } from "./builder/SkillPicks.js";
 import { FeatureNames } from "./builder/FeatureNames.js";
 import { SheetTools } from "./builder/SheetTools.js";
 import type { SkillRowPicks } from "./builder/Abilities.js";
-import { spellModel, spellsLeft, spellsProgress } from "./builderSpells.js";
+import { fillRest, spellModel, spellsLeft, spellsProgress } from "./builderSpells.js";
+import { FillRest, type Fill } from "./builder/FillRest.js";
 import { SpellChooser } from "./builder/SpellChooser.js";
 import { SpellSection } from "./builder/SpellSection.js";
 import { SpellStep } from "./builder/SpellStep.js";
@@ -944,6 +945,29 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   /** "Clear spells", its room kept while there is nothing to clear. */
   const clearSpells = () => clear({ sp: undefined });
 
+  // "Choose the rest for me" can be undone until a spell changes, or the player moves on or changes class or race.
+  const fill = hasSpells ? fillRest(magic, sel.spellPicks) : null;
+  const fillAt = [onSheet ? spellsOpen : openId, cls?.summary.id, subclass?.summary.id, race?.summary.id, subrace?.summary.id].join(":");
+  const [filled, setFilled] = useState<{ before: string; after: string; added: number; at: string } | null>(null);
+  const undoable = filled && filled.at === fillAt && filled.after === storedSp ? filled : null;
+  useEffect(() => {
+    if (filled && !undoable) setFilled(null);
+  }, [filled, undoable]);
+  const spellFill: Fill = {
+    can: fill !== null,
+    done: undoable?.added ?? null,
+    onFill: () => {
+      if (!fill) return;
+      const after = encodePicks(fill.picks);
+      setFilled({ before: storedSp, after, added: fill.added, at: fillAt });
+      commit({ sp: after });
+    },
+    onUndo: () => {
+      setFilled(null);
+      commit({ sp: undoable?.before || undefined });
+    },
+  };
+
   return (
     <div ref={cbRef} className={`cb${!narrow && coachHidden ? " coach-hidden" : ""}`} onKeyDown={closeOnEscape} onTransitionEnd={(e) => e.target === e.currentTarget && e.propertyName === "grid-template-columns" && setFolds((n) => n + 1)}>
       <SheetViewContext.Provider
@@ -1029,6 +1053,7 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
                         onChoose={(choiceId) => chooseFromSheet("spells", choiceId)}
                         onDone={onSheet ? () => setSpellsOpen(false) : undefined}
                         onClear={onSheet && storedSp !== "" ? clearSpells : undefined}
+                        fill={onSheet ? spellFill : undefined}
                         hold={`${hold}:${folds}`}
                       />
                     )
@@ -1086,13 +1111,12 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
             <section ref={panelRef} tabIndex={-1} id={panelId} className={panelClass("spells")} aria-label="Choose spells">
               <Ask question={spellsQuestion(narrow)} />
               {narrow ? (
-                <SpellChooser model={magic} tab={spellTab} onTab={setSpellTab} onPick={pickSpell} level="h3" />
+                <>
+                  <FillRest fill={spellFill} />
+                  <SpellChooser model={magic} tab={spellTab} onTab={setSpellTab} onPick={pickSpell} level="h3" />
+                </>
               ) : (
-                <SpellStep
-                  model={magic}
-                  tab={spellTab}
-                  onShow={showSpellsSection}
-                />
+                <SpellStep model={magic} tab={spellTab} onShow={showSpellsSection} onPick={pickSpell} fill={spellFill} />
               )}
               <div className="b-foot">
                 {storedSp !== "" && (

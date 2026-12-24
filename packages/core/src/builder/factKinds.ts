@@ -11,9 +11,10 @@
  * its Strength-or-Dexterity from `abilityUse` facts, so rankings do not change.
  * The spell kinds (`spellsKnown`, `spellsPrepared`, `spellbook`, `spellListAdditions`, `spellGrant`, `spellChoice`) are rules too, read from
  * the raw facts by `spellcastingOf`. Rankings come from `spellcastingAbility`, the slots and the cantrips, so they do not change either.
+ * `suggestedSpells` is advice for choosing, read by `suggestedFor`.
  * Everything that has to skip these kinds uses `isNonRuleFact` or the `NonRuleKind` type.
  */
-export const NON_RULE_KINDS = ["tagline", "goodFor", "feature", "featureChoice", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction", "martialArts", "spellsKnown", "spellsPrepared", "spellbook", "spellListAdditions", "spellGrant", "spellChoice"] as const;
+export const NON_RULE_KINDS = ["tagline", "goodFor", "feature", "featureChoice", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction", "martialArts", "spellsKnown", "spellsPrepared", "spellbook", "spellListAdditions", "spellGrant", "spellChoice", "suggestedSpells"] as const;
 export type NonRuleKind = (typeof NON_RULE_KINDS)[number];
 
 const NON_RULE: ReadonlySet<string> = new Set(NON_RULE_KINDS);

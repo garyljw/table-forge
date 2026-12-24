@@ -44,10 +44,12 @@ export interface SpellRowProps {
   /** The + button, when choosing. */
   action?: ReactNode;
   dataKey?: string;
+  /** Tagged as a good pick, while choosing. */
+  good?: boolean;
 }
 
 /** One spell: its name (which opens the full text in place), one line, its marks, and a button while choosing. */
-export function SpellRow({ id, list, spell, name, note, className = "", action, dataKey }: SpellRowProps) {
+export function SpellRow({ id, list, spell, name, note, className = "", action, dataKey, good = false }: SpellRowProps) {
   const at = useOpen(`spelltext.${list}.${id}`, name);
   const summary = spellSummary(spell);
   const tags = spellTags(spell);
@@ -65,8 +67,9 @@ export function SpellRow({ id, list, spell, name, note, className = "", action, 
         >
           <b>{name}</b>
           {summary && <span className="spell-line">{summary}</span>}
-          {tags.length > 0 && (
+          {(good || tags.length > 0) && (
             <span className="spell-tags">
+              {good && <span className="spell-tag is-good">Good pick</span>}
               {tags.map((t) => (
                 <span key={t} className="spell-tag">
                   {t}

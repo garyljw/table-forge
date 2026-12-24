@@ -2,7 +2,7 @@ import type { ClassFact, SpeciesFact } from "@table-forge/shared";
 import { describe, expect, it } from "vitest";
 import { encodePicks, parsePicks, type ChoicePicksMap } from "./choices.js";
 import type { Modifiers } from "./proficiency.js";
-import { afterSpellPress, checkSpellPicks, hasMagic, offeredSpells, pressSpell, spellChoicesOf, spellListOf, spellTakenBy, type SpellListEntry } from "./spellChoices.js";
+import { afterSpellPress, checkSpellPicks, fillSpellChoices, hasMagic, offeredSpells, pressSpell, suggestedFor, spellChoicesOf, spellListOf, spellTakenBy, type SpellListEntry } from "./spellChoices.js";
 import { spellcastingOf, type SpellcastingSources } from "./spellcasting.js";
 
 // All classes, races and spells are invented.
@@ -165,5 +165,65 @@ describe("pressing a spell", () => {
     const most = { "zz_scholar#cantrips": long(5), "zz_scholar#spellbook": long(6), "zz_scholar#ready": long(6), "zz_elf#0": long(1) };
     expect(encodePicks(most).length).toBeLessThan(2000);
     expect(parsePicks(encodePicks(most))).toEqual(most);
+  });
+});
+
+describe("good picks", () => {
+  const suggest = (spellLevel: number, ...spellIds: string[]): ClassFact => ({ kind: "suggestedSpells", spellLevel, spellIds });
+  const CLASSES = [
+    { name: "Zz Scholar", facts: [suggest(0, "zz_spark", "zz_glow", "zz_chill"), suggest(1, "zz_c", "zz_a", "zz_b", "zz_d")] },
+    { name: "Zz Singer", facts: [suggest(0, "zz_glow"), suggest(1, "zz_big", "zz_b")] },
+  ];
+  const run = (sources: SpellcastingSources, picks: ChoicePicksMap = {}, scores: Modifiers | null = mods, only?: string) => {
+    const { casting, choices } = setup(sources, scores);
+    return fillSpellChoices(choices, picks, casting, spells, CLASSES, only);
+  };
+  const offered = (sources: SpellcastingSources, id: string, book: string[] = []) => {
+    const { casting, choices } = setup(sources);
+    return suggestedFor(choices.find((c) => c.id === id)!, casting, spells, book, CLASSES);
+  };
+
+  it("come from the class whose list the choice uses, and only what it offers", () => {
+    expect(offered({ cls: scholar }, "zz_scholar#cantrips")).toEqual(["zz_spark", "zz_glow", "zz_chill"]);
+    // A level 2 spell is not on offer.
+    expect(offered({ cls: singer }, "zz_singer#known")).toEqual(["zz_b"]);
+    // Another class's list, for a race's pick.
+    expect(offered({ cls: singer, race: elf }, "zz_elf#0")).toEqual(["zz_spark", "zz_glow", "zz_chill"]);
+    expect(offered({ cls: priest }, "zz_priest#cantrips")).toEqual([]);
+  });
+
+  it("are looked for in the book when preparing from one, going on to its other spells", () => {
+    expect(offered({ cls: scholar }, "zz_scholar#ready", ["zz_b", "zz_c", "zz_a"])).toEqual(["zz_c", "zz_a", "zz_b"]);
+    const few = [{ name: "Zz Scholar", facts: [suggest(1, "zz_a")] }];
+    const { casting, choices } = setup({ cls: scholar });
+    expect(suggestedFor(choices[2]!, casting, spells, ["zz_d", "zz_a", "zz_b"], few)).toEqual(["zz_a", "zz_d", "zz_b"]);
+  });
+
+  it("fill every choice in turn, preparing from the book just filled", () => {
+    expect(run({ cls: scholar, race: elf })).toEqual({
+      "zz_scholar#cantrips": ["zz_spark", "zz_glow"],
+      "zz_scholar#spellbook": ["zz_c", "zz_a", "zz_b"],
+      "zz_scholar#ready": ["zz_c", "zz_a", "zz_b"],
+      "zz_elf#0": ["zz_chill"],
+    });
+    expect(run({ cls: singer })).toEqual({ "zz_singer#cantrips": ["zz_glow"], "zz_singer#known": ["zz_b"] });
+  });
+
+  it("keep valid picks, replace wasted ones, and leave nothing to change as null", () => {
+    const picks = { "zz_scholar#cantrips": ["zz_chill", "zz_a"], "zz_scholar#spellbook": ["zz_d"], "zz_scholar#ready": ["zz_d", "zz_c"] };
+    const filled = run({ cls: scholar }, picks)!;
+    expect(filled).toEqual({ "zz_scholar#cantrips": ["zz_chill", "zz_spark"], "zz_scholar#spellbook": ["zz_d", "zz_c", "zz_a"], "zz_scholar#ready": ["zz_d", "zz_c", "zz_a"] });
+    expect(run({ cls: scholar }, filled)).toBeNull();
+  });
+
+  it("never take what is given free or picked elsewhere, even by a later choice", () => {
+    expect(run({ cls: singer, race: imp })!["zz_singer#cantrips"]).toBeUndefined();
+    expect(run({ cls: scholar, race: elf }, { "zz_elf#0": ["zz_spark"] })!["zz_scholar#cantrips"]).toEqual(["zz_glow", "zz_chill"]);
+    expect(run({ cls: scholar, race: imp })!["zz_scholar#cantrips"]).toEqual(["zz_spark", "zz_chill"]);
+  });
+
+  it("leave a choice of unknown count, and can fill just one choice", () => {
+    expect(run({ cls: scholar }, {}, null)!["zz_scholar#ready"]).toBeUndefined();
+    expect(run({ cls: scholar }, {}, mods, "zz_scholar#cantrips")).toEqual({ "zz_scholar#cantrips": ["zz_spark", "zz_glow"] });
   });
 });

@@ -120,6 +120,9 @@ export function describeClassFact(fact: ClassFact): string {
       return "Free spells";
     case "spellChoice":
       return spellChoiceText(fact.count, fact.spellLevel, fact.list);
+    case "suggestedSpells":
+      // Advice for choosing, never listed as a fact.
+      return "Suggested spells";
   }
 }
 

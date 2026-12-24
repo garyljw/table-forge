@@ -1,3 +1,4 @@
+import type { ClassFact } from "@table-forge/shared";
 import { pruneOrphans, type ChoicePicksMap, type OwnerRole } from "./choices.js";
 import type { FreeSpell, Spellcasting } from "./spellcasting.js";
 
@@ -172,4 +173,57 @@ export function pressSpell(choices: readonly SpellChoice[], picks: ChoicePicksMa
     for (const c of choices) if (c.kind === "ready") out[c.id] = (out[c.id] ?? []).filter((id) => !gone.has(id));
   }
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v.length > 0));
+}
+
+/** A class that may suggest spells for its list. */
+export interface SuggestionSource {
+  name: string;
+  facts: readonly ClassFact[] | null;
+}
+
+/**
+ * The good picks a choice offers, best first: those of the class whose list the choice uses, which need not be the character's own.
+ * What is prepared from a spellbook goes on to the book's other spells, in the book's order, when too few of its spells are suggested.
+ */
+export function suggestedFor(choice: SpellChoice, casting: Spellcasting, spells: readonly SpellListEntry[], spellbook: readonly string[], classes: readonly SuggestionSource[]): string[] {
+  const offered = new Set(offeredSpells(choice, casting, spells, spellbook));
+  const facts = classes.find((c) => spellListOf(c.name) === choice.list)?.facts ?? [];
+  const out = facts.flatMap((f) => (f.kind === "suggestedSpells" && f.spellLevel === choice.spellLevel ? f.spellIds.filter((id) => offered.has(id)) : []));
+  if (fromBook(choice, casting) && out.length < (choice.count ?? 0)) out.push(...spellbook.filter((id) => offered.has(id) && !out.includes(id)));
+  return out;
+}
+
+/**
+ * Every unfinished choice (or just the one named `only`) filled from the good picks, in order: valid picks stay, wasted ones go, and
+ * nothing given free or picked elsewhere is taken. A choice with an unknown count is left, as is any room the suggestions cannot fill.
+ * Returns every pick as it would then be stored, or null when nothing changes.
+ */
+export function fillSpellChoices(choices: readonly SpellChoice[], picks: ChoicePicksMap, casting: Spellcasting, spells: readonly SpellListEntry[], classes: readonly SuggestionSource[], only?: string): ChoicePicksMap | null {
+  const kept = pruneOrphans(choices, picks);
+  const checked = checkSpellPicks(choices, kept, casting, spells);
+  const free = new Set(casting.free.map((f) => f.spellId));
+  const taken = new Set([...free, ...choices.flatMap((c) => (fromBook(c, casting) ? [] : checked[c.id]!.valid))]);
+  const out: ChoicePicksMap = { ...kept };
+  let spellbook: string[] = [];
+  let changed = false;
+  for (const c of choices) {
+    const book = fromBook(c, casting);
+    let valid = checked[c.id]!.valid;
+    if (c.count !== null && (only === undefined || c.id === only)) {
+      const stored = kept[c.id] ?? [];
+      // Judged against the book as it now is, which may just have been filled.
+      if (book) valid = [...new Set(stored)].filter((id) => spellbook.includes(id) && !free.has(id)).slice(0, c.count);
+      const more = suggestedFor(c, casting, spells, spellbook, classes)
+        .filter((id) => !valid.includes(id) && !(book ? free : taken).has(id))
+        .slice(0, c.count - valid.length);
+      valid = [...valid, ...more];
+      if (!book) for (const id of more) taken.add(id);
+      if (valid.length !== stored.length || valid.some((id, i) => id !== stored[i])) {
+        out[c.id] = valid;
+        changed = true;
+      }
+    }
+    if (c.kind === "spellbook") spellbook = valid;
+  }
+  return changed ? Object.fromEntries(Object.entries(out).filter(([, v]) => v.length > 0)) : null;
 }

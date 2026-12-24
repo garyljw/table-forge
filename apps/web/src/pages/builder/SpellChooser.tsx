@@ -1,5 +1,5 @@
-import { useContext, useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { choiceHint, choiceMeaning, choiceName, countOf, otherNumbersFor, spellOptions, SPELL_KEY_PREFIX, type SpellModel, type SpellOption } from "../builderSpells.js";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { choiceHint, choiceMeaning, choiceName, countOf, goodPicks, otherNumbersFor, spellMatches, spellOptions, SPELL_KEY_PREFIX, type SpellModel, type SpellOption } from "../builderSpells.js";
 import { SpellColumns, SpellRow } from "./SpellRows.js";
 import { SheetViewContext } from "./sheetView.js";
 
@@ -94,7 +94,7 @@ export function SpellChooser({ model, tab, onTab, onPick, level }: SpellChooserP
           {choiceHint(model, current)}
         </p>
         <SpellsLoad model={model} />
-        <Options model={model} current={current.id} hint={`${id}-hint`} onPick={onPick} level={level} />
+        <Options key={current.id} model={model} current={current.id} hint={`${id}-hint`} onPick={onPick} level={level} />
       </div>
     </div>
   );
@@ -103,55 +103,124 @@ export function SpellChooser({ model, tab, onTab, onPick, level }: SpellChooserP
 function Options({ model, current, hint, onPick, level }: { model: SpellModel; current: string; hint: string; onPick: SpellChooserProps["onPick"]; level: "h3" | "h4" }) {
   const { glow } = useContext(SheetViewContext);
   const choice = model.choices.find((c) => c.id === current)!;
+  // Searching and "Only my picks" last until the tab changes (which remounts this).
+  const [query, setQuery] = useState("");
+  /** While "Only my picks" is on: what it showed at the last press or search, so that a spell taken out stays under the pointer. */
+  const [held, setHeld] = useState<ReadonlySet<string> | null>(null);
+  /** The list's height before it was filtered, held so that the page does not jump. */
+  const [floor, setFloor] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const searchId = useId();
+  const all = spellOptions(model, choice);
+  const good = new Set(goodPicks(model, choice));
+  const mine = all.filter((o) => o.picked || o.free || held?.has(o.id));
+  const words = query.trim();
+  const shown = (held ? mine : all).filter((o) => !words || spellMatches(o, words));
+  const filtering = held !== null || words !== "";
+  const ownNow = () => new Set(all.filter((o) => o.picked || o.free).map((o) => o.id));
+  const keepRoom = () => {
+    if (!filtering) setFloor(list.current!.offsetHeight);
+  };
+  const find = (text: string) => {
+    keepRoom();
+    setQuery(text);
+    if (held) setHeld(ownNow());
+  };
   const full = choice.count === null || (model.checked[current]?.valid.length ?? 0) >= choice.count;
+  const row = (o: SpellOption) => {
+    const on = o.picked || o.free;
+    // A wasted pick can always be taken out; a free spell cannot, unless it is also stored as a pick.
+    const off = !o.picked && (o.free || o.note !== null || full);
+    // The ability it would be cast with: a free spell's own, else this choice's, else the class's.
+    const from = o.free ? model.casting.free.find((f) => f.spellId === o.id) : model.casting.choices.find((x) => x.id === current);
+    const numbers = otherNumbersFor(model, { spell: o.spell, ability: from?.ability ?? model.casting.ability });
+    const g = glow.get(`${SPELL_KEY_PREFIX}${o.id}`);
+    return (
+      <SpellRow
+        key={o.id}
+        good={good.has(o.id)}
+        id={o.id}
+        list={current}
+        spell={o.spell}
+        name={o.name}
+        className={[on ? "is-on" : "", o.wasted ? "is-bad" : "", off && !o.free ? "is-off" : "", g && on ? `glow-${g}` : ""].filter(Boolean).join(" ")}
+        note={
+          (o.note || numbers) && (
+            <>
+              {o.note && (
+                <p className="spell-note" id={`${hint}-${o.id}`}>
+                  {o.note}
+                </p>
+              )}
+              {numbers && <p className="spell-note">{numbers}</p>}
+            </>
+          )
+        }
+        action={
+          <button
+            type="button"
+            className="spell-pick"
+            aria-pressed={on}
+            aria-label={o.picked ? `Remove ${o.name}` : o.free ? `${o.name}, already yours` : `Choose ${o.name}`}
+            aria-disabled={off || undefined}
+            aria-describedby={o.note ? `${hint}-${o.id}` : off ? hint : undefined}
+            onClick={() => !off && onPick(current, o.id)}
+          >
+            <span aria-hidden="true">{on ? "✓" : "+"}</span>
+          </button>
+        }
+      />
+    );
+  };
+  if (all.length === 0) return null;
   return (
-    <SpellColumns
-      items={spellOptions(model, choice)}
-      level={level}
-      row={(o: SpellOption) => {
-        const on = o.picked || o.free;
-        // A wasted pick can always be taken out; a free spell cannot, unless it is also stored as a pick.
-        const off = !o.picked && (o.free || o.note !== null || full);
-        // The ability it would be cast with: a free spell's own, else this choice's, else the class's.
-        const from = o.free ? model.casting.free.find((f) => f.spellId === o.id) : model.casting.choices.find((x) => x.id === current);
-        const numbers = otherNumbersFor(model, { spell: o.spell, ability: from?.ability ?? model.casting.ability });
-        const g = glow.get(`${SPELL_KEY_PREFIX}${o.id}`);
-        return (
-          <SpellRow
-            key={o.id}
-            id={o.id}
-            list={current}
-            spell={o.spell}
-            name={o.name}
-            className={[on ? "is-on" : "", o.wasted ? "is-bad" : "", off && !o.free ? "is-off" : "", g && on ? `glow-${g}` : ""].filter(Boolean).join(" ")}
-            note={
-              (o.note || numbers) && (
-                <>
-                  {o.note && (
-                    <p className="spell-note" id={`${hint}-${o.id}`}>
-                      {o.note}
-                    </p>
-                  )}
-                  {numbers && <p className="spell-note">{numbers}</p>}
-                </>
-              )
-            }
-            action={
-              <button
-                type="button"
-                className="spell-pick"
-                aria-pressed={on}
-                aria-label={o.picked ? `Remove ${o.name}` : o.free ? `${o.name}, already yours` : `Choose ${o.name}`}
-                aria-disabled={off || undefined}
-                aria-describedby={o.note ? `${hint}-${o.id}` : off ? hint : undefined}
-                onClick={() => !off && onPick(current, o.id)}
-              >
-                <span aria-hidden="true">{on ? "✓" : "+"}</span>
-              </button>
-            }
-          />
-        );
-      }}
-    />
+    <>
+      <div className="spell-find">
+        {all.length >= 8 && (
+          <>
+            <label htmlFor={searchId} className="sr-only">
+              Find a spell
+            </label>
+            <input ref={search} id={searchId} type="search" className="spell-search" placeholder="Find a spell" autoComplete="off" value={query} onChange={(e) => find(e.target.value)} />
+          </>
+        )}
+        <button
+          type="button"
+          className="spell-only"
+          aria-pressed={held !== null}
+          onClick={() => {
+            keepRoom();
+            setHeld(held ? null : ownNow());
+          }}
+        >
+          Only my picks
+        </button>
+      </div>
+      <p className="sr-only" role="status">
+        {filtering ? `${shown.length} ${shown.length === 1 ? "spell" : "spells"}` : ""}
+      </p>
+      <div ref={list} style={filtering ? { minHeight: floor } : undefined}>
+        {shown.length > 0 ? (
+          <SpellColumns items={shown} level={level} row={row} />
+        ) : held && mine.length === 0 ? (
+          <p className="spell-none">Nothing picked yet.</p>
+        ) : (
+          <p className="spell-none">
+            No spell matches “{words}”.{" "}
+            <button
+              type="button"
+              className="spell-only"
+              onClick={() => {
+                find("");
+                search.current?.focus();
+              }}
+            >
+              Clear
+            </button>
+          </p>
+        )}
+      </div>
+    </>
   );
 }

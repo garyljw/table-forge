@@ -49,6 +49,23 @@ describe("spell class and species facts", () => {
   });
 });
 
+describe("good picks", () => {
+  const picks = { kind: "suggestedSpells", spellLevel: 0, spellIds: ["zz_a", "zz_b"] };
+
+  it("allows one list per spell level on a class", () => {
+    expect(cls([picks, { ...picks, spellLevel: 1 }]).success).toBe(true);
+    expect(cls([picks, picks]).success).toBe(false);
+  });
+
+  it.each([
+    ["no spells", { ...picks, spellIds: [] }],
+    ["a spell twice", { ...picks, spellIds: ["zz_a", "zz_a"] }],
+    ["a level above 9", { ...picks, spellLevel: 10 }],
+  ])("rejects %s", (_name, fact) => {
+    expect(ClassFact.safeParse(fact).success).toBe(false);
+  });
+});
+
 describe("spell facts", () => {
   it("accepts one spell line", () => {
     expect(spell([line]).success).toBe(true);

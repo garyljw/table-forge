@@ -347,6 +347,12 @@ export const ClassFact = z.discriminatedUnion("kind", [
    */
   z.object({ ...spellChoiceShape, ...classFactBase }),
   /**
+   * Good picks of `spellLevel` from the class's list, best first, in an order that stays balanced however many are taken. Advice, not a
+   * rule: it has no source, and nothing is shown as a fact. At most one per spell level per record.
+   * Example: `{ kind: "suggestedSpells", spellLevel: 0, spellIds: ["zz_zorp-glow", "zz_zorp-flick"] }`.
+   */
+  z.object({ kind: z.literal("suggestedSpells"), spellLevel: SpellLevel, spellIds }),
+  /**
    * A feature (at class level `level`) whose rule only works with, or improves, one kind of attack, so it shows what the class is built around:
    * - `meleeWeapon`: triggers on or improves melee weapon attacks (a feature that says "when you hit with a melee weapon attack").
    * - `rangedWeapon`: the same for ranged weapon attacks.
@@ -793,6 +799,12 @@ export const RecordFacts = z.discriminatedUnion("table", [
     });
   }
   if (rf.table === "classes") {
+    const suggested = new Set<number>();
+    rf.facts.forEach((f, fi) => {
+      if (f.kind !== "suggestedSpells") return;
+      if (suggested.has(f.spellLevel)) ctx.addIssue({ code: "custom", path: ["facts", fi, "spellLevel"], message: 'At most one "suggestedSpells" fact per spell level' });
+      suggested.add(f.spellLevel);
+    });
     // One count of each kind per class level, and a class either knows its spells or prepares them, never both.
     const counted = new Set<string>();
     rf.facts.forEach((f, fi) => {

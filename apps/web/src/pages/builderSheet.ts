@@ -75,7 +75,7 @@ import {
   type TrainingSources,
   type WeaponCategory,
 } from "@table-forge/core";
-import type { AbilityKey, BuilderOptionsResponse, SkillKey } from "@table-forge/shared";
+import type { AbilityKey, BuilderOptionsResponse, SkillKey, ClassFact } from "@table-forge/shared";
 import { baseScores, parseAbilityState, type AbilityMethod, type AbilityState } from "./abilityScoreState.js";
 import {
   abilityTotals,
@@ -140,6 +140,8 @@ export interface Selection {
   /** The character's magic, what there is to choose spells for, and the stored picks (draft key `sp`) of those choices. */
   casting: Spellcasting;
   spellChoices: SpellChoice[];
+  /** Every class there is, for its good picks: a choice may use another class's list. */
+  spellClasses: { name: string; facts: ClassFact[] | null }[];
   spellPicks: ChoicePicksMap;
 }
 
@@ -181,6 +183,7 @@ export function deriveSelection(options: BuilderOptionsResponse, get: (key: stri
   return {
     casting,
     spellChoices,
+    spellClasses: baseClasses(options).map((c) => ({ name: c.summary.name, facts: c.facts })),
     spellPicks: pruneOrphans(spellChoices, parsePicks(get("sp"))),
     cls,
     subclass,
