@@ -577,6 +577,11 @@ describe("features and traits entries", () => {
   it("ignores a subclass the class does not choose at level 1", () => {
     expect(features(sheetOf({ class: "zz_fighter", subclass: "zz_path" })).map((e) => e.label)).toEqual(["Surge", "Style"]);
   });
+  it("lists no change for the line the Fighting Style panel stands for, only for the style itself", () => {
+    const keys = diffSheets(sheetOf({}), sheetOf({ class: "zz_fighter", fs: "zz_fighter:Zz%20Guarding" })).map((c) => c.key);
+    expect(keys).not.toContain("feature.zz_fighter.zz_Style");
+    expect(keys).toEqual(expect.arrayContaining(["fightingStyle", "feature.zz_fighter.zz_Surge"]));
+  });
   it("shows as a change, named rather than spelled out", () => {
     const changes = diffSheets(sheetOf({}), sheetOf({ race: "zz_folk" }));
     expect(describeChange(changes.find((c) => c.key === "feature.zz_folk.Compass")!)).toBe("New feature: Compass");

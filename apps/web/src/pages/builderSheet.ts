@@ -914,10 +914,11 @@ export function diffItems(was: readonly string[], now: readonly string[]): { add
   return { added, removed };
 }
 
-/** The entries whose value, warnings, notes or hand differ, or that gained a source tag. */
+/** The entries whose value, warnings, notes or hand differ, or that gained a source tag. A feature shown only as the Fighting Style panel is left out: the style's own entry stands for it. */
 export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
   const out: Change[] = [];
   for (const e of Object.values(after)) {
+    if (e.feature?.inStylePanel) continue;
     const change = diffEntry(before[e.key], e);
     if (change.from !== change.to || change.newTags.length > 0 || change.parts.length > 0) out.push(change);
   }
