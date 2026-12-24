@@ -1,9 +1,9 @@
 import { createContext, useContext } from "react";
 import { NONE, type SheetEntry, type SheetModel } from "../builderSheet.js";
-import { otherNumbersFor, readingLists, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingList, type SpellModel } from "../builderSpells.js";
+import { otherNumbersFor, reading, slotsWords, SPELL_KEY_PREFIX, stillToChoose, type OwnSpell, type ReadingBook, type ReadingGroup, type SpellModel } from "../builderSpells.js";
 import { SpellChooser, SpellsLoad, type SpellChooserProps } from "./SpellChooser.js";
 import { SpellRow } from "./SpellRows.js";
-import { SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
+import { entryView, SheetViewContext, SourceNames, Tallest, useEntryView } from "./sheetView.js";
 import { EntryDetail, Fold, stepsOf, useDim, useOpen, useValue } from "./sheetUi.js";
 
 /** The save DC or the spell attack bonus: pressing it shows the sum, as the vital numbers do. */
@@ -57,34 +57,62 @@ function Own({ model, own, list }: { model: SpellModel; own: OwnSpell; list: str
   );
 }
 
-/** One of the character's lists: a row naming it, with what is still to choose for it, then its spells in a grid. */
-function List({ model, list, onChoose }: { model: SpellModel; list: ReadingList; onChoose: (choiceId: string) => void }) {
+/** The links to what is still to choose: the choosing opens on that tab. */
+function Todo({ model, choices, label, onChoose }: { model: SpellModel; choices: ReadingGroup["todo"]; label: string; onChoose: (choiceId: string) => void }) {
+  if (choices.length === 0) return null;
   return (
-    <div className="spell-list">
-      <div className="spell-list-head">
-        <h3>
-          {list.title}
-          {list.count && <span className="spell-count"> {list.count}</span>}
-        </h3>
-        {list.note && <p className="spell-list-note">{list.note}</p>}
-        {list.todo.length > 0 && (
-          <ul className="spell-todo" aria-label={`Still to choose: ${list.title}`}>
-            {list.todo.map((c) => (
-              <li key={c.id}>
-                <button type="button" className="todo" onClick={() => onChoose(c.id)}>
-                  {stillToChoose(model, c)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+    <ul className="spell-todo" aria-label={`Still to choose: ${label}`}>
+      {choices.map((c) => (
+        <li key={c.id}>
+          <button type="button" className="todo" onClick={() => onChoose(c.id)}>
+            {stillToChoose(model, c)}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A small label, then its spells left to right. */
+function Group({ model, group, onChoose }: { model: SpellModel; group: ReadingGroup; onChoose: (choiceId: string) => void }) {
+  return (
+    <div className="spell-group-read">
+      <div className="spell-label">
+        <h3>{group.label}</h3>
+        {group.count && <span className="spell-count">{group.count}</span>}
+        <Todo model={model} choices={group.todo} label={group.label} onChoose={onChoose} />
       </div>
-      {model.state.spells && list.spells.length > 0 && (
+      {model.state.spells && group.spells.length > 0 && (
         <ul className="spell-grid">
-          {list.spells.map((own) => (
-            <Own key={own.id} model={model} own={own} list={list.kind} />
+          {group.spells.map((own) => (
+            <Own key={own.id} model={model} own={own} list={group.kind} />
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** The spellbook in one line. A change to a spell that is only in the book shows on this line, having no row of its own. */
+function BookLine({ model, book, onChoose }: { model: SpellModel; book: ReadingBook; onChoose: (choiceId: string) => void }) {
+  const view = useContext(SheetViewContext);
+  const sheet = useContext(SheetEntries);
+  const entries = book.unprepared.flatMap((id) => sheet[`${SPELL_KEY_PREFIX}${id}`] ?? []);
+  const marks = new Set(entries.flatMap((e) => entryView(view, e).className.split(" ")).filter(Boolean));
+  const dim = useDim(entries.flatMap(stepsOf));
+  const open = book.todo.length > 0;
+  const words = open
+    ? `${book.picked} of ${book.total} chosen`
+    : `${book.picked} ${book.picked === 1 ? "spell" : "spells"}, ${book.prepared === 0 ? "none" : book.prepared} prepared`;
+  return (
+    <div className={["spell-book", ...marks, dim && entries.length > 0 ? "dim" : ""].filter(Boolean).join(" ")}>
+      <p>Spellbook: {words}</p>
+      {open ? (
+        <Todo model={model} choices={book.todo} label="Spellbook" onChoose={onChoose} />
+      ) : (
+        <button type="button" className="quiet-btn spell-book-open" onClick={() => onChoose(book.choiceId)}>
+          See your spellbook
+        </button>
       )}
     </div>
   );
@@ -114,6 +142,7 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
   const dc = display["spells.dc"];
   const attack = display["spells.attack"];
   const slots = shown.casting.slots;
+  const { groups, book } = reading(shown);
   return (
     <section className={`sheet-spells${lit !== null ? " is-lit" : ""}${glow ? ` glow-${glow}` : ""}`} aria-labelledby="sheet-spells-title" data-key="spells">
       {lit !== null && (
@@ -128,7 +157,6 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
         {dc && <Stat entry={dc} words="what enemies need to resist" />}
         {attack && <Stat entry={attack} words="to hit with a spell" />}
         {slots && <p className="spell-slots">{slotsWords(slots)}</p>}
-        <span className="cb-space" />
         {/* One button for both, so that focus stays on it after "Done". */}
         {(choosing ? onDone : model.choices.length > 0) && (
           <button type="button" className="quiet-btn head-pick" aria-label={choosing ? undefined : "Change spells"} onClick={() => (choosing ? onDone!() : onChoose())}>
@@ -151,9 +179,10 @@ export function SpellSection({ model, shown, display, choosing, lit = null, tab,
         <SheetEntries.Provider value={display}>
           <div className="spell-body">
             <SpellsLoad model={shown} />
-            {readingLists(shown).map((l) => (
-              <List key={l.kind} model={shown} list={l} onChoose={onChoose} />
+            {groups.map((g) => (
+              <Group key={g.kind} model={shown} group={g} onChoose={onChoose} />
             ))}
+            {book && <BookLine model={shown} book={book} onChoose={onChoose} />}
           </div>
         </SheetEntries.Provider>
       )}

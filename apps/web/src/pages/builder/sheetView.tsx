@@ -57,7 +57,11 @@ export function Tallest({ hold, spare = 0, className, children }: { hold: string
 
 /** How one entry should look: dashed with a "was" note when a preview changes it, glowing right after a change. */
 export function useEntryView(e: SheetEntry | undefined) {
-  const v = useContext(SheetViewContext);
+  return entryView(useContext(SheetViewContext), e);
+}
+
+/** The same, for something that stands for several entries at once. */
+export function entryView(v: SheetView, e: SheetEntry | undefined) {
   if (!e) return { className: "", was: null as string | null, isNewTag: () => false };
   const before = v.committed?.[e.key];
   const diff = v.previewing && v.committed !== null ? diffEntry(before, e) : null;

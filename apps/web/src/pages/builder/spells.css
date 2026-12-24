@@ -1,14 +1,18 @@
 /* The Spells section of the sheet, and the same chooser in the coach on a phone. Colours are the shared names, which the coach re-points. */
 .sheet-spells { container-type: inline-size; padding: 10px 0 14px; border-top: 1.5px solid var(--ink); border-radius: 0; }
-.spell-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 24px; margin-bottom: 6px; }
+.spell-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 32px; margin-bottom: 6px; }
 .cb-sheet .spell-head h2 { font: 600 28px/1.2 var(--head); }
+/* A stat is as wide as its own words: the folded sum does not count until it is opened, and then has its room. */
 .spell-stat { max-width: 100%; }
-.cb .spell-stat-btn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 44px; margin: 0; padding: 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
-.spell-stat-btn .vit-lab { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.spell-stat .fold { width: 0; min-width: 100%; }
+.spell-stat[data-opened] { min-width: min(100%, 220px); }
+.cb .spell-stat-btn { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: start; align-items: baseline; gap: 0 8px; min-height: 44px; margin: 0; padding: 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
+.spell-stat-btn .vit-lab, .spell-stat-btn .was { grid-column: 1 / -1; }
+.spell-stat-btn .vit-lab { font-size: 12.5px; color: var(--muted); }
 .spell-num { font: 600 28px/1.05 var(--head); }
 .spell-stat-words { font-size: 13px; color: var(--muted); }
 .cb-sheet .spell-slots { align-self: center; font-size: 13.5px; color: var(--muted); }
-.sheet-spells .head-pick { align-self: center; min-height: 32px; padding: 0 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.sheet-spells .head-pick { margin-left: auto; align-self: center; min-height: 32px; padding: 0 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 
 .spell-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
 .cb .spell-tab { min-height: 44px; margin: 0; padding: 8px 14px; font: inherit; font-weight: 600; color: inherit; background: none; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap; }
@@ -19,15 +23,6 @@
 .spell-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
 .cb .spell-cols ul { list-style: none; margin: 0; padding: 0; }
 .cb .spell-group :is(h3, h4) { margin: 0; padding: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); }
-/* The sheet as read: each list is one row of words, then its spells left to right. A real grid, so opening a text moves nothing sideways. */
-.spell-list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding-top: 6px; border-bottom: 1px solid var(--border); }
-.cb-sheet .spell-list-head h3 { font: 600 19px/1.2 var(--head); color: var(--ink); }
-.spell-list-head .spell-count { font: 500 13px/1.2 "Hanken Grotesk Variable", system-ui, sans-serif; margin-left: 4px; }
-.cb .spell-list-note { margin: 0; font-size: 13px; color: var(--muted); }
-.cb .spell-list-head .spell-todo { margin-left: auto; }
-.cb-sheet .spell-todo .todo { min-height: 32px; }
-.cb .spell-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; align-items: start; margin: 0; padding: 0; list-style: none; }
-.spell-grid .spell-name { padding-block: 5px; }
 .spell { border-bottom: 1px solid var(--border); border-radius: 6px; }
 .spell.is-on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .spell.is-off .spell-name { opacity: 0.7; }
@@ -49,6 +44,24 @@
 .spell-facts div { display: flex; flex-wrap: wrap; gap: 0 6px; }
 .spell-facts dt { font-weight: 700; }
 .spell-facts dd { margin: 0; }
+/* The sheet as read: one calm block. Small labels, spells told apart by space alone, their names in line with the labels. */
+.spell-group-read + .spell-group-read { margin-top: 14px; }
+.spell-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-bottom: 4px; }
+.cb-sheet .spell-label h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.spell-label .spell-count { font-size: 13px; color: var(--muted); }
+.cb-sheet .spell-todo .todo { min-height: 32px; }
+/* A real grid, so opening a text moves nothing sideways. Each spell reaches 6px past its column for its outline and wash. */
+.cb .spell-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 24px; align-items: start; margin: 0; padding: 0; list-style: none; }
+.spell-grid .spell { margin-inline: -6px; border-bottom: 0; }
+.cb .spell-grid .spell-name { padding-block: 4px; }
+@media (hover: hover) {
+  .spell-grid .spell-name:hover { background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 6px; }
+}
+.spell-book { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
+.cb-sheet .spell-book p { font-size: 14px; }
+.cb-sheet .spell-book-open { min-height: 32px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.spell-book.is-preview { outline: 1.5px dashed var(--accent); outline-offset: 2px; }
+
 .cb .spell-todo { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 0; list-style: none; }
 .cb .spell-clear { margin-top: 8px; }
 
@@ -66,6 +79,11 @@
 @container (max-width: 860px) {
   .spell-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The words under each number, so that the header stays one row. */
+@container (max-width: 900px) {
+  .spell-stat-words { grid-column: 1 / -1; }
+  .cb-sheet .spell-slots { flex: 1 1 140px; }
+}
 @container (max-width: 720px) {
   .cb .spell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -81,7 +99,13 @@
   .cb .spell-grid { grid-template-columns: minmax(0, 1fr); }
   .spell-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .cb .spell-tab { flex: none; }
-  .cb-sheet .spell-todo .todo, .sheet-spells .head-pick { min-height: 44px; }
+  .cb-sheet .spell-todo .todo, .cb-sheet .spell-book-open, .sheet-spells .head-pick { min-height: 44px; }
+  /* The title on its own line, the two numbers side by side, then the slots with the button. */
+  .spell-head { column-gap: 16px; }
+  .cb-sheet .spell-head:has(.spell-stat) h2 { flex-basis: 100%; }
+  .spell-head .spell-stat { flex: 1 1 calc(50% - 8px); }
+  .spell-head .spell-stat[data-opened] { flex-basis: 100%; }
+  .cb-sheet .spell-head:has(.spell-stat) .spell-slots { flex: 1; }
 }
 
 .spell-about { max-width: 72ch; margin: 8px 0 0; font-size: 14px; }

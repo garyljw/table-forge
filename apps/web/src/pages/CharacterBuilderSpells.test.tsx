@@ -4,6 +4,9 @@ import { memoryLocation } from "wouter/memory-location";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CharacterBuilderPage } from "./CharacterBuilderPage.js";
 import { closeAllPopups } from "./builder/Popup.js";
+import { SheetViewContext, type SheetView } from "./builder/sheetView.js";
+import { SpellSection } from "./builder/SpellSection.js";
+import type { SpellModel } from "./builderSpells.js";
 
 // All classes, races and spells are invented.
 const source = { featureId: null, name: "Zz Magic" };
@@ -210,7 +213,7 @@ describe("a class that knows its spells", () => {
     await open({ class: "zz_singer", sp: "zz_singer%23cantrips=zz_spark;zz_singer%23known=zz_bolt", ...SCORES });
     // Another step: the section is only for reading.
     press(stepBtn("Race")!);
-    expect(await inSection().findByRole("heading", { name: /^Spells you know/ })).toBeTruthy();
+    expect(await inSection().findByRole("heading", { name: "Uses a spell slot (spells you know)" })).toBeTruthy();
     expect(inSection().queryByRole("tab")).toBeNull();
     expect(section().textContent).toContain("Zz Bolt");
     expect(section().textContent).not.toContain("Zz Calm");
@@ -426,8 +429,7 @@ describe("what is being chosen, in words", () => {
     press(plus("Zz Bolt"));
     noOldWords();
     press(stepBtn("Race")!);
-    expect(section().textContent).toContain("The spells you can cast today.");
-    expect(section().textContent).toContain("All of it is prepared.");
+    expect(section().textContent).toContain("Uses a spell slot (prepared)");
     noOldWords();
   });
 
@@ -450,70 +452,79 @@ describe("the section as it is read", () => {
     await open({ ...SCORES, ...values });
     press(stepBtn("Race")!);
   }
-  const lists = () =>
-    [...section().querySelectorAll(".spell-list")].map((l) => ({
-      head: l.querySelector("h3")!.textContent,
-      note: l.querySelector(".spell-list-note")?.textContent ?? null,
-      spells: [...l.querySelectorAll(".spell-name b")].map((b) => b.textContent),
+  const groups = () =>
+    [...section().querySelectorAll(".spell-group-read")].map((g) => ({
+      label: g.querySelector("h3")!.textContent,
+      count: g.querySelector(".spell-count")?.textContent ?? null,
+      spells: [...g.querySelectorAll(".spell-name b")].map((b) => b.textContent),
     }));
-  const heads = () => lists().map((l) => l.head);
+  const book = () => section().querySelector(".spell-book p")?.textContent ?? null;
   const picks = (p: Record<string, string>) => ({ sp: Object.entries(p).map(([k, v]) => `${k.replace("#", "%23")}=${v}`).join(";") });
+  const listed = (name: string) => inSection().findByRole("button", { name: new RegExp(`${name} in a line`) });
 
-  it("shows a wizard's prepared spells first, with none prepared yet", async () => {
-    await read({ class: "zz_scholar", ...picks({ "zz_scholar#cantrips": "zz_chill,zz_spark", "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig" }) });
-    await inSection().findByRole("button", { name: /Zz Chill in a line/ });
-    expect(lists()).toEqual([
-      { head: "Prepared spells 0 of 2", note: "The spells you can cast today.", spells: [] },
-      { head: "Cantrips 2 of 2", note: "Always prepared: cast them as often as you like.", spells: ["Zz Chill", "Zz Spark"] },
-      { head: "Spellbook 3 of 3", note: "The rest of your book. Prepare a spell to cast it.", spells: ["Zz Bolt", "Zz Calm", "Zz Dig"] },
+  it("lists cantrips then what uses a slot, with the spellbook as one line and nothing unprepared in it", async () => {
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#cantrips": "zz_chill,zz_spark", "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig", "zz_scholar#ready": "zz_calm" }) });
+    await listed("Zz Calm");
+    expect(groups()).toEqual([
+      { label: "Any time (cantrips)", count: null, spells: ["Zz Chill", "Zz Spark"] },
+      { label: "Uses a spell slot (prepared)", count: "1 of 2", spells: ["Zz Calm"] },
     ]);
+    expect(book()).toBe("Spellbook: 3 spells, 1 prepared");
+    expect(section().textContent).not.toContain("Zz Bolt");
     expect(inSection().queryByRole("group", { name: "Hurt enemies" })).toBeNull();
+    press(inSection().getByRole("button", { name: "See your spellbook" }));
+    expect(tab(/^Spellbook/).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("lists a prepared spell once, and says when the whole book is prepared", async () => {
-    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig", "zz_scholar#ready": "zz_calm" }) });
-    await inSection().findByRole("button", { name: /Zz Calm in a line/ });
-    expect(lists()[0]!.spells).toEqual(["Zz Calm"]);
-    expect(lists()[2]).toMatchObject({ head: "Spellbook 3 of 3", spells: ["Zz Bolt", "Zz Dig"] });
+  it("words the spellbook line for none, one and an unfinished book", async () => {
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt,zz_calm,zz_dig" }) });
+    await inSection().findByRole("button", { name: "Choose 2 spells to prepare" });
+    expect(book()).toBe("Spellbook: 3 spells, none prepared");
+    expect(groups().at(-1)).toEqual({ label: "Uses a spell slot (prepared)", count: "0 of 2", spells: [] });
     cleanup();
-    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt,zz_calm", "zz_scholar#ready": "zz_bolt,zz_calm" }) });
-    await inSection().findByRole("button", { name: /Zz Calm in a line/ });
-    expect(lists()[2]).toEqual({ head: "Spellbook 2 of 3", note: "All of it is prepared.", spells: [] });
+    await read({ class: "zz_scholar", ...picks({ "zz_scholar#spellbook": "zz_bolt" }) });
+    expect(book()).toBe("Spellbook: 1 of 3 chosen");
+    expect(inSection().queryByRole("button", { name: "See your spellbook" })).toBeNull();
+    press(inSection().getByRole("button", { name: "Choose 2 spells for your spellbook" }));
+    expect(tab(/^Spellbook/).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("does not count a domain's free spell", async () => {
+  it("does not count a domain's free spell, and says where it comes from", async () => {
     await read({ class: "zz_priest", subclass: "zz_order" });
-    await inSection().findByRole("button", { name: /Zz Ward in a line/ });
-    expect(heads()).toEqual(["Prepared spells 0 of 1", "Cantrips 0 of 2"]);
-    expect(lists()[0]!.spells).toEqual(["Zz Ward"]);
+    await listed("Zz Ward");
+    expect(groups()).toEqual([
+      { label: "Any time (cantrips)", count: "0 of 2", spells: [] },
+      { label: "Uses a spell slot (prepared)", count: "0 of 1", spells: ["Zz Ward"] },
+    ]);
+    expect(section().textContent).toContain("Free from Zz Order.");
+    expect(book()).toBeNull();
   });
 
-  it("puts the spells a bard knows first, with no note", async () => {
+  it("names a knowing class's spells", async () => {
     await read({ class: "zz_singer", ...picks({ "zz_singer#known": "zz_bolt" }) });
-    await inSection().findByRole("button", { name: /Zz Bolt in a line/ });
-    expect(heads()).toEqual(["Spells you know 1 of 2", "Cantrips 0 of 2"]);
-    expect(lists()[0]!.note).toBeNull();
+    await listed("Zz Bolt");
+    expect(groups().map((g) => g.label)).toEqual(["Any time (cantrips)", "Uses a spell slot (spells you know)"]);
   });
 
   it("has cantrips only for a race's cantrip", async () => {
     await open({ class: "zz_brawler", race: "zz_elf", ...SCORES });
     expect(await inSection().findByRole("button", { name: "Zz Elf: choose a cantrip" })).toBeTruthy();
-    expect(heads()).toEqual(["Cantrips 0 of 1"]);
+    expect(groups()).toEqual([{ label: "Any time (cantrips)", count: "0 of 1", spells: [] }]);
   });
 
-  it("links every choice still open to its own tab, beside its list", async () => {
+  it("links every choice still open to its own tab, beside its label", async () => {
     await open({ class: "zz_scholar", race: "zz_elf", ...SCORES });
     const links: [string, RegExp, string][] = [
-      ["Choose 2 spells to prepare", /^Prepared spells/, "Prepared spells"],
-      ["Choose 2 cantrips", /^Cantrips/, "Cantrips"],
-      ["Zz Elf: choose a cantrip", /^Zz Elf cantrip/, "Cantrips"],
-      ["Choose 3 spells for your spellbook", /^Spellbook/, "Spellbook"],
+      ["Choose 2 cantrips", /^Cantrips/, "Any time (cantrips)"],
+      ["Zz Elf: choose a cantrip", /^Zz Elf cantrip/, "Any time (cantrips)"],
+      ["Choose 2 spells to prepare", /^Prepared spells/, "Uses a spell slot (prepared)"],
+      ["Choose 3 spells for your spellbook", /^Spellbook/, "Spellbook: 0 of 3 chosen"],
     ];
-    for (const [name, onTab, list] of links) {
+    for (const [name, onTab, beside] of links) {
       press(stepBtn("Race")!);
       if (stepBtn("Race")!.getAttribute("aria-expanded") !== "true") press(stepBtn("Race")!);
       const link = await inSection().findByRole("button", { name });
-      expect(link.closest(".spell-list")!.querySelector("h3")!.textContent).toContain(list);
+      expect(link.closest(".spell-group-read, .spell-book")!.textContent).toContain(beside);
       press(link);
       expect(tab(onTab).getAttribute("aria-selected")).toBe("true");
     }
@@ -529,5 +540,33 @@ describe("the section as it is read", () => {
     expect(document.activeElement).toBe(done);
     press(done);
     expect(document.activeElement).toBe(inSection().getByRole("button", { name: "Change spells" }));
+  });
+});
+
+describe("a change to a spell that is only in the book", () => {
+  const entry = (text: string) => ({ key: "spell.zz_bolt", label: "Zz Bolt", kind: "text" as const, text, tags: [], explain: "" });
+  const model = {
+    casting: { slots: { count: 2, recovery: "longRest" }, spellbook: {}, free: [], choices: [] },
+    choices: [{ id: "zz#spellbook", kind: "spellbook", count: 1, spellLevel: 1, ownerName: "Zz", ownerRole: "class" }],
+    checked: { "zz#spellbook": { valid: ["zz_bolt"], picks: ["zz_bolt"], complete: true, problems: [] } },
+    state: { spells: [], failed: false },
+    magic: true,
+    byId: new Map(),
+    lists: [],
+  } as unknown as SpellModel;
+  const line = (view: Partial<SheetView>) => {
+    cleanup();
+    render(
+      <SheetViewContext.Provider value={{ committed: null, previewing: false, glow: new Map(), ...view }}>
+        <SpellSection model={model} shown={model} display={{ "spell.zz_bolt": entry("new") }} choosing={false} tab={null} onTab={() => {}} onPick={() => {}} onChoose={() => {}} hold="" />
+      </SheetViewContext.Provider>,
+    );
+    return section().querySelector(".spell-book")!.className;
+  };
+
+  it("glows or previews on the spellbook line", () => {
+    expect(line({})).toBe("spell-book");
+    expect(line({ glow: new Map([["spell.zz_bolt", "a"]]) })).toBe("spell-book glow-a");
+    expect(line({ previewing: true, committed: { "spell.zz_bolt": entry("old") } })).toBe("spell-book is-preview");
   });
 });

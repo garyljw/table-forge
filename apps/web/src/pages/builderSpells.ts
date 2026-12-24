@@ -82,10 +82,8 @@ export interface OwnSpell {
 }
 
 export type SpellListKind = "cantrips" | "spellbook" | "ready" | "known" | "spells";
-const LIST_TITLES: Record<SpellListKind, string> = { cantrips: "Cantrips", spellbook: "Spellbook", ready: "Prepared spells", known: "Spells you know", spells: "Spells" };
 export interface OwnList {
   kind: SpellListKind;
-  title: string;
   spells: OwnSpell[];
 }
 
@@ -140,49 +138,57 @@ export function spellModel(s: Pick<Selection, "casting" | "spellChoices" | "spel
   };
   const lists = (["cantrips", "spellbook", "ready", "known", "spells"] as const)
     .filter((k) => k !== "spells" || home === "spells")
-    .map((kind) => ({ kind, title: LIST_TITLES[kind], spells: of(kind) }))
+    .map((kind) => ({ kind, spells: of(kind) }))
     .filter((l) => l.spells.length > 0);
   return { casting, choices, checked, state, magic: hasMagic(casting), byId, lists };
 }
 
-export interface ReadingList {
-  kind: SpellListKind;
-  title: string;
+export interface ReadingGroup {
+  kind: "cantrips" | "levelled";
+  label: string;
   spells: OwnSpell[];
-  /** "1 of 4": the picks that count, of the choices feeding this list; null when nothing is chosen for it. */
+  /** "1 of 4", only while something is left to choose. */
   count: string | null;
-  note: string | null;
-  /** The choices that feed this list and still need something. */
+  /** The choices that feed this group and still need something. */
   todo: SpellChoice[];
 }
 
-/**
- * The character's spells as the sheet is read: what can be cast (prepared or known), then cantrips, then the rest of the
- * spellbook. A list with something to choose shows even while empty, and no spell is listed both as prepared and in the book.
- */
-export function readingLists(m: SpellModel): ReadingList[] {
+/** The spellbook as one line: what is in it, not what each spell is. */
+export interface ReadingBook {
+  choiceId: string;
+  picked: number;
+  total: number;
+  prepared: number;
+  /** The spells in the book that are not prepared, so are listed nowhere else. */
+  unprepared: string[];
+  todo: SpellChoice[];
+}
+
+/** The character's spells as the sheet is read: what can be cast (cantrips, then spells of a level), and the spellbook as a line. */
+export function reading(m: SpellModel): { groups: ReadingGroup[]; book: ReadingBook | null } {
   const has = (kind: SpellChoice["kind"]) => m.choices.some((c) => c.kind === kind);
   const main: SpellListKind = has("ready") ? "ready" : has("known") ? "known" : "spells";
   const spellsIn = (kind: SpellListKind) => m.lists.find((l) => l.kind === kind)?.spells ?? [];
-  const feeds: [SpellListKind, (c: SpellChoice) => boolean][] = [
-    [main, (c) => c.kind === "ready" || c.kind === "known" || (c.kind === "extra" && c.spellLevel > 0)],
-    ["cantrips", (c) => c.kind === "cantrips" || (c.kind === "extra" && c.spellLevel === 0)],
-    ["spellbook", (c) => c.kind === "spellbook"],
+  const open = (choices: SpellChoice[]) => choices.filter((c) => !choiceDone(m, c));
+  const levelledLabel = !m.casting.slots ? "Spells" : main === "ready" ? "Uses a spell slot (prepared)" : main === "known" ? "Uses a spell slot (spells you know)" : "Uses a spell slot";
+  const feeds: [ReadingGroup["kind"], string, OwnSpell[], (c: SpellChoice) => boolean][] = [
+    ["cantrips", "Any time (cantrips)", spellsIn("cantrips"), (c) => c.kind === "cantrips" || (c.kind === "extra" && c.spellLevel === 0)],
+    ["levelled", levelledLabel, spellsIn(main), (c) => c.kind === "ready" || c.kind === "known" || (c.kind === "extra" && c.spellLevel > 0)],
   ];
-  const prepared = new Set(spellsIn(main).map((s) => s.id));
-  return feeds.flatMap(([kind, feedsIt]): ReadingList[] => {
+  const groups = feeds.flatMap(([kind, label, spells, feedsIt]): ReadingGroup[] => {
     const choices = m.choices.filter(feedsIt);
-    const all = spellsIn(kind);
-    if (choices.length === 0 && all.length === 0) return [];
-    const spells = kind === "spellbook" ? all.filter((s) => !prepared.has(s.id)) : all;
+    if (choices.length === 0 && spells.length === 0) return [];
+    const todo = open(choices);
     const picked = choices.reduce((n, c) => n + Math.min(m.checked[c.id]?.valid.length ?? 0, c.count ?? Infinity), 0);
     const total = choices.some((c) => c.count === null) ? "?" : choices.reduce((n, c) => n + c.count!, 0);
-    let note: string | null = null;
-    if (kind === "ready") note = "The spells you can cast today.";
-    else if (kind === "cantrips") note = "Always prepared: cast them as often as you like.";
-    else if (kind === "spellbook" && all.length > 0) note = spells.length > 0 ? "The rest of your book. Prepare a spell to cast it." : "All of it is prepared.";
-    return [{ kind, title: LIST_TITLES[kind], spells, count: choices.length > 0 ? `${picked} of ${total}` : null, note, todo: choices.filter((c) => !choiceDone(m, c)) }];
+    return [{ kind, label, spells, count: todo.length > 0 ? `${picked} of ${total}` : null, todo }];
   });
+  const choice = m.choices.find((c) => c.kind === "spellbook");
+  if (!choice) return { groups, book: null };
+  const written = m.checked[choice.id]?.valid ?? [];
+  const prepared = new Set(spellsIn(main).map((s) => s.id));
+  const unprepared = written.filter((id) => !prepared.has(id));
+  return { groups, book: { choiceId: choice.id, picked: written.length, total: choice.count ?? 0, prepared: written.length - unprepared.length, unprepared, todo: open([choice]) } };
 }
 
 /** The name of a choice, as on its tab. */

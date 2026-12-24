@@ -26,9 +26,19 @@ So the coach never holds the spell list, and **can stay narrow**.
 - **Search** over names and summaries.
 - **Starting above level 1**, the coach splits the choosing into steps (8 from 1st level, then 4 from 2nd, then 2 from 3rd) and keeps to what could have been learned level by level.
 
+## Reading the sheet (owner, 2026-12-24)
+- One block of the spells you can cast, in three columns, under two quiet labels: "Any time (cantrips)", then "Uses a spell slot (prepared)". Whitespace separates spells, not lines or boxes.
+- Counts show only while something is left to choose.
+- The spellbook is one line, "Spellbook: 6 spells, 4 prepared", with a link to its page. Unprepared spells are not listed on the sheet.
+
+## The spellbook page (owner, 2026-12-24)
+- Every spell the character has, with its full text, the prepared ones marked. Spells can be prepared and swapped there too. Other casters get the same page as "Your spells".
+- **Status effects are explained**: where a spell causes a condition, the page says what that condition does, from the conditions already in the rules data. Which spell causes which is recorded as a fact and checked against the book, never read out of the text: some spells only mention a condition.
+- It may be styled like a book later.
+
 ## Playing
 - One column for cantrips and one for each spell level, with that level's slots at the top.
-- Only spells that are ready are shown. The rest of the book is behind a button.
+- Only spells that are ready are shown. The rest of the book is on the spellbook page.
 - Cast uses the lowest slot that works. Opening a spell offers bigger slots, with what they add.
 - A rest button brings slots back (long rest, or short rest for a Warlock).
 - Attack cantrips also appear under Attacks.
