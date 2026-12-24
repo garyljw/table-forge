@@ -5,7 +5,7 @@ import { getBackground, getClass, getSpecies } from "../../api/rules.js";
 import { Markdown } from "../../components/Markdown.js";
 import { joinList } from "../../format.js";
 import { useApi } from "../../hooks/useApi.js";
-import type { SheetEntry, SheetModel } from "../builderSheet.js";
+import { diffEntry, type SheetEntry, type SheetModel } from "../builderSheet.js";
 import type { SheetFeature } from "../builderFeatures.js";
 import type { BackgroundOption, ClassOption, SpeciesOption } from "../builderLogic.js";
 import type { StepId } from "../builderSteps.js";
@@ -14,7 +14,7 @@ import { useOpener } from "./Picker.js";
 import { Meaning, Prompt } from "./parts.js";
 import { keepInPlace } from "./reveal.js";
 import { SheetViewContext, SourceNames, useSettled } from "./sheetView.js";
-import { Fold, SheetUiContext, stepsOf, useDim, useOpen } from "./sheetUi.js";
+import { Chips, Fold, SheetUiContext, stepsOf, useDim, useOpen } from "./sheetUi.js";
 
 const GROUPS: readonly [FeatureUse, string][] = [
   ["turn", "On your turn"],
@@ -65,7 +65,47 @@ const From = ({ feature }: { feature: SheetFeature }) => (
   </p>
 );
 
-/** `todo` is as picked, not as a preview would leave it; `changed` marks a pick a preview would change. */
+/** The character's own numbers, under the summary. Each wraps as a whole. */
+function Numbers({ numbers }: { numbers: SheetFeature["numbers"] }) {
+  if (!numbers) return null;
+  return (
+    <>
+      {" "}
+      <span className="feat-nums">
+        {numbers.map((n) => (
+          <span key={n.shows} className={`feat-num${n.unknown ? " is-unknown" : ""}`}>
+            {n.before}
+            {n.strong && <b>{n.strong}</b>}
+            {n.after}
+            {/* So a screen reader pauses between them. */}
+            <span className="sr-only">. </span>
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+/** Where each number comes from: its sum as chips, or one plain line. */
+function HowWorkedOut({ numbers }: { numbers: SheetFeature["numbers"] }) {
+  return numbers?.map((n) =>
+    n.parts.length > 0 ? (
+      <div key={n.shows} className="feat-how">
+        <p>
+          {n.before}
+          {n.strong}
+          {n.after}:
+        </p>
+        <Chips parts={n.parts} />
+        {n.note && <p>{n.note}</p>}
+      </div>
+    ) : (
+      <p key={n.shows}>{n.note}</p>
+    ),
+  );
+}
+
+/** `todo` is as picked, not as a preview would leave it; `changed` marks a pick or number a preview would change. */
 function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheetEntry; added: boolean; changed: boolean; todo?: SheetFeature["todo"]; onOpenStep?: (id: StepId, what?: string) => void }) {
   const opener = useOpener();
   const at = useOpen(entry.key, entry.label);
@@ -88,6 +128,7 @@ function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheet
           {entry.feature.pick && `: ${entry.feature.pick}`}
         </b>{" "}
         <span>{entry.text}</span>
+        <Numbers numbers={entry.feature.numbers} />
       </button>
       {todo && (
         <button type="button" className="todo" aria-label={`Still to choose: ${entry.label}`} onClick={() => onOpenStep?.(todo.step, todo.what)} {...opener(`about:${todo.what}`)}>
@@ -97,6 +138,7 @@ function Line({ entry, added, changed, todo, onOpenStep }: { entry: FeatureSheet
       <SourceNames tags={entry.tags} />
       <Fold at={at}>
         <From feature={entry.feature} />
+        <HowWorkedOut numbers={entry.feature.numbers} />
         <FeatureText entry={entry} />
       </Fold>
     </li>
@@ -190,7 +232,7 @@ export function Features({ display, cls, subclass, race, subrace, background, on
                     key={e.key}
                     entry={e}
                     added={comparing && !committed[e.key]}
-                    changed={comparing && !!committed[e.key] && committed[e.key]!.feature?.pick !== e.feature.pick}
+                    changed={comparing && !!committed[e.key] && diffEntry(committed[e.key], e).parts.length > 0}
                     todo={settled[e.key]?.feature?.todo}
                     onOpenStep={onOpenStep}
                   />

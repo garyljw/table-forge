@@ -281,6 +281,11 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .feat { border-top: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; font-size: 14px; }
 .cb-sheet .feat-btn { display: block; width: 100%; min-height: 28px; padding: 2px 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; line-height: 1.35; }
 .cb-sheet .feat-btn:hover { background: var(--wash); }
+/* The character's own numbers on a line: each item wraps as a whole. */
+.feat-nums { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; }
+.feat-num b { font-weight: 700; }
+.feat-num.is-unknown { color: var(--soft); }
+.cb-sheet .feat .feat-how p { margin: 6px 0 4px; }
 .cb .feat.is-added { color: var(--hot); }
 .cb .feat.is-added .feat-btn::before { content: "+ " / ""; }
 .cb .feat.is-removed { color: var(--soft); }

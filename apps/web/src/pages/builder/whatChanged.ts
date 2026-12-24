@@ -6,6 +6,7 @@ import { formatModifier } from "../builderLogic.js";
 import { ABILITY_ORDER } from "@table-forge/core";
 import { FIGHTING_STYLE_KEY } from "../builderArmor.js";
 import { ATTACK_KEY_PREFIX, UNARMED_KEY } from "../builderAttacks.js";
+import { changedNumbers } from "../builderFeatureNumbers.js";
 import { FEATURE_KEY_PREFIX } from "../builderFeatures.js";
 import { NONE, abilityKey, diffEntry, diffItems, type SheetEntry, type SheetModel } from "../builderSheet.js";
 
@@ -69,7 +70,18 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
   // A feature that only fills the Fighting Style panel has no line of its own, so it is not counted.
   const features = Object.values(after).filter((e) => e.key.startsWith(FEATURE_KEY_PREFIX) && !before[e.key] && !e.feature?.inStylePanel);
   if (features.length > 0) say("features", "Features", namesOf(features.map((e) => e.label)));
-  for (const e of Object.values(after)) if (e.feature?.pick && before[e.key] && before[e.key]!.feature?.pick !== e.feature.pick) say(e.key, `${e.label}: ${e.feature.pick}`);
+  /** A feature's numbers that are new on a line that was already there. One still waiting for scores is not news. */
+  const numbersOf = (e: SheetEntry) => {
+    const was = before[e.key]?.feature;
+    return was && e.feature ? changedNumbers(was.numbers, e.feature.numbers?.filter((n) => !n.unknown), false) : [];
+  };
+  // One line for a feature: a changed pick takes its numbers with it.
+  const picked = new Set<string>();
+  for (const e of Object.values(after)) {
+    if (!e.feature?.pick || !before[e.key] || before[e.key]!.feature?.pick === e.feature.pick) continue;
+    picked.add(e.key);
+    say(e.key, `${e.label}: ${[e.feature.pick, ...numbersOf(e)].join(", ")}`);
+  }
   for (const e of [...skills, ...saves]) {
     const note = gained(e);
     if (note) say(e.key, withValue(e), note);
@@ -80,6 +92,10 @@ export function whatChanged(before: SheetModel, after: SheetModel): ChangeLine[]
     if (e && typeof e.modifier === "number") say(e.key, `${e.label} ${e.text}`, `modifier ${formatModifier(e.modifier)}`);
   }
   for (const e of [...skills, ...saves]) movedOnly(e);
+  for (const e of entries) {
+    const numbers = picked.has(e.key) ? [] : numbersOf(e);
+    if (numbers.length > 0) say(e.key, `${e.label}: ${numbers.join(", ")}`);
+  }
   value("hitDice");
   for (const [key, label] of LISTS) {
     const e = after[key];

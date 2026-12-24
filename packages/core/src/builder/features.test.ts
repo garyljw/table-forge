@@ -33,6 +33,11 @@ describe("characterFeatures", () => {
     expect(characterFeatures({}, 1)).toEqual([]);
     expect(characterFeatures({ cls: rec<ClassFact>("zz_class", null), race: null }, 1)).toEqual([]);
   });
+  it("carries a feature's recorded numbers", () => {
+    const numbers = [{ shows: "check" as const, skill: "history" as const }];
+    const got = characterFeatures({ race: rec("zz_race", [{ ...sf("Compass"), numbers } as SpeciesFact]) }, 1);
+    expect(got[0]!.numbers).toEqual(numbers);
+  });
   it("is not a rule fact", () => {
     expect(classRuleFacts([cf("Zed", 1)])).toEqual([]);
   });

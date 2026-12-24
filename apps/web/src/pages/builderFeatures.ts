@@ -1,5 +1,6 @@
 /** The sheet entries for features and traits: one line each, from the recorded `feature` facts only. */
-import { characterFeatures, featurePickWords, fightingStyleChoice, type CharacterFeature, type OwnerRole } from "@table-forge/core";
+import { characterFeatures, featureNumbers, featurePickWords, fightingStyleChoice, type CharacterFeature, type Modifiers, type OwnerRole } from "@table-forge/core";
+import { sheetNumber, type SheetNumber } from "./builderFeatureNumbers.js";
 import { BUILDER_LEVEL, STEP_OF_ROLE, choiceSources, type Selection, type SheetEntry } from "./builderSheet.js";
 import { joinAnd } from "./builderPicks.js";
 
@@ -11,13 +12,16 @@ export interface SheetFeature extends Pick<CharacterFeature, "role" | "recordId"
   owner: string;
   /** True for the Fighting Style feature while the class offers the choice: the Fighting Style panel stands for it, so it is not listed twice. */
   inStylePanel: boolean;
+  /** The character's own numbers for this feature, in recorded order. */
+  numbers?: SheetNumber[];
   /** What the player picked for this feature, shown after its name. */
   pick?: string;
   /** Set while a pick for this feature is still to make: the step, and the choice in it. */
   todo?: { step: "class" | "race"; what: string };
 }
 
-export function featureEntries(s: Selection): SheetEntry[] {
+/** `mods` is null while any ability has no score. */
+export function featureEntries(s: Selection, mods: Modifiers | null, proficiencyBonus: number): SheetEntry[] {
   const sources = choiceSources(s);
   const owners: Record<OwnerRole, string> = {
     class: sources.cls?.name ?? "",
@@ -36,6 +40,12 @@ export function featureEntries(s: Selection): SheetEntry[] {
     const choices = s.featureChoices.filter((c) => c.recordId === f.recordId && (c.featureId !== null ? c.featureId === f.featureId : c.sourceName === f.name));
     const pick = choices.map((c) => joinAnd(featurePickWords(s.featureChecked[c.id]!))).filter(Boolean).join("; ");
     const open = choices.find((c) => !s.featureChecked[c.id]!.complete);
+    // The ancestor is picked for the record, and may decide numbers on its other lines.
+    const ancestry = s.featureChoices.find((c) => c.recordId === f.recordId && c.choice === "dragonAncestor");
+    const ancestor = ancestry ? s.featureChecked[ancestry.id]!.option : null;
+    const numbers = featureNumbers(f.numbers ?? [], { level: BUILDER_LEVEL, proficiencyBonus, mods, ancestor }).map((n) =>
+      sheetNumber(n, { role: f.role, owner, ancestor: ancestor?.name ?? null }),
+    );
     return {
       key: `${FEATURE_KEY_PREFIX}${f.recordId}.${f.featureId ?? f.name}`,
       label: f.name,
@@ -50,6 +60,7 @@ export function featureEntries(s: Selection): SheetEntry[] {
         use: f.use,
         owner,
         inStylePanel,
+        ...(numbers.length > 0 ? { numbers } : {}),
         ...(pick ? { pick } : {}),
         ...(open ? { todo: { step: open.step, what: `feature:${open.id}` } } : {}),
       },

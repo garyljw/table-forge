@@ -96,6 +96,7 @@ import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
 import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
+import { changedNumbers } from "./builderFeatureNumbers.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -417,7 +418,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing, equipment.items));
-  for (const e of featureEntries(s)) add(e);
+  for (const e of featureEntries(s, finalModifiers(m), proficiencyBonus(BUILDER_LEVEL))) add(e);
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -884,7 +885,9 @@ export function diffEntry(was: SheetEntry | undefined, e: SheetEntry): Change {
   const newTags = training.length > 0 ? [] : added;
   // A feature's pick is shown after its name, not in its text.
   const picked = was?.feature && e.feature && was.feature.pick !== e.feature.pick ? [e.feature.pick ?? "not picked"] : [];
-  const parts = was ? [...picked, ...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
+  // A feature's own numbers are shown under its text.
+  const numbers = was?.feature && e.feature ? changedNumbers(was.feature.numbers, e.feature.numbers) : [];
+  const parts = was ? [...picked, ...numbers, ...training, ...messageChanges(was.messages ?? [], e.messages ?? []), ...(was.attack && e.attack ? attackChanges(was.attack, e.attack) : [])] : [];
   return { key: e.key, label: e.label, kind: e.kind, from, to: e.text, newTags, parts };
 }
 

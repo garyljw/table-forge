@@ -209,8 +209,62 @@ const taglineFact = z.object({ kind: z.literal("tagline"), text: z.string().trim
  */
 const goodForFact = z.object({ kind: z.literal("goodFor"), items: z.array(z.string().trim().min(1).max(60)).min(1).max(4) });
 
+/** A roll as written, such as "2d6". */
+const DiceRoll = z.string().regex(/^[1-9]\d?d[1-9]\d{0,2}$/);
+
+/** Values that change with level: each step holds from its `level` on, in ascending level order. */
+const levelSteps = <T extends z.ZodRawShape>(value: T) =>
+  z
+    .array(z.object({ level: z.number().int().min(1).max(20), ...value }))
+    .min(1)
+    .refine((a) => (a as { level: number }[]).every((d, i, all) => i === 0 || d.level > all[i - 1]!.level), "Step levels must be strictly ascending");
+
+const DiceSteps = levelSteps({ dice: DiceRoll });
+
+/**
+ * How big a feature's number is: the dice at the character's level, plus the flat number at that level, plus one ability's modifier,
+ * plus a share of the level (`times`, or `half` rounded up); `min` is the least it can be. At least one of the first four.
+ */
+export const FeatureAmount = z
+  .strictObject({
+    dice: DiceSteps.optional(),
+    flat: levelSteps({ amount: z.number().int().min(1).max(100) }).optional(),
+    ability: AbilityKey.optional(),
+    levels: z.union([z.strictObject({ times: z.number().int().min(1).max(20) }), z.strictObject({ half: z.literal(true) })]).optional(),
+    min: z.number().int().min(0).max(20).optional(),
+  })
+  .refine((a) => a.dice !== undefined || a.flat !== undefined || a.ability !== undefined || a.levels !== undefined, "An amount needs dice, a flat number, an ability or levels")
+  .refine((a) => a.min === undefined || a.dice === undefined, "A minimum cannot be used with dice");
+export type FeatureAmount = z.infer<typeof FeatureAmount>;
+
+/** "dragonAncestor": read from the record's dragon ancestor pick. */
+const fromAncestor = z.literal("dragonAncestor");
+
+const amountNumber = <S extends string>(shows: S) => z.strictObject({ shows: z.literal(shows), amount: FeatureAmount });
+
+/**
+ * One of the character's own numbers on a feature line. `saveDC` is 8 + proficiency bonus + the ability's modifier; `check` is the
+ * skill's total with the proficiency bonus doubled; `area` and `resistance` come from the dragon ancestor pick.
+ * Example: `{ shows: "healing", amount: { dice: [{ level: 1, dice: "1d8" }], levels: { times: 1 } } }`.
+ */
+export const FeatureNumber = z.discriminatedUnion("shows", [
+  z.strictObject({ shows: z.literal("uses"), per: z.enum(["rest", "longRest"]), amount: FeatureAmount }),
+  amountNumber("healing"),
+  amountNumber("healingPool"),
+  z.strictObject({ shows: z.literal("damage"), amount: FeatureAmount, types: z.union([z.array(DamageType).min(1).max(4), fromAncestor]).optional() }),
+  amountNumber("damageBonus"),
+  amountNumber("temporaryHitPoints"),
+  z.strictObject({ shows: z.literal("die"), amount: z.strictObject({ dice: DiceSteps }) }),
+  amountNumber("spellSlotLevels"),
+  z.strictObject({ shows: z.literal("saveDC"), save: z.union([AbilityKey, fromAncestor]), ability: AbilityKey }),
+  z.strictObject({ shows: z.literal("check"), skill: SkillKey }),
+  z.strictObject({ shows: z.literal("area") }),
+  z.strictObject({ shows: z.literal("resistance") }),
+]);
+export type FeatureNumber = z.infer<typeof FeatureNumber>;
+
 /** The fields of a `feature` fact, apart from where it came from. */
-const featureFactShape = { kind: z.literal("feature"), use: FeatureUse, summary: z.string().trim().min(1).max(140) };
+const featureFactShape = { kind: z.literal("feature"), use: FeatureUse, summary: z.string().trim().min(1).max(140), numbers: z.array(FeatureNumber).min(1).max(4).optional() };
 
 /**
  * A fact recorded on a class record. Subclasses are class records too (with `parentClass` set) and carry only their own facts;
@@ -328,7 +382,7 @@ export const ClassFact = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("martialArts"),
     dice: z
-      .array(z.object({ level: z.number().int().min(1).max(20), dice: z.string().regex(/^[1-9]\d?d[1-9]\d{0,2}$/) }))
+      .array(z.object({ level: z.number().int().min(1).max(20), dice: DiceRoll }))
       .min(1)
       .refine((a) => a.every((d, i) => i === 0 || d.level > a[i - 1]!.level), "Dice levels must be strictly ascending"),
     weaponIds: z.array(RecordId).refine((a) => new Set(a).size === a.length, "Weapon ids must be unique"),
@@ -666,6 +720,28 @@ export const RecordFacts = z.discriminatedUnion("table", [
       if (f.options.some((o) => o.breath?.shape === "cone" && o.breath.widthFeet !== undefined)) issue("Only a line breath has a width");
     });
   }
+  // A feature's numbers: one of each kind, steps that start where the feature does, and an ancestor pick where one is read.
+  const ancestors = (rf.facts as { kind: string; choice?: string; options?: FeatureChoiceOption[] }[]).find((f) => f.kind === "featureChoice" && f.choice === "dragonAncestor")?.options;
+  const ancestorGives = (key: "damageType" | "breath") => ancestors !== undefined && ancestors.every((o) => o[key] !== undefined);
+  (rf.facts as { kind: string; level?: number; numbers?: FeatureNumber[] }[]).forEach((f, fi) => {
+    if (f.kind !== "feature" || !f.numbers) return;
+    const seen = new Set<string>();
+    f.numbers.forEach((n, ni) => {
+      const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["facts", fi, "numbers", ni], message });
+      if (seen.has(n.shows)) issue(`At most one "${n.shows}" number per feature`);
+      seen.add(n.shows);
+      if ("amount" in n) {
+        const amount: FeatureAmount = n.amount;
+        for (const steps of [amount.dice, amount.flat]) {
+          if (steps && steps[0]!.level !== (f.level ?? 1)) issue("The first step must be the feature's level");
+        }
+      }
+      const needs: ("damageType" | "breath")[] = [];
+      if ((n.shows === "damage" && n.types === "dragonAncestor") || n.shows === "resistance") needs.push("damageType");
+      if ((n.shows === "saveDC" && n.save === "dragonAncestor") || n.shows === "area") needs.push("breath");
+      for (const key of needs) if (!ancestorGives(key)) issue(`Needs a dragon ancestor choice whose options all give a ${key}`);
+    });
+  });
   if (rf.table === "item_sets") atMostOne("packContents");
   if (rf.table === "backgrounds") {
     atMostOne("pouchGold");
