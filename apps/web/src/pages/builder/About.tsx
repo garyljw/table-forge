@@ -160,21 +160,6 @@ export function About({ display, cls, subclass, race, subrace, background, check
             {subclass && subclassRules.length === 0 && <p className="b-quiet">Not recorded yet for this subclass.</p>}
           </Panel>
         )}
-        {display.fightingStyle && (
-          <Panel title="Fighting Style" entry={display.fightingStyle} detail={
-              <>
-                <Meaning meaning="A fighting specialty your class lets you pick once. It gives a small, permanent bonus. Pick it in the Class step." />
-                <p>{display.fightingStyle.explain}</p>
-              </>
-            }
-          >
-            {value("fightingStyle") ?? (
-              <button type="button" className="todo" onClick={() => onOpenStep?.("class", "style")} {...opener("about:style")}>
-                Not picked yet. Pick one in the Class step.
-              </button>
-            )}
-          </Panel>
-        )}
         <Background background={background} display={display} checked={checked} />
       </div>
     </section>

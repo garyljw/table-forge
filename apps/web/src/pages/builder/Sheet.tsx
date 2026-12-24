@@ -8,6 +8,7 @@ import { About } from "./About.js";
 import { AbilityColumns, type ScoreControls, type SkillRowPicks } from "./Abilities.js";
 import { Attacks } from "./Attacks.js";
 import { EquipmentBox } from "./EquipmentBox.js";
+import { Features } from "./Features.js";
 import { PendingChoices } from "./PendingChoices.js";
 import { PickerContext, PickerSite, useOpener } from "./Picker.js";
 import { Tallest, useSettled } from "./sheetView.js";
@@ -132,6 +133,9 @@ export function SheetBody(props: SheetBodyProps) {
           <EquipmentBox display={display} onOpenStep={onOpenStep} />
         </div>
         <Training display={display} selection={{ cls, subclass, race, subrace }} toolsToChoose={props.toolsToChoose} onOpenStep={onOpenStep} />
+      </Tallest>
+      <Tallest hold={hold}>
+        <Features display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} onOpenStep={onOpenStep} />
       </Tallest>
       <Tallest hold={hold}>
         <About display={display} cls={cls} subclass={subclass} race={race} subrace={subrace} background={background} checked={checked} onOpenStep={onOpenStep} />

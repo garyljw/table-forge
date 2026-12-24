@@ -547,3 +547,36 @@ describe("where worn armour came from", () => {
     expect(e.parts!.map((p) => p.step)).toEqual(["equipment", undefined]);
   });
 });
+
+describe("features and traits entries", () => {
+  const feat = (name: string, more: object = {}) => ({ kind: "feature", use: "turn", summary: `${name} in short.`, source: { featureId: `zz_${name}`, name }, ...more });
+  const trait = (name: string) => ({ kind: "feature", use: "always", summary: `${name} in short.`, source: src(name) });
+  const style = { kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 1, source: { featureId: "zz_Style", name: "Style" } };
+  const options = {
+    ...OPTIONS,
+    classes: [
+      { summary: cls("zz_fighter", "Fighter"), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [feat("Surge", { level: 1 }), feat("Later", { level: 2 }), feat("Style", { level: 1 }), style] },
+      { summary: cls("zz_path", "Path", { parentClass: { id: "zz_fighter", name: "Fighter" } }), savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [feat("Early", { level: 1 })] },
+    ],
+    species: [{ summary: { id: "zz_folk", documentKey: "phb-2014", name: "Folk", parentSpecies: null }, facts: [trait("Compass")] }],
+  } as unknown as BuilderOptionsResponse;
+  const sheetOf = (values: Record<string, string>) => buildSheetModel(deriveSelection(options, (k) => values[k] ?? null));
+  const features = (m: ReturnType<typeof sheetOf>) => Object.values(m).filter((e) => e.feature);
+
+  it("makes one entry per feature, keyed by record and feature, tagged with its step", () => {
+    const got = features(sheetOf({ class: "zz_fighter", race: "zz_folk" }));
+    expect(got.map((e) => e.key)).toEqual(["feature.zz_fighter.zz_Surge", "feature.zz_fighter.zz_Style", "feature.zz_folk.Compass"]);
+    expect(got[0]).toMatchObject({ label: "Surge", text: "Surge in short.", tags: [{ step: "class", text: "Fighter" }], feature: { use: "turn", role: "class", owner: "Fighter", inStylePanel: false } });
+    expect(got[2]).toMatchObject({ tags: [{ step: "race", text: "Folk" }], feature: { featureId: null, use: "always" } });
+  });
+  it("marks the Fighting Style's own line, which the panel stands for", () => {
+    expect(sheetOf({ class: "zz_fighter" })["feature.zz_fighter.zz_Style"]!.feature!.inStylePanel).toBe(true);
+  });
+  it("ignores a subclass the class does not choose at level 1", () => {
+    expect(features(sheetOf({ class: "zz_fighter", subclass: "zz_path" })).map((e) => e.label)).toEqual(["Surge", "Style"]);
+  });
+  it("shows as a change, named rather than spelled out", () => {
+    const changes = diffSheets(sheetOf({}), sheetOf({ race: "zz_folk" }));
+    expect(describeChange(changes.find((c) => c.key === "feature.zz_folk.Compass")!)).toBe("New feature: Compass");
+  });
+});

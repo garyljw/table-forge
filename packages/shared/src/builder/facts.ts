@@ -6,7 +6,8 @@ import { AbilityKey, DocumentKey, RecordId } from "../rules/common.js";
  * (by reading the record's text, then checked against it) and each linked to the feature or trait it came from.
  * The app never parses rules prose at runtime; the character builder uses only these facts.
  *
- * There is deliberately no free-text field here (apart from the source name and a specific weapon's name), so
+ * There is deliberately no free-text field here (apart from the source name, a specific weapon's name, and the
+ * descriptions written in OUR OWN words: `tagline`, `goodFor` and a `feature` fact's `summary`), so
  * book prose cannot leak into a fact. Facts are NOT part of the rules records: they are separate data that points at a record by id (see `RecordFacts`), so the rules browser never shows or changes them.
  *
  * Levels 1 to 3 are the only ones recorded for now, but the schema allows 1 to 20.
@@ -25,6 +26,13 @@ export const FactSource = z.object({
   name: z.string().min(1),
 });
 export type FactSource = z.infer<typeof FactSource>;
+
+/**
+ * When a feature matters: `turn` = something you choose to do on your turn; `trigger` = applies when something happens (a reaction,
+ * a hit, a failed roll, dropping to 0 hit points); `always` = always on, or out of combat.
+ */
+export const FeatureUse = z.enum(["turn", "trigger", "always"]);
+export type FeatureUse = z.infer<typeof FeatureUse>;
 
 /** The 18 skills, in camelCase. Skill names are generic game terms. */
 export const SkillKey = z.enum([
@@ -169,6 +177,9 @@ const taglineFact = z.object({ kind: z.literal("tagline"), text: z.string().trim
  * Example: `{ kind: "goodFor", items: ["Sneaking past guards", "Getting information out of people"] }`.
  */
 const goodForFact = z.object({ kind: z.literal("goodFor"), items: z.array(z.string().trim().min(1).max(60)).min(1).max(4) });
+
+/** The fields of a `feature` fact, apart from where it came from. */
+const featureFactShape = { kind: z.literal("feature"), use: FeatureUse, summary: z.string().trim().min(1).max(140) };
 
 /**
  * A fact recorded on a class record. Subclasses are class records too (with `parentClass` set) and carry only their own facts;
@@ -368,6 +379,13 @@ export const ClassFact = z.discriminatedUnion("kind", [
    * Example: "3d6 x 10 gp" is `{ kind: "startingWealth", dice: 3, sides: 6, multiplier: 10, level: 1, source: { featureId: null, name: "Starting Wealth" } }`.
    */
   z.object({ kind: z.literal("startingWealth"), dice: z.number().int().min(1).max(10), sides: z.number().int().min(2).max(20), multiplier: z.number().int().min(1).max(1000), ...classFactBase }),
+  /**
+   * One line on the character sheet for one feature. `summary` is OUR OWN words, never book text (like a tagline); `use` says when it
+   * matters (see `FeatureUse`). `source.featureId` says which feature holds the rules text. At most one per source per record.
+   * Example: an invented "Zorp Surge" feature records
+   * `{ kind: "feature", use: "turn", summary: "Push yourself to do one more thing.", level: 1, source: { featureId: "zz_brawler_zorp-surge", name: "Zorp Surge" } }`.
+   */
+  z.object({ ...featureFactShape, ...classFactBase }),
   taglineFact,
 ]);
 export type ClassFact = z.infer<typeof ClassFact>;
@@ -470,6 +488,12 @@ export const SpeciesFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "hitPointsPerLevel", amount: 1, source: { featureId: null, name: "Zorp Toughness" } }`.
    */
   z.object({ kind: z.literal("hitPointsPerLevel"), amount: z.number().int().min(1).max(5), source: FactSource }),
+  /**
+   * One line on the character sheet for one trait, in OUR OWN words (same fields as the class fact, without a level). The rules text is
+   * found by `source.name`, with `featureId` null. At most one per source per record.
+   * Example: `{ kind: "feature", use: "always", summary: "You can tell which way is north.", source: { featureId: null, name: "Zorp Compass" } }`.
+   */
+  z.object({ ...featureFactShape, source: FactSource }),
   taglineFact,
 ]);
 export type SpeciesFact = z.infer<typeof SpeciesFact>;
@@ -517,6 +541,11 @@ export const BackgroundFact = z.discriminatedUnion("kind", [
    * Example: `{ kind: "pouchGold", gp: 15, source: { featureId: null, name: "Equipment" } }`.
    */
   z.object({ kind: z.literal("pouchGold"), gp: z.number().int().min(0).max(10000), source: FactSource }),
+  /**
+   * One line on the character sheet for the background's benefit, in OUR OWN words (same fields as the species fact).
+   * Example: `{ kind: "feature", use: "always", summary: "Guild members will put you up for the night.", source: { featureId: null, name: "Zorp Welcome" } }`.
+   */
+  z.object({ ...featureFactShape, source: FactSource }),
   taglineFact,
   goodForFact,
 ]);
@@ -558,6 +587,14 @@ export const RecordFacts = z.discriminatedUnion("table", [
       ctx.addIssue({ code: "custom", path: ["facts"], message: `At most one "${kind}" fact per record` });
     }
   };
+  // At most one `feature` line per source: the feature id when there is one, otherwise the name.
+  const sources = new Set<string>();
+  (rf.facts as ({ kind: string; source?: FactSource })[]).forEach((f, fi) => {
+    if (f.kind !== "feature" || !f.source) return;
+    const key = f.source.featureId ?? f.source.name;
+    if (sources.has(key)) ctx.addIssue({ code: "custom", path: ["facts", fi, "source"], message: `At most one "feature" fact per source per record` });
+    sources.add(key);
+  });
   // At most one speed, size and darkvision fact per species record (the most specific record wins when combining).
   if (rf.table === "species") for (const kind of ["speed", "size", "darkvision", "heavyArmorNoSpeedPenalty", "replacesParentAbilityIncreases"]) atMostOne(kind);
   if (rf.table === "classes") {

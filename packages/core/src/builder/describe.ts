@@ -100,6 +100,9 @@ export function describeClassFact(fact: ClassFact): string {
     case "tagline":
       // A description, not a rule: callers list rules with `classRuleFacts` and never show this as a fact.
       return fact.text;
+    case "feature":
+      // Likewise not a rule: the sheet lists these itself.
+      return fact.summary;
   }
 }
 
@@ -147,5 +150,7 @@ export function describeSpeciesFact(fact: SpeciesFact): string {
       return `Hit point maximum +${fact.amount} per level`;
     case "tagline":
       return fact.text;
+    case "feature":
+      return fact.summary;
   }
 }

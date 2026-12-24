@@ -90,6 +90,7 @@ import { equipmentEntries, NO_EQUIPMENT_ENV, type EquipmentEnv } from "./builder
 import { armorClassEntry, fightingStyleEntry } from "./builderArmor.js";
 import { originStepsOf } from "./builderOrigins.js";
 import { attackEntries, ownedWeaponsOf } from "./builderAttacks.js";
+import { FEATURE_KEY_PREFIX, featureEntries, type SheetFeature } from "./builderFeatures.js";
 
 /** What the draft currently picks, checked against the data. The same shape is made for the saved draft and for a preview. */
 export interface Selection {
@@ -238,6 +239,8 @@ export interface SheetEntry {
   noWeapons?: boolean;
   /** Armour Class only: the warnings and notes about what is worn. */
   messages?: { kind: "warning" | "note"; code: string; text: string }[];
+  /** Feature lines only (see builderFeatures.ts). */
+  feature?: SheetFeature;
   /** Attack lines only: the pieces the Attacks box shows. Its notes and hand are compared too (see `diffEntry`). */
   attack?: { bonus: string | null; damage: string | null; notes: string[]; hand?: "main" | "off" | "carried" | null; state: "ok" | "scores" | "unrecorded" };
 }
@@ -401,6 +404,7 @@ export function buildSheetModel(s: Selection, weaponCategories?: WeaponCategorie
   const style = fightingStyleChoice(c ? { name: c.summary.name, facts: c.facts } : null, BUILDER_LEVEL);
   if (style) add(fightingStyleEntry(style, pickedFightingStyle(style, s.fightingStyle)));
   add(armorClassEntry(wearing, equipment.items));
+  for (const e of featureEntries(s)) add(e);
   const pick = pickedFightingStyle(style, s.fightingStyle);
   const attackData = equipmentDataOf(s, equipmentEnv);
   for (const e of attackEntries({
@@ -902,6 +906,8 @@ export function diffSheets(before: SheetModel, after: SheetModel): Change[] {
 export function describeChange(c: Change): string {
   // Warnings end in a full stop, which would read as ".;" once joined.
   const parts = c.parts.map((p) => p.replace(/\.$/, ""));
+  // A new feature is named; its summary is too long for a line of changes.
+  if (c.key.startsWith(FEATURE_KEY_PREFIX) && c.from === NONE) return `New feature: ${c.label}`;
   if (c.from !== c.to) return [c.kind === "number" ? `${c.label} ${c.from} → ${c.to}` : `${c.label}: ${c.from} → ${c.to}`, ...parts].join("; ");
   const also = c.newTags.length > 0 ? [`now also from ${joinAnd(c.newTags.map((t) => t.text))}`] : [];
   return `${c.label}: ${[...parts, ...also].join("; ")}`;

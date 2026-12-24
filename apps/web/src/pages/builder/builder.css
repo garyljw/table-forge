@@ -273,6 +273,21 @@ main:has(.cb) > .crumbs a { min-height: 34px; }
 .about-grid > .sheet-box { border-top: 1px solid var(--line); border-radius: 0; padding: 8px 4px; }
 .sheet-bg-group h4 { font-size: 12.5px; color: var(--soft); margin-top: 4px; }
 
+/* Features and traits: the groups side by side; the one with an opened line takes more of the width, for its text. */
+.sheet-features { margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--ink); }
+.feat-groups { display: flex; align-items: flex-start; gap: 0 20px; }
+.feat-group { flex: 1 1 0; transition: flex-grow 0.45s var(--ease); }
+.feat-group.is-wide { flex-grow: 3.4; }
+.feat { border-top: 1px solid var(--line); border-radius: 6px; padding: 3px 4px; font-size: 14px; }
+.cb-sheet .feat-btn { display: block; width: 100%; min-height: 28px; padding: 2px 0; font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; line-height: 1.35; }
+.cb-sheet .feat-btn:hover { background: var(--wash); }
+.cb .feat.is-added { color: var(--hot); }
+.cb .feat.is-added .feat-btn::before { content: "+ " / ""; }
+.cb .feat.is-removed { color: var(--soft); }
+.cb .feat h4 { font-size: 14px; font-weight: 700; color: var(--ink); }
+.cb .feat .why h5, .cb .feat .why h6 { font-size: 13.5px; margin: 6px 0 0; }
+.cb .feat .md th, .cb .feat .md td { padding: 2px 6px; text-align: left; vertical-align: top; }
+
 /* The coach */
 .coach {
   grid-column: 2;
@@ -482,6 +497,11 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .ab:nth-child(4) { border-left: 0; }
   .ab:nth-child(n + 4) { border-top: 1px solid var(--line); }
 }
+/* Three groups of lines need more than this to sit side by side. */
+@container (max-width: 640px) {
+  .feat-groups { flex-direction: column; align-items: stretch; gap: 8px; }
+  .feat-group { flex: none; }
+}
 /* A sheet squeezed by the coach: two abilities across. */
 @container (max-width: 520px) {
   .abs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -532,6 +552,7 @@ main:has(.cb) > .crumbs.beside { position: relative; z-index: 1; width: max-cont
   .cb .step-count { display: block; }
   .vit-cell .big { font-size: 30px; }
   .cb-sheet .prof-btn { min-height: 38px; }
+  .cb-sheet .feat-btn { min-height: 44px; }
   .cb-sheet .atk-btn { grid-template-columns: minmax(0, 1fr) auto; }
   .cb .atk-damage { grid-column: 1 / -1; }
   .vit-cell.open { grid-template-columns: minmax(0, 1fr); gap: 6px; }

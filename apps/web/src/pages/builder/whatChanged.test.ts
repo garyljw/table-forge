@@ -88,6 +88,17 @@ describe("what a choice changed", () => {
     expect(said(before, after)).toEqual(["Armour training | Light armour, Shields", "Languages | Zz Low, Zz High and 1 more", "Equipment | Zz rope"]);
   });
 
+  it("says new features as one line after the Fighting Style: two, then a count, and no removed ones", () => {
+    const feature = (name: string, inStylePanel = false) =>
+      entry(`feature.zz.${name}`, name, `${name} in short.`, { feature: { role: "class", recordId: "zz", featureId: name, use: "turn", owner: "Zz", inStylePanel } });
+    const before = model(entry("fightingStyle", "Fighting Style", NONE), feature("Old"));
+    const after = model(entry("fightingStyle", "Fighting Style", "Zz Guarding"), feature("Aye"), feature("Bee"), feature("Sea"), feature("Style", true), entry("size", "Size", "Medium"));
+    expect(said(before, after)).toEqual(["Fighting Style Zz Guarding", "Features | Aye, Bee and 1 more", "Size Medium"]);
+    // Going back only says what is new again; what went is not said.
+    expect(said(after, before)).toEqual(["Features | Old"]);
+    expect(said(model(feature("Aye")), model(feature("Aye")))).toEqual([]);
+  });
+
   it("skips blanks, losses, unchanged values and darkvision that is none", () => {
     const before = model(entry("hp", "Hit points", "12"), entry("darkvision", "Darkvision", "60 ft"), skill("Zorping", "+5", { proficient: true }), save("wisdom", "Wisdom", "+3", true), attack("weapon.axe", "Zorp axe", "+5", "1d8"));
     const after = model(entry("hp", "Hit points", NONE), entry("darkvision", "Darkvision", "None"), skill("Zorping", "+3"), save("wisdom", "Wisdom", "+1", false), attack("weapon.axe", "Zorp axe", "+5", "1d8"));

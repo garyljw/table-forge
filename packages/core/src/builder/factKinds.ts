@@ -1,5 +1,6 @@
 /**
- * The fact kinds that are not rules, kept in ONE place. They are descriptions (`tagline`, `goodFor`) or equipment the player picks
+ * The fact kinds that are not rules, kept in ONE place. They are descriptions (`tagline`, `goodFor`), the sheet's lines for features
+ * (`feature`, read from the raw facts by `characterFeatures`) or equipment the player picks
  * from (`startingEquipment`, `startingWealth`, `pouchGold`, `packContents`), so they never take part in rankings, rule lists,
  * proficiency maths or choices.
  *
@@ -10,7 +11,7 @@
  * its Strength-or-Dexterity from `abilityUse` facts, so rankings do not change.
  * Everything that has to skip these kinds uses `isNonRuleFact` or the `NonRuleKind` type.
  */
-export const NON_RULE_KINDS = ["tagline", "goodFor", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction", "martialArts"] as const;
+export const NON_RULE_KINDS = ["tagline", "goodFor", "feature", "startingEquipment", "startingWealth", "pouchGold", "packContents", "unarmoredArmorClass", "armorRestriction", "martialArts"] as const;
 export type NonRuleKind = (typeof NON_RULE_KINDS)[number];
 
 const NON_RULE: ReadonlySet<string> = new Set(NON_RULE_KINDS);

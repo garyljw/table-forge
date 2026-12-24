@@ -6376,3 +6376,160 @@ describe("choosing on a wide screen with the coach hidden", () => {
     expect(dialog()).toBeNull();
   });
 });
+
+describe("features and traits", () => {
+  const feature = (name: string, use: string, more: object = {}) => ({ kind: "feature", use, summary: `${name} in short.`, source: { featureId: `zz_${name}`, name }, ...more });
+  const trait = (name: string, use: string) => ({ kind: "feature", use, summary: `${name} in short.`, source: src(name) });
+  const style = { kind: "fightingStyle", options: [{ name: "Zz Guarding", effect: "defense" }], level: 1, source: { featureId: "zz_Style", name: "Style" } };
+  const summary = cls("zz_fighter", "Zorper");
+  const DATA = {
+    ...OPTIONS,
+    classes: [
+      ...OPTIONS.classes,
+      { summary, savingThrows: [], primaryAbilities: [], primaryAbilitiesJoin: null, facts: [feature("Surge", "turn", { level: 1 }), feature("Parry", "trigger", { level: 1 }), feature("Style", "always", { level: 1 }), style] },
+    ],
+    species: [...OPTIONS.species, { summary: sp("zz_compassfolk", "Compassfolk"), facts: [trait("Compass", "always")] }],
+  };
+  const document_ = { key: "phb-2014", name: "Zz", displayName: "Zz", publisher: "Zz", author: null, gameSystem: "5e-2014", licenses: [], attribution: "Zz", copyrightNotice: null, url: null, publicationDate: null, visibility: "private", origin: "private" };
+  const detail = {
+    data: {
+      ...summary,
+      description: "",
+      hitPoints: null,
+      savingThrows: [],
+      primaryAbilities: [],
+      proficiencies: null,
+      startingEquipment: null,
+      table: [],
+      features: [
+        { id: "zz_Surge", name: "Surge", description: "The full zz surge text.\n\n| Zz | Roll |\n|---|---|\n| a | 1 |", levels: [1] },
+        { id: "zz_Style", name: "Style", description: "The full zz style text.", levels: [1] },
+      ],
+    },
+    document: document_,
+    subclasses: [],
+  };
+  let fails = false;
+  let asked: string[] = [];
+  beforeEach(() => {
+    fails = false;
+    asked = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.startsWith("/api/rules/classes/")) {
+          asked.push(u);
+          return fails ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(detail));
+        }
+        return new Response(JSON.stringify(DATA));
+      }),
+    );
+  });
+  const section = async () => within(await screen.findByRole("region", { name: "Features and traits" }));
+  const group = (name: string) => screen.getByRole("group", { name });
+  const line = (name: string) => document.querySelector(`[data-explain="${name}"]`) as HTMLButtonElement;
+
+  it("asks for a pick, then says why a picked record has no lines", async () => {
+    renderAt("/builder");
+    expect((await section()).getByText("Pick a class, race or background to see what it gives you.")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_brawler");
+    expect((await section()).getByText("What Brawler gives you is already in the numbers and lists above.")).toBeTruthy();
+    expect(screen.queryByText(/not recorded yet for/)).toBeNull();
+    expect(screen.queryByRole("group", { name: "On your turn" })).toBeNull();
+  });
+
+  it("tells records with no recorded facts from those with nothing to list, one or several", async () => {
+    renderAt("/builder?class=zz_wanderer");
+    expect((await section()).getByText("Features are not recorded yet for Wanderer.")).toBeTruthy();
+    expect(screen.queryByText(/already in the numbers/)).toBeNull();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_wanderer&race=zz_mossling&background=zz_hermit");
+    expect((await section()).getByText("Features are not recorded yet for Wanderer and Mossling.")).toBeTruthy();
+    expect(screen.getByText("What Hermit gives you is already in the numbers and lists above.")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?class=zz_brawler&race=zz_skyfolk");
+    expect((await section()).getByText("What Brawler and Skyfolk give you is already in the numbers and lists above.")).toBeTruthy();
+  });
+
+  it("groups the lines by when they matter, without fetching, and leaves out an empty group", async () => {
+    renderAt("/builder?class=zz_fighter&race=zz_compassfolk");
+    await section();
+    expect(group("On your turn").textContent).toContain("Surge in short.");
+    expect(group("When something happens").textContent).toContain("Parry in short.");
+    expect(group("Always on").textContent).toContain("Compass in short.");
+    expect(line("Style")).toBeNull();
+    expect(asked).toEqual([]);
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder?race=zz_compassfolk");
+    await section();
+    expect(screen.queryByRole("group", { name: "On your turn" })).toBeNull();
+    expect(group("Always on")).toBeTruthy();
+  });
+
+  it("opens one line at a time to its rules text, and Escape closes it", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    fireEvent.click(line("Surge"));
+    const open = screen.getByRole("region", { name: "Where Surge comes from" });
+    expect(open.textContent).toContain("From your class, Zorper.");
+    expect(await within(open).findByText("The full zz surge text.")).toBeTruthy();
+    expect(within(open).getByRole("table")).toBeTruthy();
+    expect(within(open).getByRole("link", { name: /rules page/ }).getAttribute("href")).toBe("/classes/zz_fighter");
+    expect(line("Surge").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(line("Parry"));
+    expect(screen.queryByRole("region", { name: "Where Surge comes from" })).toBeNull();
+    // The record has no feature of that id.
+    expect(await screen.findByText("The rules text for this was not found.")).toBeTruthy();
+    fireEvent.keyDown(line("Parry"), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Where Parry comes from" })).toBeNull();
+  });
+
+  it("says when the text cannot be loaded, with a link to the rules page", async () => {
+    fails = true;
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    fireEvent.click(line("Surge"));
+    const open = screen.getByRole("region", { name: "Where Surge comes from" });
+    expect((await within(open).findByRole("alert")).textContent).toBe("The rules text could not be loaded.");
+    expect(within(open).getByRole("link", { name: /rules page/ })).toBeTruthy();
+  });
+
+  it("has the Fighting Style under Always on, with its rules text when opened", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await section();
+    const box = within(group("Always on")).getByRole("region", { name: "Fighting Style" });
+    expect(box.textContent).toContain("Not picked yet");
+    expect(within(screen.getByRole("region", { name: "About this character" })).queryByRole("region", { name: "Fighting Style" })).toBeNull();
+    expect(await within(openDetail("fighting style")).findByText("The full zz style text.")).toBeTruthy();
+  });
+
+  it("previews added and removed lines on hover, and puts them back", async () => {
+    renderAt("/builder?class=zz_fighter");
+    await openPick("Class");
+    await section();
+    await change("class").catch(() => {});
+    const card = radio("Brawler").closest(".b-card")!;
+    fireEvent.mouseEnter(card);
+    const gone = document.querySelector('[data-key="feature.zz_fighter.zz_Surge"]')!;
+    expect(gone.className).toContain("is-removed");
+    expect(gone.textContent).toMatch(/^removed: Surge/);
+    // What is picked has not changed, so neither has the note.
+    expect(screen.queryByText(/What Brawler gives you/)).toBeNull();
+    fireEvent.mouseLeave(card);
+    expect(line("Surge")).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    renderAt("/builder");
+    await openPick("Class");
+    fireEvent.mouseEnter(radio("Zorper").closest(".b-card")!);
+    const added = document.querySelector('[data-key="feature.zz_fighter.zz_Surge"]')!;
+    expect(added.className).toContain("is-added");
+    expect(added.textContent).toMatch(/^new: Surge/);
+  });
+});
