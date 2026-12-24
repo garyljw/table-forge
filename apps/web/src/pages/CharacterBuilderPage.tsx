@@ -466,9 +466,10 @@ function GuidedBuilder({ options }: { options: BuilderOptionsResponse }) {
   const featuresOf = (step: FeatureChoice["step"]) => sel.featureChoices.filter((c) => c.step === step);
 
   const hasPicks = name.trim() !== "" || BUILDER_PARAMS.some((k) => params.has(k));
-  /** A commit that takes choices away: not something to report. */
+  /** A commit that takes choices away: not something to report. A waiting tray is closed: its card may belong to what is going. */
   const clear = (patch: ParamPatch) => {
     setResets((n) => n + 1);
+    setTray(null);
     commit(patch);
   };
   const startAgain = () => {

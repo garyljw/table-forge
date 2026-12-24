@@ -2320,6 +2320,35 @@ describe("phone tray", () => {
     expect(pk()["zz_tracker#0"]).toEqual(featurePickValues("Two Folk", ["gnolls", "orcs"]));
   });
 
+  it("Start again closes a waiting tray, so its card cannot be chosen into the empty draft", async () => {
+    renderAt("/builder?class=zz_brawler");
+    // Race is the first unfinished step, so its cards are already open.
+    fireEvent.click(await screen.findByRole("radio", { name: "Skyfolk" }));
+    expect(tray()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start again" }));
+    expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
+    expect(draftUrl()).toBe("/builder");
+  });
+
+  it("Clear class closes a tray waiting on one of that class's choices", async () => {
+    const tracker = {
+      summary: cls("zz_tracker", "Tracker"),
+      savingThrows: [],
+      primaryAbilities: [],
+      primaryAbilitiesJoin: null,
+      facts: [{ kind: "featureChoice", choice: "favoredTerrain", options: [{ name: "Zz Bog" }, { name: "Zz Dune" }], level: 1, source: src("Zorp Ground") }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...OPTIONS, classes: [...OPTIONS.classes, tracker] }))));
+    renderAt("/builder?class=zz_tracker");
+    await openPick("Class");
+    fireEvent.click(await screen.findByRole("radio", { name: "Zz Bog" }));
+    expect(tray()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear class" }));
+    expect(screen.queryByRole("region", { name: /^If you choose/ })).toBeNull();
+    expect(draftUrl()).toBe("/builder");
+  });
+
   const choose = async (name: string) => {
     fireEvent.click(await screen.findByRole("radio", { name }));
     fireEvent.click(within(tray()).getByRole("button", { name: `Choose ${name}` }));
